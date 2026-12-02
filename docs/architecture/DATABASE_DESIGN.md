@@ -2,7 +2,7 @@
 PostgreSQL; UUID PK, timestamptz UTC, FK restrict by default, explicit cascade only ephemeral junctions. All mutable records have created_at, updated_at, version bigint; append-only snapshots/events created_at only. Types enums or constrained text; JSONB schemaVersion validated server-side. No executable content. Soft archive, retention/legal hold approved before deletion. Schema names private_core, public_read, ops (logical; migration names validate). Auth adapter schema finalized after Better Auth spike.
 | Entity | Key fields and constraints |
 |---|---|
-| users, sessions | user id, normalized unique email, status; session id/user/expiry/active_grant/authz_epoch; auth secrets adapter-private |
+| users, sessions | user id, normalized unique email, status, account-level switch eligibility, authz_epoch; session id/user/expiry/active_grant/authz_epoch; auth secrets adapter-private |
 | role_grants | user, role, scope, granted_by, revoked_at; unique active grant per (user, role, scope), with normalized non-null scope key; grant version |
 | editorial_profiles | optional unique user FK, public name/slug/bio, position, archived; preserve attribution |
 | articles | unique slug, owner, working_revision_id, published_revision_id, publication_state, version; composite FK ensures revision belongs to article |
@@ -31,6 +31,7 @@ PostgreSQL; UUID PK, timestamptz UTC, FK restrict by default, explicit cascade o
 | corrections, rights_of_reply | article/revision, approved public note, published_at |
 | privacy_requests | restricted requester, verification, disposition, due date, legal hold |
 | settings, setting_revisions, feature_flags | registered key, typed value, version, risk, approval; no secrets |
+| emergency_unfreeze_approvals | scope, freeze_epoch, approver, reason, decision, created_at; exact epoch and independent actor |
 | emergency_controls | scope, freeze_epoch, frozen, reason, actor, version; initialized before workflow, independent unfreeze approval |
 | notifications, deliveries | recipient, event id, state; unique recipient/event/channel |
 | audit_events | event id, actor, active role, action, target, outcome, trace id, redacted diff; independent export |
