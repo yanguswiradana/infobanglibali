@@ -19,6 +19,6 @@ Canonical scope: consolidated PRD and feature specification; engineering contrac
 | CMS-06 integrity | ART-05, WF-05, INT-01–04 | independent tamper alert/restore; SEC-16–18 |
 | CMS-07 analytics/social | OPS-03–05 P0 basic/manual; advanced P1 | consent, aggregates, no automated posting |
 | NFR-01 security | FND/AUTH/QA/INT | SEC-01–20 evidence, ASVS applicable mapping |
-| NFR-02 accessibility/perf | WEB/SEO/QA | WCAG AA checks, CWV/search agreed load |
+| NFR-02 accessibility/perf | PORT/SEO/QA | WCAG AA checks, CWV/search agreed load |
 | NFR-03 recovery/ops | FND/OPS/QA/REL | isolated backup, tested restore and rollback |
 Each PR lists task IDs, requirements, test IDs and evidence paths; update mappings when scope changes. Client approval and provider validation remain gates.
