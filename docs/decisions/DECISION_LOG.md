@@ -1,15 +1,23 @@
-# Decision log
-Status: proposed unless explicitly confirmed.
-| ID | Decision | Status / rationale |
+# Consolidated decision log
+Date 2026-12-02. Status U = explicit project-user direction/approval, D = delegated recommendation, C = client confirmation pending. All implementation pending.
+| ID | Decision | Status |
 |---|---|---|
-| D001 | Single-client news platform, not SaaS | User direction |
-| D002 | Private repository, documentation-first | User direction |
-| D003 | Next.js full-stack, no separate NestJS service | Proposed; reduce operational complexity |
-| D004 | pnpm monorepo, independent public/CMS deployments | Proposed; isolate credentials and attack surfaces |
-| D005 | PostgreSQL, Drizzle, Better Auth, Zod, Tiptap, Sharp, R2, Postgres FTS | Proposed; verify compatibility and hosting costs |
-| D006 | Authorized high roles switch active role on same account; lower roles fixed | User direction; exact permission matrix pending |
-| D007 | Security-first and gambling-spam defenses | User direction; implementation pending |
-| D008 | Professional portal benchmarks and local identity | User direction; branding pending |
-| D009 | Custom CMS over existing CMS | Proposed; compare maintenance/security tradeoffs |
-| D010 | No reader accounts/comments at launch | Proposed; reduce abuse surface |
-Record future decisions with alternatives, rationale, owner, date and approval.
+| D001 | Single client, not SaaS | U/C |
+| D002 | Private GitHub, documentation first | U |
+| D003 | Next.js full-stack, no NestJS by default | D |
+| D004 | pnpm monorepo, separate portal/CMS + worker | D |
+| D005 | PostgreSQL/Drizzle/Better Auth/Zod/Tiptap/Sharp/R2/FTS candidates | D; version spike |
+| D006 | Authorized upper role switch; lower fixed | U/C |
+| D007 | Security-first anti-judol | U |
+| D008 | Kabar Bali Terkini stakeholder reference; official branding pending | U/C |
+| D009 | Custom CMS | D |
+| D010 | No reader accounts/comments at launch | D |
+| D011 | Hybrid homepage, balanced article, regional taxonomy, hybrid search, regional hub, transparency | U/C; PR #1 |
+| D012 | Adaptive workspace, block editor, hybrid DAM, structured taxonomy, controlled builder, regional ecosystem, governance center, secure admin | U/C; PR #2 |
+| D013 | Risk-based independent approvals, separate publication/revision state | D/C |
+| D014 | Direct ads first; basic analytics P0; advanced P1 | D/C |
+| D015 | Regional aggregation P0; full regional modules/basic encyclopedia P1; advanced assistant P2 | D/C |
+| D016 | Human-reviewed AI only; disabled P0 | D/C |
+| D017 | Independent published projection and integrity monitor | D |
+| D018 | Engineering baseline with M00–M14 gates; no implementation now | U/D |
+Technical alternatives in architecture/ADR.md. Change log entries require date, actor, rationale, affected requirements, security/cost impact and approval if material. Client sign-off not inferred from project-user acceptance.
