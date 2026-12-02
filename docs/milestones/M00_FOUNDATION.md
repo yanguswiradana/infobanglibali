@@ -1,6 +1,6 @@
 # M00 — Foundation
 
-Status: IN PROGRESS. P0. Owner: Codex CLI under project user supervision. Local scope and architecture accepted in ../decisions/M00_AUTHORIZATION.md. Phase 0 verified against merged PR #5 at baseline `a62c167583b5c3dcea6a86a572cdd78b3923f998`; implementation is limited to M00. No product features, paid activation, real data, production or later milestones.
+Status: COMPLETE — PR #6 merged at 15e2b56a0009765ce703055368a64bdbd82a1efd. P0. Owner: Codex CLI under project user supervision. Local scope and architecture accepted in ../decisions/M00_AUTHORIZATION.md. Phase 0 verified against merged PR #5 at baseline `a62c167583b5c3dcea6a86a572cdd78b3923f998`; implementation is limited to M00. No product features, paid activation, real data, production or later milestones.
 
 ## Tasks and evidence gates
 
@@ -16,3 +16,6 @@ Status: IN PROGRESS. P0. Owner: Codex CLI under project user supervision. Local 
 ## Closeout
 
 Read AGENTS.md, security contracts, dependency validation and Definition of Done. Report exact commands, results, versions, base/head SHA, changed files, evidence paths, skipped/deferred reasons, risks and rollback. Open scoped draft PR feature/m00-foundation; do not merge, deploy or start M01. Update progress to implemented/pending review only where verified. Owner independently reviews and merges before M00 is done. No authorization to change production or billing.
+
+## Verified closeout
+See ../decisions/M00_CLOSEOUT.md and ../development/M00_IMPLEMENTATION_REPORT.md. M00 accepted for local foundation only; M01 is not authorized.
