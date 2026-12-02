@@ -3,15 +3,16 @@ PostgreSQL; UUID PK, timestamptz UTC, FK restrict by default, explicit cascade o
 | Entity | Key fields and constraints |
 |---|---|
 | users, sessions | user id, normalized unique email, status; session id/user/expiry/active_grant/authz_epoch; auth secrets adapter-private |
-| role_grants | user, role, scope, granted_by, revoked_at; unique active grant per scope; grant version |
+| role_grants | user, role, scope, granted_by, revoked_at; unique active grant per (user, role, scope), with normalized non-null scope key; grant version |
 | editorial_profiles | optional unique user FK, public name/slug/bio, position, archived; preserve attribution |
 | articles | unique slug, owner, working_revision_id, published_revision_id, publication_state, version; composite FK ensures revision belongs to article |
 | article_revisions | article_id, revision_no unique per article, content JSONB, title, summary, SEO, type, risk, embargo_at, hash, creator; immutable after creation |
+| revision_workflow | revision_id PK/FK, review_state, version, policy_version; mutable state separate from immutable snapshot |
 | revision_contributors | revision_id/user_id unique; include material contributors across copied revisions |
 | revision_authors | revision_id/profile_id/order; unique pairs and order |
 | assignments | article, assignee, assigner, deadline, priority, state, brief |
 | reviews, approvals | revision, actor, active grant, policy version, decision, hash, created/revoked; unique effective approval per required stage/actor |
-| publication_schedules | article/revision, requested_by, run_at, status, idempotency_key unique, lease; one active per article |
+| publication_schedules | article/revision, requested_by, requested_grant_id, approved_hash, policy_version, run_at, status, idempotency_key unique, lease; one active per article |
 | publication_events | article, revision, action, actor, reason, time |
 | categories, regions | parent_id FK, slug, state, name; region administrative code unique; validate cycles/depth under lock |
 | tags, topics | normalized name unique, slug, state; aliases unique per namespace |
@@ -24,12 +25,13 @@ PostgreSQL; UUID PK, timestamptz UTC, FK restrict by default, explicit cascade o
 | layouts, layout_revisions | layout kind, active revision, version; immutable typed section/menu JSON |
 | layout_approvals | revision, independent actor, hash, policy |
 | breaking_notices | article, title, starts_at, expires_at, approval, status; expiry > start |
-| advertisers, campaigns, creatives, ad_slots | owner, approval, start/end, priority, asset, approved HTTPS target; campaign/slot junction |
+| advertisers, campaigns, creatives, ad_slots | owner, active_revision_id, start/end, priority; campaign/slot junction; immutable campaign revisions bind creative checksum, target, dates and slots; separate commercial and editorial approval records |
 | company_profiles, policies, policy_revisions | typed content, immutable revision, effective_at, approval, public pointer |
 | complaints, complaint_messages, evidence | restricted contact, case type/status/assignee, private keys; access audit |
 | corrections, rights_of_reply | article/revision, approved public note, published_at |
 | privacy_requests | restricted requester, verification, disposition, due date, legal hold |
 | settings, setting_revisions, feature_flags | registered key, typed value, version, risk, approval; no secrets |
+| emergency_controls | scope, freeze_epoch, frozen, reason, actor, version; initialized before workflow, independent unfreeze approval |
 | notifications, deliveries | recipient, event id, state; unique recipient/event/channel |
 | audit_events | event id, actor, active role, action, target, outcome, trace id, redacted diff; independent export |
 | outbox_events, jobs | event id unique, payload schema, state, attempts, next_at, lease token, idempotency key |
