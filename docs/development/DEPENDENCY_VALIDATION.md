@@ -71,5 +71,5 @@ The selected scanner images are pinned by digest in the workflow. Gitleaks is MI
 | Transitive license inventory                             | Passed; 162 entries across 7 license groups; two MPL build-tool entries noted               |
 | Lockfile vulnerability audit                             | Passed after documented exact-version vendor patch; no known vulnerabilities at final audit |
 | Local Gitleaks scan                                      | Passed: Gitleaks 8.30.1, image `ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f`; staged-tree scan found zero leaks |
-| Local Semgrep scan                                       | Passed: Semgrep CE 1.183.0, image `semgrep/semgrep@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0`, `p/default`, 141 tracked files, 252 rules, zero findings |
-| Hosted GitHub Actions run                                | Pending the implementation draft PR; no hosted result is claimed yet |
+| Local Semgrep scan                                       | Passed: Semgrep CE 1.183.0, image `semgrep/semgrep@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0`, `p/default`, 142 tracked files, 252 rules, zero findings |
+| Hosted GitHub Actions run                                | Passed on `bc0afc565be437d25fcb1d207606b5be0fe51dac`: [PR run 46852818375](https://github.com/yanguswiradana/infobanglibali/actions/runs/46852818375), [push run 46852807681](https://github.com/yanguswiradana/infobanglibali/actions/runs/46852807681) |
