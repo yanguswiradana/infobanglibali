@@ -31,9 +31,10 @@ function isPrivilegedPackagePath(candidatePath) {
 
 function readModuleSpecifiers(sourceFile) {
   const found = [];
+  const nonStaticModuleAccess = "<non-literal-module-specifier>";
   const addString = (node, rejectNonLiteral = false) => {
     if (node && ts.isStringLiteralLike(node)) found.push(node.text);
-    else if (rejectNonLiteral) found.push("<non-literal-module-specifier>");
+    else if (rejectNonLiteral) found.push(nonStaticModuleAccess);
   };
 
   const visit = (node) => {
@@ -46,18 +47,26 @@ function readModuleSpecifiers(sourceFile) {
       addString(node.moduleReference.expression, true);
     } else if (
       ts.isCallExpression(node) &&
-      node.arguments.length >= 1 &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) &&
-          node.expression.text === "require"))
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length >= 1
     ) {
       addString(node.arguments[0], true);
+    } else if (
+      ts.isIdentifier(node) &&
+      ["eval", "Function", "require"].includes(node.text)
+    ) {
+      found.push(nonStaticModuleAccess);
+    } else if (
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === "getBuiltinModule"
+    ) {
+      found.push(nonStaticModuleAccess);
     }
     ts.forEachChild(node, visit);
   };
 
   visit(sourceFile);
-  return found;
+  return [...new Set(found)];
 }
 
 export function inspectPortalFile(filePath, sourceText, workspaceRoot) {
@@ -80,6 +89,7 @@ export function inspectPortalFile(filePath, sourceText, workspaceRoot) {
 
   return readModuleSpecifiers(sourceFile).filter((specifier) => {
     if (specifier === "<non-literal-module-specifier>") return true;
+    if (specifier === "module" || specifier === "node:module") return true;
     if (isPrivilegedPackage(specifier)) return true;
     const resolved = specifier.startsWith("@/")
       ? path.resolve(workspaceRoot, "apps", "portal", "src", specifier.slice(2))

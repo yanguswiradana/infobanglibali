@@ -99,6 +99,42 @@ describe("portal package boundary", () => {
     ).toHaveLength(1);
   });
 
+  it.each([
+    [
+      "createRequire aliases",
+      'import { createRequire as makeLoader } from "node:module"; const load = makeLoader(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "CommonJS module loader imports",
+      'const { createRequire: makeLoader } = require("module"); const load = makeLoader(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "process.getBuiltinModule",
+      'const loader = process.getBuiltinModule("module");',
+    ],
+    [
+      "aliased process.getBuiltinModule",
+      'const getBuiltinModule = process.getBuiltinModule; getBuiltinModule("module");',
+    ],
+    [
+      "module.require",
+      'module.require("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "aliased require",
+      'const load = require; load("../../../../packages/db/src/server.js");',
+    ],
+    ["eval loader access", 'eval("require")("@ibb/db/server");'],
+    [
+      "Function constructor loader access",
+      'new Function("return require")()("@ibb/db/server");',
+    ],
+  ])("rejects Node module loader escape via %s", (_name, sourceText) => {
+    expect(
+      inspectPortalFile(portalFile, sourceText, workspaceRoot),
+    ).toHaveLength(1);
+  });
+
   it("rejects privileged dependencies in the portal manifest", () => {
     expect(
       inspectPortalManifest({
