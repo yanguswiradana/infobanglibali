@@ -21,3 +21,5 @@ Date 2026-12-02. Status U = explicit project-user direction/approval, D = delega
 | D017 | Independent published projection and integrity monitor | D |
 | D018 | Engineering baseline with M00–M14 gates; no implementation now | U/D |
 Technical alternatives in architecture/ADR.md. Change log entries require date, actor, rationale, affected requirements, security/cost impact and approval if material. Client sign-off not inferred from project-user acceptance.
+| D019 | Local scope and architecture accepted; M00 authorized for Codex only after audit-remediation merge; no paid services or production | U; 2026-12-02 |
+See M00_AUTHORIZATION.md for scope and restrictions.
