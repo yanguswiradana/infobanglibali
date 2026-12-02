@@ -2,7 +2,7 @@
 No client sign-off inferred from project-user planning approval. Owners are proposed roles, not named contacts.
 | ID | Decision/input | Responsible | Needed before |
 |---|---|---|---|
-| C01 | official logo, brand palette, fonts, rights | client brand owner | final visual design |
+| C01 | brand guideline received; original portable logo asset, font licenses, asset rights and final client approval | client brand owner | final visual design |
 | C02 | Kabar Bali Terkini accessible desktop/mobile screenshots | project user/client | benchmark completion |
 | C03 | legal entity, address, official contacts, editorial roster, verification evidence | client | legal publication/UAT |
 | C04 | staffing, desk scopes, independent reviewers, emergency authority | editorial lead | production RBAC/workflow |
@@ -13,5 +13,5 @@ No client sign-off inferred from project-user planning approval. Owners are prop
 | C09 | AI provider, data policy, allowed use and spending | client/editorial/privacy | any AI activation |
 | C10 | RPO/RTO, availability, monitoring/on-call, incident contacts | client/infra | production readiness |
 | C11 | verified administrative region dataset and content migration | editorial lead | M06/import |
-| C12 | current dependency/license/advisory and service capability evidence | developer | M00 gate |
+| C12 | M00 foundation dependencies validated; revalidate feature dependencies and provider contracts in owning milestones | developer | owning milestone before installation |
 Can proceed with documentation and explicitly authorized local synthetic foundation without brand/legal production content; never fabricate missing company data. Cost commitments, real credentials/data, production and legal publication require appropriate approval. Reference 403 recorded; no verified visual findings.
