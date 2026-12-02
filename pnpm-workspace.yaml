@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.0
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+overrides:
+  cross-spawn: 7.1.0

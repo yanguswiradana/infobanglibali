@@ -1,0 +1,1593 @@
+{
+  "verifiedAt": "2026-12-02T07:34:44.132Z",
+  "credentials": "redacted; values are not written",
+  "serverVersion": "18.7",
+  "roles": [
+    {
+      "rolname": "analytics_ingest",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "analytics_owner",
+      "rolcanlogin": false,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "audit_owner",
+      "rolcanlogin": false,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "audit_writer",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "cms_runtime",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "core_owner",
+      "rolcanlogin": false,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "db_migrator",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "integrity_reader",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "ops_owner",
+      "rolcanlogin": false,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "portal_reader",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "projection_owner",
+      "rolcanlogin": false,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "worker_media",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "worker_notification",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    },
+    {
+      "rolname": "worker_publisher",
+      "rolcanlogin": true,
+      "rolinherit": false,
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "rolconnlimit": -1
+    }
+  ],
+  "memberships": [
+    {
+      "member": "db_migrator",
+      "granted_role": "analytics_owner",
+      "admin_option": false,
+      "inherit_option": false,
+      "set_option": true
+    },
+    {
+      "member": "db_migrator",
+      "granted_role": "audit_owner",
+      "admin_option": false,
+      "inherit_option": false,
+      "set_option": true
+    },
+    {
+      "member": "db_migrator",
+      "granted_role": "core_owner",
+      "admin_option": false,
+      "inherit_option": false,
+      "set_option": true
+    },
+    {
+      "member": "db_migrator",
+      "granted_role": "ops_owner",
+      "admin_option": false,
+      "inherit_option": false,
+      "set_option": true
+    },
+    {
+      "member": "db_migrator",
+      "granted_role": "projection_owner",
+      "admin_option": false,
+      "inherit_option": false,
+      "set_option": true
+    }
+  ],
+  "schemaPrivileges": [
+    {
+      "role_name": "analytics_ingest",
+      "schema_name": "analytics",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "analytics_ingest",
+      "schema_name": "audit",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "analytics_ingest",
+      "schema_name": "ops",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "analytics_ingest",
+      "schema_name": "private_core",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "analytics_ingest",
+      "schema_name": "public_read",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "audit_writer",
+      "schema_name": "analytics",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "audit_writer",
+      "schema_name": "audit",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "audit_writer",
+      "schema_name": "ops",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "audit_writer",
+      "schema_name": "private_core",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "audit_writer",
+      "schema_name": "public_read",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "cms_runtime",
+      "schema_name": "analytics",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "cms_runtime",
+      "schema_name": "audit",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "cms_runtime",
+      "schema_name": "ops",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "cms_runtime",
+      "schema_name": "private_core",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "cms_runtime",
+      "schema_name": "public_read",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "integrity_reader",
+      "schema_name": "analytics",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "integrity_reader",
+      "schema_name": "audit",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "integrity_reader",
+      "schema_name": "ops",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "integrity_reader",
+      "schema_name": "private_core",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "integrity_reader",
+      "schema_name": "public_read",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "portal_reader",
+      "schema_name": "analytics",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "portal_reader",
+      "schema_name": "audit",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "portal_reader",
+      "schema_name": "ops",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "portal_reader",
+      "schema_name": "private_core",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "portal_reader",
+      "schema_name": "public_read",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_media",
+      "schema_name": "analytics",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_media",
+      "schema_name": "audit",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_media",
+      "schema_name": "ops",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_media",
+      "schema_name": "private_core",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_media",
+      "schema_name": "public_read",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_notification",
+      "schema_name": "analytics",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_notification",
+      "schema_name": "audit",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_notification",
+      "schema_name": "ops",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_notification",
+      "schema_name": "private_core",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_notification",
+      "schema_name": "public_read",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_publisher",
+      "schema_name": "analytics",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_publisher",
+      "schema_name": "audit",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_publisher",
+      "schema_name": "ops",
+      "can_use": true,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_publisher",
+      "schema_name": "private_core",
+      "can_use": false,
+      "can_create": false
+    },
+    {
+      "role_name": "worker_publisher",
+      "schema_name": "public_read",
+      "can_use": true,
+      "can_create": false
+    }
+  ],
+  "defaultPrivileges": [
+    {
+      "owner_role": "analytics_owner",
+      "schema_name": null,
+      "object_type": "f",
+      "default_acl": "{analytics_owner=X/analytics_owner}"
+    },
+    {
+      "owner_role": "audit_owner",
+      "schema_name": null,
+      "object_type": "f",
+      "default_acl": "{audit_owner=X/audit_owner}"
+    },
+    {
+      "owner_role": "core_owner",
+      "schema_name": null,
+      "object_type": "f",
+      "default_acl": "{core_owner=X/core_owner}"
+    },
+    {
+      "owner_role": "ops_owner",
+      "schema_name": null,
+      "object_type": "f",
+      "default_acl": "{ops_owner=X/ops_owner}"
+    },
+    {
+      "owner_role": "projection_owner",
+      "schema_name": null,
+      "object_type": "f",
+      "default_acl": "{projection_owner=X/projection_owner}"
+    }
+  ],
+  "tableGrants": [
+    {
+      "grantee": "analytics_ingest",
+      "table_schema": "analytics",
+      "table_name": "events",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "audit_writer",
+      "table_schema": "audit",
+      "table_name": "events",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "boundary_rows",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "boundary_rows",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "boundary_rows",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "boundary_rows",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "approved_items",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "integrity_reader",
+      "table_schema": "public_read",
+      "table_name": "approved_items",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "integrity_reader",
+      "table_schema": "public_read",
+      "table_name": "approved_manifest",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "portal_reader",
+      "table_schema": "public_read",
+      "table_name": "approved_items",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "ops",
+      "table_name": "media_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "ops",
+      "table_name": "media_jobs",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_notification",
+      "table_schema": "ops",
+      "table_name": "notification_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_notification",
+      "table_schema": "ops",
+      "table_name": "notification_jobs",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "ops",
+      "table_name": "publisher_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "ops",
+      "table_name": "publisher_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "ops",
+      "table_name": "publisher_jobs",
+      "privilege_type": "UPDATE"
+    }
+  ],
+  "deniedOperationSqlstates": [
+    {
+      "identity": "portal_reader",
+      "operation": "private schema read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "ops schema read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "projection insert",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "projection update",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "projection delete",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "projection truncate",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "projection sequence",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "application function execution",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "unapproved projection relation",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "DDL in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "public schema access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "SET ROLE owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "role impersonation",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "direct projection update",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "direct projection insert",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "audit history update",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "DDL in private schema",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "SET ROLE owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "direct projection update",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "media queue access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "private data access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "DDL in ops schema",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "SET ROLE owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "publisher queue access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "notification queue access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "private data access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "projection write",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "DDL in ops schema",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "SET ROLE owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "media queue access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "publisher queue access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "private content access",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "projection write",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "DDL in ops schema",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "SET ROLE owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "analytics event read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "analytics event update",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "analytics event delete",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "analytics event truncate",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "projection write",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "private content read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "DDL in analytics schema",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "SET ROLE owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "audit history read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "audit update",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "audit delete",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "audit truncate",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "private content read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "DDL in audit schema",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "SET ROLE owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "private data read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "ops data read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "projection write",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "DDL in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "SET ROLE owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "db_migrator",
+      "operation": "private table read without SET ROLE",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "db_migrator",
+      "operation": "projection read without SET ROLE",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "db_migrator",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "SET ROLE core_owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "SET ROLE core_owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "SET ROLE core_owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "SET ROLE core_owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "SET ROLE core_owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "SET ROLE core_owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "SET ROLE core_owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "SET ROLE core_owner",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "temporary table",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "db_migrator",
+      "operation": "idempotent fixture migration rerun",
+      "result": "passed"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future table read in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future sequence use in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future application function execution in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future table read in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future sequence use in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future application function execution in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future table read in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future sequence use in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future application function execution in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future table read in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future sequence use in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future application function execution in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future table read in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future sequence use in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "future application function execution in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "unapproved projection command",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future table read in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future sequence use in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future application function execution in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future table read in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future sequence use in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future application function execution in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future table read in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future sequence use in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future application function execution in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future table read in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future sequence use in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future application function execution in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future table read in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future sequence use in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "future application function execution in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "unapproved projection command",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future table read in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future sequence use in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future application function execution in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future table read in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future sequence use in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future application function execution in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future table read in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future sequence use in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future application function execution in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future table read in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future sequence use in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future application function execution in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future table read in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future sequence use in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "future application function execution in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future table read in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future sequence use in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future application function execution in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future table read in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future sequence use in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future application function execution in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future table read in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future sequence use in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future application function execution in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future table read in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future sequence use in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future application function execution in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future table read in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future sequence use in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "future application function execution in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_media",
+      "operation": "unapproved projection command",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future table read in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future sequence use in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future application function execution in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future table read in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future sequence use in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future application function execution in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future table read in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future sequence use in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future application function execution in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future table read in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future sequence use in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future application function execution in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future table read in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future sequence use in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "future application function execution in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "worker_notification",
+      "operation": "unapproved projection command",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future table read in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future sequence use in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future application function execution in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future table read in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future sequence use in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future application function execution in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future table read in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future sequence use in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future application function execution in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future table read in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future sequence use in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future application function execution in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future table read in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future sequence use in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "future application function execution in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "analytics_ingest",
+      "operation": "unapproved projection command",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future table read in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future sequence use in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future application function execution in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future table read in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future sequence use in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future application function execution in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future table read in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future sequence use in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future application function execution in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future table read in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future sequence use in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future application function execution in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future table read in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future sequence use in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "future application function execution in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "audit_writer",
+      "operation": "unapproved projection command",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future table read in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future sequence use in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future application function execution in private_core",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future table read in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future sequence use in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future application function execution in ops",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future table read in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future sequence use in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future application function execution in public_read",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future table read in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future sequence use in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future application function execution in audit",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future table read in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future sequence use in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "future application function execution in analytics",
+      "sqlstate": "42501"
+    },
+    {
+      "identity": "integrity_reader",
+      "operation": "unapproved projection command",
+      "sqlstate": "42501"
+    }
+  ]
+}

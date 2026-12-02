@@ -1,0 +1,36 @@
+name: infobanglibali-m00
+
+services:
+  postgres:
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_USER: m00_admin
+      POSTGRES_DB: infobanglibali
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run pnpm local:setup first}
+      PORTAL_READER_PASSWORD: ${PORTAL_READER_PASSWORD:?Run pnpm local:setup first}
+      CMS_RUNTIME_PASSWORD: ${CMS_RUNTIME_PASSWORD:?Run pnpm local:setup first}
+      WORKER_PUBLISHER_PASSWORD: ${WORKER_PUBLISHER_PASSWORD:?Run pnpm local:setup first}
+      WORKER_MEDIA_PASSWORD: ${WORKER_MEDIA_PASSWORD:?Run pnpm local:setup first}
+      WORKER_NOTIFICATION_PASSWORD: ${WORKER_NOTIFICATION_PASSWORD:?Run pnpm local:setup first}
+      ANALYTICS_INGEST_PASSWORD: ${ANALYTICS_INGEST_PASSWORD:?Run pnpm local:setup first}
+      AUDIT_WRITER_PASSWORD: ${AUDIT_WRITER_PASSWORD:?Run pnpm local:setup first}
+      INTEGRITY_READER_PASSWORD: ${INTEGRITY_READER_PASSWORD:?Run pnpm local:setup first}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:?Run pnpm local:setup first}
+    ports:
+      - 127.0.0.1:54329:5432
+    volumes:
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m00_admin -d infobanglibali"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+    restart: "no"
+
+  storage:
+    image: adobe/s3mock:5.2.3@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92
+    ports:
+      - 127.0.0.1:9090:9090
+    restart: "no"

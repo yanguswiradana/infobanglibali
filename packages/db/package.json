@@ -1,0 +1,33 @@
+{
+  "name": "@ibb/db",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "ibb": {
+    "serverOnly": true,
+    "m00": "connection boundary only; product schema is deferred"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "typescript": "6.0.3"
+  }
+}
