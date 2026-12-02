@@ -1,0 +1,5 @@
+# WEB-02 Navigation and taxonomy
+
+Decision: Hybrid Regional System, approved by project user 2026-12-02; client sign-off pending.
+
+Independent category, geographic and tag/topic taxonomies. Geographic hierarchy province > regency/city > district > village; initial focus Bangli, Kintamani, Susut and Tembuku. Single article canonical URL independent of category. CMS manages typed navigation items, ordering, visibility, preview, revision and rollback; external links validated; no arbitrary HTML/JS. Proposed routes /kategori/{slug}, /wilayah/{hierarchy}, /topik/{slug}, /tag/{slug}, /berita/{slug}, /penulis/{slug}, /indeks and /cari?q=. Proposed one primary category, up to three secondary categories, primary region for regional news, up to ten tags; limits and category seed list pending detailed approval. Basic tagging P0; curated topic hubs P1. Archive rather than destructive taxonomy deletion; preserve redirects and published references. Only published eligible content appears publicly. No implementation yet.
