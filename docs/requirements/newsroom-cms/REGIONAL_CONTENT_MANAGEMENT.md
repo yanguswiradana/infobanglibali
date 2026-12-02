@@ -1,0 +1,5 @@
+# Regional content management
+
+Decision: Integrated Regional Information Ecosystem approved by project user; client sign-off pending.
+
+P0 regional taxonomy, regional news aggregation and shared editorial services. P1 six modular capabilities: Jelajah Bangli destination profiles, Kalender Bangli verified events, UMKM Bangli verified directory (not marketplace), Lapor Warga private editorial submissions, Bangli Update sourced time-limited practical notices, and curated Ensiklopedia Bangli. Reuse RBAC, media, taxonomy, search, revision and audit services in modular monolith. Citizen submissions never auto-publish; private quarantine, scanning, moderation, contact access restrictions and retention policy required. Business verification independent of paid promotion; sponsorship disclosed. Require source provenance, verification dates, expiry where relevant, validated external links and published-only public access. P2 advanced semantic discovery and regional assistant; AI cannot autonomously publish. Exact module scope, schema, legal/privacy policies, pricing, providers, staffing and acceptance tests pending client validation. No implementation or tests yet.

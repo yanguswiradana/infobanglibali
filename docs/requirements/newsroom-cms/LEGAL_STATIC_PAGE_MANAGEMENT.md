@@ -1,0 +1,5 @@
+# Legal and static page management
+
+Decision: Legal & Editorial Governance Center approved by project user; client sign-off pending.
+
+P0 protected static pages, centralized corporate identity, editorial profiles independent of accounts and active roles, restricted block editor, policy versioning and comparison, revision-bound approval, private complaint case management, corrections, linked rights of reply, privacy requests and audit. Preserve historical authorship after account deactivation. Factual corrections require public notes; retraction and takedown follow authorized editorial/legal procedures. Private evidence uses quarantine, scanning and scoped access. Retention and legal hold policies required; automation P1. No self-approval through role switching. P1 scheduled policy publication, advanced complaint analytics and media kit. P2 AI-assisted comparison. Official company identity, legal texts, current regulatory review, retention, response targets, permissions and acceptance tests require client validation. No implementation or tests yet.

@@ -1,0 +1,5 @@
+# Taxonomy management
+
+Decision: Hybrid Structured Taxonomy Management approved by project user; client sign-off pending.
+
+Independent relational categories, administrative regions, controlled tags and curated topics; content type separate. P0 category hierarchy, regional hierarchy, tag suggestions and approval, normalization, aliases, duplicate merging, archive/reference protection, slug redirects, revision history and granular permissions. P1 curated topic hubs, enriched region profiles, advanced bulk operations and AI suggestions. Proposed limits: one primary category, up to three secondary categories, two category levels, primary region required for regional news, up to ten tags. Validate hierarchy cycles, uniqueness, redirect destinations and metadata server-side. Preserve draft/published classification isolation; merge transactionally with deduplication, audit, cache/search invalidation and impact preview. Official administrative dataset, exact constraints, permissions and acceptance criteria pending validation. No implementation or tests yet.
