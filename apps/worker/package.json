@@ -1,0 +1,22 @@
+{
+  "name": "@ibb/worker",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@ibb/config": "workspace:*",
+    "@ibb/db": "workspace:*",
+    "@ibb/domain": "workspace:*",
+    "@ibb/observability": "workspace:*",
+    "@ibb/validation": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.7",
+    "typescript": "6.0.3"
+  }
+}

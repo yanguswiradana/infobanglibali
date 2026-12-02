@@ -1,0 +1,27 @@
+{
+  "name": "@ibb/auth",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "ibb": {
+    "serverOnly": true,
+    "m00": "boundary only; authentication is deferred"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "dependencies": {
+    "server-only": "0.0.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

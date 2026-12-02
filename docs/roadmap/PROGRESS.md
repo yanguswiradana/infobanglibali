@@ -9,8 +9,14 @@
 - [x] Engineering documentation consistency review and corrections (PR #4)
 - [x] Engineering PR #4 merged and verified at a315e1f78c58c32d40d18f27c7891ba0af184dbf
 - [x] Independent Codex read-only audit received and documentation remediation prepared in PR #5 (runtime evidence pending)
+- [x] PR #5 merged and verified; approved M00 baseline `a62c167583b5c3dcea6a86a572cdd78b3923f998`
 - [ ] Client sign-off, brand/legal/hosting inputs and dependency validation
 - [x] Explicit M00 authorization for local synthetic foundation by Codex only; effective from merged remediation baseline
-- [ ] FND-01–05 implementation, evidence and review
+- [x] FND-01 dependency versions, compatibility, licenses, and advisories validated
+- [x] FND-02/03/05 foundation implemented and verified on the pinned Node 26.14.0 runtime; PostgreSQL 18.7 privilege evidence is recorded in `docs/development/evidence/M00_DATABASE_EVIDENCE.json`
+- [x] FND-04 least-privilege workflow configured; local Gitleaks and Semgrep CE scans passed with zero findings; CodeQL entitlement limitation documented
+- [x] Hosted M00 GitHub Actions passed on implementation commit `bc0afc565be437d25fcb1d207606b5be0fe51dac`: [PR run 46852818375](https://github.com/yanguswiradana/infobanglibali/actions/runs/46852818375) and [push run 46852807681](https://github.com/yanguswiradana/infobanglibali/actions/runs/46852807681)
+- [x] Independent M00 review findings M00-R01 through M00-R05 remediated on code commit `9896c6da3d5a8357e7d1f9064de41cdf533f1f03`; local M00 gates and [PR run 46861081633](https://github.com/yanguswiradana/infobanglibali/actions/runs/46861081633) plus [push run 46861071157](https://github.com/yanguswiradana/infobanglibali/actions/runs/46861071157) passed. See `docs/development/M00_IMPLEMENTATION_REPORT.md`.
+- [ ] Independent implementation PR review and owner merge for draft PR #6
 - [ ] M00–M14 implementation and verification (0/15)
-No application code, dependency installation, tests, CI workflows or deployment performed. No verified visual benchmark for Kabar Bali Terkini; prior retrieval returned 403. Targets are unvalidated. See client open items and dependency gate.
+Hosted CI passed for M00 implementation commit `bc0afc565be437d25fcb1d207606b5be0fe51dac`; draft PR #6 remains open for independent review and owner merge. Product browser E2E, provider production contracts, production performance testing, deployed-service DAST and full product ASVS verification remain deferred to the milestones that add those surfaces. No production deployment, paid service activation or real client data is involved. No verified visual benchmark for Kabar Bali Terkini; prior retrieval returned 403. Targets are unvalidated. See client open items.
