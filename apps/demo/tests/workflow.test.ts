@@ -185,7 +185,8 @@ describe("synthetic editorial workflow", () => {
     ).toBe(false);
     expect(frozen.freezeActorId).toBe("wira");
     expect(applyWorkflow(frozen, "wira", "Chief", "unfreeze").ok).toBe(false);
-    const unfrozen = applyWorkflow(frozen, "darma", "Owner", "unfreeze");
+    expect(applyWorkflow(frozen, "darma", "Owner", "unfreeze").ok).toBe(false);
+    const unfrozen = applyWorkflow(frozen, "darma", "Chief", "unfreeze");
     expect(unfrozen.ok).toBe(true);
     expect(unfrozen.article.freezeActorId).toBeNull();
   });

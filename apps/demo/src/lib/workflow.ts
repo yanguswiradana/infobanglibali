@@ -233,7 +233,7 @@ export function applyWorkflow(
   if (action === "unfreeze") {
     if (
       !article.frozen ||
-      !["Chief", "Owner"].includes(role) ||
+      role !== "Chief" ||
       actorId === article.contributorId ||
       actorId === article.freezeActorId
     )

@@ -31,6 +31,8 @@ The final responsive sweep tested 7 routes at 1440, 768, 390 and 360 px (28 view
 
 Final workflow review also blocked high-risk relabeling to any lower-control path and required a different supervisor to release a freeze. Regression assertions cover both paths; they do not replace server-side enforcement in a future product milestone.
 
+The final browser spot check confirmed that the Chief who froze the demo cannot release it, a different granted Chief can release it, and reset restores the initial state. The Owner role has no Studio route and cannot release a freeze through the workflow action.
+
 The screenshot index in `evidence/README.md` lists desktop, tablet, mobile, article, CMS, studio, and component gallery captures. All screenshots show fictional content and the persistent demo label.
 
 ## Isolation, limitations, and rollback

@@ -2224,7 +2224,7 @@ function Studio({
                 type="button"
                 className="secondary-button"
                 disabled={
-                  !["Chief", "Owner"].includes(role) ||
+                  role !== "Chief" ||
                   !article.frozen ||
                   actorId === article.contributorId ||
                   actorId === article.freezeActorId
