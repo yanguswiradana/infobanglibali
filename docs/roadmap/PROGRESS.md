@@ -6,7 +6,8 @@
 - [x] Security threat model, anti-judol blueprint, incident runbook and test plan
 - [x] Provisional design system, textual wireframes and benchmark plan
 - [x] Development guide, Codex handoff, backlog, traceability and M00–M14 specs
-- [ ] Engineering PR review/merge
+- [x] Engineering documentation consistency review and corrections (PR #4)
+- [ ] Engineering PR merge — verify actual GitHub PR state; this checklist is a pre-merge snapshot
 - [ ] Client sign-off, brand/legal/hosting inputs and dependency validation
 - [ ] Explicit M00 authorization
 - [ ] M00–M14 implementation and verification (0/15)
