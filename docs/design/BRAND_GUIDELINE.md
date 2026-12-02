@@ -1,5 +1,5 @@
 # Info Bangli Bali — Brand guideline for frontend
-Source: user-supplied Infobanglibali Brand Guideline (MD and PDF, 27 November 2026). Applied as supplied visual reference for local prototype; formal client brand approval remains separate. No invented logo or claims of verified audience analytics.
+Source: user-supplied Infobanglibali Brand Guideline (MD and PDF, 27 November 2026). [Source Markdown](brand/SOURCE_GUIDELINE.md) retained as reference; its localhost logo URL is historical, not a usable runtime asset. Applied as supplied visual reference for local prototype; formal client brand approval remains separate. No invented logo or claims of verified audience analytics.
 ## Identity
 Informative, community-centric, cultural, local, trustworthy. Primary target segment in guideline: residents of Bangli and Bali aged 18–45, interested in local news, ceremonies, community events and local tourism. Broader PRD audiences (visitors, businesses, staff) retained. Voice: informative, friendly, direct, relevant, inspiring; clear Indonesian, local terms with context, accurate factual wording, constructive culture/tourism coverage.
 ## Color tokens
