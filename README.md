@@ -1,9 +1,3 @@
 # Info Bangli Bali
-
-Professional regional news portal and secure newsroom CMS for a single media company.
-
-Status: planning draft, 2026-12-02. No application implementation yet.
-
-Start with [documentation index](docs/README.md), [agent guidance](AGENTS.md), and [security policy](SECURITY.md).
-
-Proposed architecture: independently deployed Next.js public portal and CMS in a pnpm monorepo, PostgreSQL, server-side authorization. All technical choices remain subject to validation and client approval.
+Professional single-client regional news portal and secure newsroom CMS. Status: consolidated engineering documentation, client sign-off and explicit M00 start pending. No application implemented.
+Start with [documentation index](docs/README.md), [agent guidance](AGENTS.md), [security policy](SECURITY.md) and [M00 gate](docs/milestones/M00_FOUNDATION.md). Architecture: dual Next.js apps, worker, pnpm, PostgreSQL published projection. Dependency and provider choices require validation. Do not scaffold or deploy before authorization.

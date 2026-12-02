@@ -1,0 +1,41 @@
+# Database logical specification
+PostgreSQL; UUID PK, timestamptz UTC, FK restrict by default, explicit cascade only ephemeral junctions. All mutable records have created_at, updated_at, version bigint; append-only snapshots/events created_at only. Types enums or constrained text; JSONB schemaVersion validated server-side. No executable content. Soft archive, retention/legal hold approved before deletion. Schema names private_core, public_read, ops (logical; migration names validate). Auth adapter schema finalized after Better Auth spike.
+| Entity | Key fields and constraints |
+|---|---|
+| users, sessions | user id, normalized unique email, status, account-level switch eligibility, authz_epoch; session id/user/expiry/active_grant/authz_epoch; auth secrets adapter-private |
+| role_grants | user, role, scope, granted_by, revoked_at; unique active grant per (user, role, scope), with normalized non-null scope key; grant version |
+| editorial_profiles | optional unique user FK, public name/slug/bio, position, archived; preserve attribution |
+| articles | unique slug, owner, working_revision_id, published_revision_id, publication_state, version; composite FK ensures revision belongs to article |
+| article_revisions | article_id, revision_no unique per article, content JSONB, title, summary, SEO, type, risk, embargo_at, hash, creator; immutable after creation |
+| revision_workflow | revision_id PK/FK, review_state, version, policy_version; mutable state separate from immutable snapshot |
+| revision_contributors | revision_id/user_id unique; include material contributors across copied revisions |
+| revision_authors | revision_id/profile_id/order; unique pairs and order |
+| assignments | article, assignee, assigner, deadline, priority, state, brief |
+| reviews, approvals | revision, actor, active grant, policy version, decision, hash, created/revoked; unique effective approval per required stage/actor |
+| publication_schedules | article/revision, requested_by, requested_grant_id, approved_hash, policy_version, run_at, status, idempotency_key unique, lease; one active per article |
+| publication_events | article, revision, action, actor, reason, time |
+| categories, regions | parent_id FK, slug, state, name; region administrative code unique; validate cycles/depth under lock |
+| tags, topics | normalized name unique, slug, state; aliases unique per namespace |
+| revision_categories, revision_regions | revision/term PK, is_primary; partial unique primary per revision; exactly one primary category at submit/publish; max 3 secondary, regional primary required |
+| revision_tags, revision_topics | revision/term unique; max 10 tags; topic P1 |
+| redirects | namespace, old_path unique, internal target id, status; no cycles/open redirects |
+| media_assets | owner, checksum, kind, state, license, attribution, retention, source; private original key |
+| media_variants | asset, version, width, format, checksum, storage key unique, state; no overwrite |
+| revision_media | revision/asset/variant refs; deletion restricted if referenced |
+| layouts, layout_revisions | layout kind, active revision, version; immutable typed section/menu JSON |
+| layout_approvals | revision, independent actor, hash, policy |
+| breaking_notices | article, title, starts_at, expires_at, approval, status; expiry > start |
+| advertisers, campaigns, creatives, ad_slots | owner, active_revision_id, start/end, priority; campaign/slot junction; immutable campaign revisions bind creative checksum, target, dates and slots; separate commercial and editorial approval records |
+| company_profiles, policies, policy_revisions | typed content, immutable revision, effective_at, approval, public pointer |
+| complaints, complaint_messages, evidence | restricted contact, case type/status/assignee, private keys; access audit |
+| corrections, rights_of_reply | article/revision, approved public note, published_at |
+| privacy_requests | restricted requester, verification, disposition, due date, legal hold |
+| settings, setting_revisions, feature_flags | registered key, typed value, version, risk, approval; no secrets |
+| emergency_unfreeze_approvals | scope, freeze_epoch, approver, reason, decision, created_at; exact epoch and independent actor |
+| emergency_controls | scope, freeze_epoch, frozen, reason, actor, version; initialized before workflow, independent unfreeze approval |
+| notifications, deliveries | recipient, event id, state; unique recipient/event/channel |
+| audit_events | event id, actor, active role, action, target, outcome, trace id, redacted diff; independent export |
+| outbox_events, jobs | event id unique, payload schema, state, attempts, next_at, lease token, idempotency key |
+| public_read.articles, terms, profiles, layouts, policies, ads | sanitized projections only, revision id/hash, eligibility, published_at; no source identity/contact/draft |
+P1 regional tables destination/event/business/report/update/encyclopedia with typed revisions and verification records; private reports separate. No P1 migrations in M00.
+Indexes: public article slug unique, published_at DESC/id, category/region joins, GIN tsvector and trigram title; schedules(status,run_at), jobs(state,next_at), audit(target,time), assignments(assignee,state). Bound pagination; cursor time+id. Concurrency: SELECT FOR UPDATE for publish and hierarchy moves; optimistic version on edits; transactionally enforce counts/ownership and grant revocation. Migrations expand-contract, review SQL, test against disposable DB and staging restore, no destructive production migration without approval. Physical SQL, adapter tables and query plans delivered in milestones, not executed here.
