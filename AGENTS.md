@@ -1,6 +1,6 @@
 # Agent engineering guide
 ## Current gate
-Documentation-only engineering baseline. Do not scaffold or implement until the user explicitly authorizes M00 and scope/architecture are accepted. No production deployment, paid service activation, real client data, or secret handling without separate appropriate authorization.
+Local M00 scope and architecture accepted and explicitly authorized for Codex CLI in docs/decisions/M00_AUTHORIZATION.md, effective from merged audit-remediation baseline. M00 only; no subsequent milestone without separate approval. ChatGPT remains documentation-only. No production deployment, paid service activation, real client data, or secret handling without separate appropriate authorization.
 ## Required reading
 Read docs/README.md, product/PRD.md under docs, requirements/FEATURE_SPECIFICATION.md, decisions/DECISION_LOG.md, architecture and security contracts, development/MASTER_BACKLOG.md, development/DEFINITION_OF_DONE.md and the active milestone (all paths under docs). Read SECURITY.md. When documents differ, consolidated PRD governs scope and engineering contracts govern implementation; escalate security or material scope conflicts rather than silently weakening constraints.
 ## Git and delivery

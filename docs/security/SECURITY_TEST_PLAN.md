@@ -3,7 +3,7 @@ Target ASVS Level 2 applicable controls; map exact current version/control IDs d
 | Test ID | Scenario | Expected | Milestone |
 |---|---|---|---|
 | SEC-01 | Login without MFA, brute force, expired session | deny/rate limit | M01 |
-| SEC-02 | Switch to unauthorized role, fixed account switching, return from lower active role, stale tab, revoked grant | deny unauthorized; allow authorized return after step-up; audit | M01 |
+| SEC-02 | Switch to unauthorized tier/role/scope, fixed account switching, return from lower active role, stale tab, revoked grant/eligibility, self-grant and approval replay | deny unauthorized; allow authorized return after step-up; audit | M01 |
 | SEC-03 | Access other reporter draft or complaint by ID | deny without disclosure | M01/M08 |
 | SEC-04 | Forged CSRF/origin on mutation | deny | M01 |
 | SEC-05 | Script/HTML/unsafe URL in rich blocks, SEO/menu | reject or render inert | M03/M07 |
@@ -11,7 +11,7 @@ Target ASVS Level 2 applicable controls; map exact current version/control IDs d
 | SEC-07 | Schedule before embargo, revoke approval, freeze, duplicate job | no early/duplicate publication | M04 |
 | SEC-08 | Oversized, disguised, malformed, SVG/polyglot upload; processed draft derivative URL | quarantine/reject unsafe files; no public draft bytes | M05 |
 | SEC-09 | Embed arbitrary private IP URL or redirect | no server fetch | M03/M05 |
-| SEC-10 | Public DB credential tries private table/write | denied at DB | M00/M08 |
+| SEC-10 | Actual runtime identities: private/ops reads, schema usage, writes, DDL, sequence, unauthorized app function, inheritance/SET ROLE, default ACL/new objects and cross-capability access | approved operations succeed; all unauthorized operations denied at DB; catalog evidence per DATABASE_PRIVILEGES | M00/M08 |
 | SEC-11 | Draft URL, preview cache, invalidation after withdrawal | no leak; bounded purge/reconcile | M07/M08 |
 | SEC-12 | Slug alias cycle, open redirect, category cycle | reject | M06 |
 | SEC-13 | SQL-like query, unbounded filter, unsafe highlights | parameterized/bounded/escaped | M09 |
