@@ -1,0 +1,5 @@
+# Editorial transparency
+
+Decision: Professional Editorial Transparency approved by project user 2026-12-02; client sign-off pending.
+
+P0: verified company and newsroom identity, contact, media guidelines, editorial policy, privacy, terms, copyright, advertising information, correction and right-of-reply channels. Public author profiles separate from authentication identities; preserve attribution and support multiple authors. Material factual corrections require visible dated notices and editorial approval; minor edits retain internal revisions. Paid content clearly labeled. Policy management uses typed safe content, preview, restricted approval, effective dates, version history and audited rollback. Privacy-first analytics and advertising; consent controls depend on actual processing and legal review. AI policy required before editorial AI use. No fabricated company credentials or press verification claims. Legal text, retention, authority and compliance require client and qualified review. All six public portal directions agreed; detailed acceptance criteria and implementation remain pending.
