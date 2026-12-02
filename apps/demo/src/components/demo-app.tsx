@@ -1,0 +1,2492 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import {
+  actors,
+  categories,
+  regions,
+  stories,
+  type ActorId,
+  type Role,
+  type Story,
+} from "../lib/fixtures";
+import {
+  applyWorkflow,
+  canUseRole,
+  initialArticle,
+  isSafeUrl,
+  saveDraft,
+  type Block,
+  type DemoArticle,
+  type WorkflowAction,
+} from "../lib/workflow";
+
+type Query = Record<string, string | string[] | undefined>;
+type Props = { route: string; query: Query };
+
+const storyPath = (story: Story) => `/artikel/${story.id}`;
+const queryValue = (query: Query, key: string) => {
+  const value = query[key];
+  return typeof value === "string" ? value : "";
+};
+const actorName = (id: ActorId) =>
+  actors.find((actor) => actor.id === id)?.name ?? id;
+
+function Badge({
+  children,
+  tone = "neutral",
+}: {
+  children: React.ReactNode;
+  tone?: "neutral" | "green" | "warn" | "dark";
+}) {
+  return <span className={`badge badge-${tone}`}>{children}</span>;
+}
+
+function LogoMark() {
+  return (
+    <span className="logo-mark" aria-hidden="true">
+      <Image src="/logo-demo.png" alt="" width={130} height={130} priority />
+    </span>
+  );
+}
+
+function StoryImage({
+  story,
+  priority = false,
+}: {
+  story: Story;
+  priority?: boolean;
+}) {
+  return (
+    <Image
+      className="story-image"
+      src={story.image}
+      alt={story.imageAlt}
+      width={900}
+      height={560}
+      priority={priority}
+      unoptimized
+    />
+  );
+}
+
+function StoryCard({
+  story,
+  compact = false,
+}: {
+  story: Story;
+  compact?: boolean;
+}) {
+  return (
+    <article className={`story-card ${compact ? "story-card-compact" : ""}`}>
+      <a
+        className="story-thumb"
+        href={storyPath(story)}
+        aria-label={`Baca: ${story.title}`}
+      >
+        <StoryImage story={story} />
+      </a>
+      <div className="story-card-body">
+        <div className="meta-line">
+          <span>{story.category}</span>
+          <span>{story.region}</span>
+        </div>
+        <h3>
+          <a href={storyPath(story)}>{story.title}</a>
+        </h3>
+        {!compact && <p>{story.excerpt}</p>}
+        <div className="fine-line">
+          {story.date} · {story.minutes} menit baca
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function PortalHeader({
+  menuOpen,
+  setMenuOpen,
+}: {
+  menuOpen: boolean;
+  setMenuOpen: (value: boolean) => void;
+}) {
+  return (
+    <>
+      <div className="demo-strip">
+        <span>DEMO · Data simulasi</span>
+        <span>Seluruh cerita dan tokoh di halaman ini fiktif.</span>
+        <a href="/cms">Buka ruang redaksi</a>
+      </div>
+      <header className="portal-header">
+        <div className="shell header-main">
+          <Link
+            className="brand"
+            href="/"
+            aria-label="Info Bangli Bali, beranda demo"
+          >
+            <LogoMark />
+            <span>
+              <strong>INFO BANGLI</strong>
+              <small>BALI</small>
+            </span>
+          </Link>
+          <div className="header-context">
+            <span>Jumat, 27 November 2026 · WITA</span>
+            <strong>Cerita dekat, dilihat lebih jelas.</strong>
+          </div>
+          <a className="header-search" href="/cari" aria-label="Buka pencarian">
+            Cari berita <span aria-hidden="true">⌕</span>
+          </a>
+          <button
+            className="mobile-menu-button"
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="portal-menu"
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? "Tutup menu" : "Menu"}
+          </button>
+        </div>
+        <nav
+          id="portal-menu"
+          aria-label="Navigasi utama"
+          className={`portal-nav ${menuOpen ? "is-open" : ""}`}
+        >
+          <div className="shell nav-inner">
+            <Link href="/">Beranda</Link>
+            <a href="/indeks">Indeks</a>
+            <a href="/kategori/Komunitas">Komunitas</a>
+            <a href="/kategori/Budaya">Budaya</a>
+            <a href="/kategori/Lingkungan">Lingkungan</a>
+            <a href="/kategori/Ekonomi">Ekonomi</a>
+            <a href="/jelajah">Jelajah Bangli</a>
+            <a href="/cari" className="mobile-search-link">
+              Cari berita
+            </a>
+          </div>
+        </nav>
+      </header>
+    </>
+  );
+}
+
+function PortalFooter() {
+  return (
+    <footer className="portal-footer">
+      <div className="shell footer-grid">
+        <div>
+          <div className="footer-title">Info Bangli Bali</div>
+          <p>
+            Prototipe editorial lokal dengan seluruh data dan interaksi
+            simulasi.
+          </p>
+        </div>
+        <div>
+          <strong>Jelajahi</strong>
+          <a href="/indeks">Indeks berita</a>
+          <a href="/jelajah">Wilayah Bangli</a>
+          <a href="/cari">Pencarian</a>
+        </div>
+        <div>
+          <strong>Informasi demo</strong>
+          <a href="/tentang">Tentang dan kontak</a>
+          <a href="/galeri">Galeri komponen</a>
+          <span>Tidak ada publikasi atau pelacakan nyata.</span>
+        </div>
+      </div>
+      <div className="shell footer-bottom">
+        © 2026 · Prototipe lokal · Data simulasi
+      </div>
+    </footer>
+  );
+}
+
+function AdSlot({ label = "Ruang iklan simulasi" }: { label?: string }) {
+  return (
+    <aside className="ad-slot" aria-label={label}>
+      <span>AREA SPONSOR · DEMO</span>
+      <strong>{label}</strong>
+      <small>Belum terhubung ke kampanye atau jaringan iklan.</small>
+    </aside>
+  );
+}
+
+function PortalHome({ article }: { article: DemoArticle }) {
+  const lead = stories[0]!;
+  return (
+    <>
+      <div className="ticker">
+        <div className="shell">
+          <strong>KABAR PILIHAN</strong>
+          <span>Simulasi · Berlaku sampai 27 Nov 2026, 18.00 WITA</span>
+          <a href={storyPath(lead)}>{lead.title}</a>
+        </div>
+      </div>
+      <main id="main" className="shell portal-main">
+        <div className="section-heading first-heading">
+          <div>
+            <span className="kicker">EDISI DEMO · 27 NOVEMBER 2026</span>
+            <h1>Cerita dari Bangli, untuk dibaca dekat.</h1>
+          </div>
+          <p>
+            Ruang contoh untuk melihat susunan berita, wilayah, dan perjalanan
+            pembaca. Semua kisah di sini rekaan.
+          </p>
+        </div>
+        <section className="lead-grid" aria-label="Berita utama">
+          <article className="lead-story">
+            <a
+              href={storyPath(lead)}
+              className="lead-image"
+              aria-label={`Baca: ${lead.title}`}
+            >
+              <StoryImage story={lead} priority />
+            </a>
+            <div className="lead-copy">
+              <div className="meta-line">
+                <span>{lead.category}</span>
+                <span>{lead.region}</span>
+              </div>
+              <h2>
+                <a href={storyPath(lead)}>{lead.title}</a>
+              </h2>
+              <p>{lead.deck}</p>
+              <div className="fine-line">
+                Oleh {lead.author} · {lead.date}
+              </div>
+            </div>
+          </article>
+          <div className="lead-side">
+            <div className="side-heading">
+              Hari ini <span>01 / 03</span>
+            </div>
+            {stories.slice(1, 4).map((story, index) => (
+              <article className="side-story" key={story.id}>
+                <span className="story-number">0{index + 1}</span>
+                <div>
+                  <div className="meta-line">
+                    <span>{story.category}</span>
+                    <span>{story.region}</span>
+                  </div>
+                  <h3>
+                    <a href={storyPath(story)}>{story.title}</a>
+                  </h3>
+                  <div className="fine-line">{story.date}</div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+        <div className="home-ad">
+          <AdSlot label="Posisi iklan terpesan" />
+        </div>
+        <section className="section-block">
+          <div className="section-heading">
+            <div>
+              <span className="kicker">PILIHAN REDAKSI</span>
+              <h2>Untuk dibaca pelan</h2>
+            </div>
+            <a href="/indeks">Lihat semua berita</a>
+          </div>
+          <div className="card-grid">
+            {stories.slice(2, 5).map((story) => (
+              <StoryCard key={story.id} story={story} />
+            ))}
+          </div>
+        </section>
+        <section className="region-section">
+          <div className="section-heading">
+            <div>
+              <span className="kicker">JELAJAH BANGLI</span>
+              <h2>Empat wilayah, banyak sudut pandang</h2>
+            </div>
+            <a href="/jelajah">Buka jelajah</a>
+          </div>
+          <div className="region-grid">
+            {regions.map((region, index) => (
+              <a
+                key={region}
+                className="region-tile"
+                href={`/wilayah/${region}`}
+              >
+                <span>0{index + 1}</span>
+                <strong>{region}</strong>
+                <small>
+                  {stories.filter((story) => story.region === region).length}{" "}
+                  cerita simulasi
+                </small>
+              </a>
+            ))}
+          </div>
+        </section>
+        <section className="section-block">
+          <div className="section-heading">
+            <div>
+              <span className="kicker">TERBARU</span>
+              <h2>Yang baru di meja redaksi</h2>
+            </div>
+            <a href="/indeks">Buka indeks</a>
+          </div>
+          <div className="compact-grid">
+            {stories.slice(3, 6).map((story) => (
+              <StoryCard compact key={story.id} story={story} />
+            ))}
+          </div>
+        </section>
+        {article.publication === "PUBLISHED" && (
+          <section className="section-block demo-publication">
+            <Badge tone="green">TERBIT DI DEMO</Badge>
+            <h2>{article.title}</h2>
+            <p>{article.deck}</p>
+            <a className="text-link" href="/artikel/demo-studio">
+              Baca hasil simulasi studio
+            </a>
+          </section>
+        )}
+        <section className="multimedia-placeholder">
+          <div>
+            <span className="kicker">MULTIMEDIA · PRATINJAU</span>
+            <h2>Cerita juga punya bentuk lain.</h2>
+            <p>
+              Ruang ini menandai tempat galeri dan video lokal. Tidak ada embed
+              atau pemutaran eksternal dalam demo.
+            </p>
+          </div>
+          <div className="media-graphic" aria-hidden="true">
+            <span>01</span>
+            <span>
+              VISUAL
+              <br />
+              STORY
+            </span>
+          </div>
+        </section>
+      </main>
+    </>
+  );
+}
+
+function ArticlePage({ story, demo }: { story?: Story; demo?: DemoArticle }) {
+  if (!story && !demo) return <NotFound />;
+  const title = story?.title ?? demo!.title;
+  const deck = story?.deck ?? demo!.deck;
+  const category = story?.category ?? demo!.category;
+  const region = story?.region ?? demo!.region;
+  return (
+    <main id="main" className="shell article-layout">
+      <div className="article-main">
+        <nav className="breadcrumbs" aria-label="Jejak halaman">
+          <Link href="/">Beranda</Link>
+          <span>/</span>
+          <a href={`/kategori/${category}`}>{category}</a>
+          <span>/</span>
+          <span>Artikel</span>
+        </nav>
+        <div className="meta-line large-meta">
+          <span>{category}</span>
+          <span>{region}</span>
+          <span>{demo ? "HASIL STUDIO DEMO" : "CERITA SIMULASI"}</span>
+        </div>
+        <h1>{title}</h1>
+        <p className="article-deck">{deck}</p>
+        <div className="byline">
+          <span>
+            Oleh{" "}
+            <a
+              href={`/penulis/${encodeURIComponent(story?.author ?? "Maya Arinata")}`}
+            >
+              {story?.author ?? "Maya Arinata"}
+            </a>
+          </span>
+          <span>Disunting Surya Adi</span>
+          <span>
+            {story?.date ?? "27 Nov 2026, 10.05 WITA"} · {story?.minutes ?? 4}{" "}
+            menit baca
+          </span>
+        </div>
+        <figure className="article-figure">
+          <Image
+            src={story?.image ?? "/illustrations/kintamani.svg"}
+            alt={story?.imageAlt ?? "Ilustrasi lanskap Kintamani"}
+            width={1200}
+            height={720}
+            unoptimized
+          />
+          <figcaption>
+            Ilustrasi lokal untuk prototipe · Bukan dokumentasi peristiwa nyata
+          </figcaption>
+        </figure>
+        <div className="article-body">
+          <p className="dropcap">
+            Halaman ini adalah simulasi tata baca Info Bangli Bali. Tokoh,
+            kegiatan, dan kutipan disusun untuk meninjau pengalaman pembaca
+            tanpa menyatakan peristiwa nyata.
+          </p>
+          {demo ? (
+            demo.blocks.map((block, index) => (
+              <BlockView key={index} block={block} />
+            ))
+          ) : (
+            <>
+              <p>
+                {story!.excerpt} Dalam rancangan ini, redaksi dapat menempatkan
+                konteks, latar wilayah, dan penjelasan sumber secara
+                terstruktur.
+              </p>
+              <h2>Melihat dari dekat</h2>
+              <p>
+                Di kawasan {region}, contoh cerita ini mengajak pembaca
+                mengikuti detail kecil sehari-hari. Tidak ada klaim faktual
+                tentang acara, lembaga, atau orang sungguhan.
+              </p>
+              <blockquote>
+                “Kisah ini disusun khusus sebagai data simulasi untuk
+                prototipe.”
+              </blockquote>
+              <p>
+                Setiap artikel sungguhan nantinya membutuhkan verifikasi,
+                atribusi, dan persetujuan sesuai kontrak redaksi sebelum tampil
+                di portal produksi.
+              </p>
+            </>
+          )}
+        </div>
+        <div className="article-tags">
+          <strong>Topik</strong>
+          {(
+            story?.tags ??
+            demo?.tags.split(",").map((tag) => tag.trim()) ??
+            []
+          ).map((tag) => (
+            <span key={tag}>{tag}</span>
+          ))}
+        </div>
+        <div className="share-panel">
+          <strong>Bagikan pratinjau demo</strong>
+          <button
+            type="button"
+            onClick={() => navigator.clipboard?.writeText(window.location.href)}
+          >
+            Salin tautan lokal
+          </button>
+          <span>Berbagi nyata tidak diaktifkan.</span>
+        </div>
+        {demo?.correction && (
+          <div className="correction-note">
+            <strong>Catatan koreksi · 27 Nov 2026, 10.05 WITA</strong>
+            <p>{demo.correction}</p>
+          </div>
+        )}
+        <section className="related">
+          <div className="section-heading">
+            <div>
+              <span className="kicker">BACA JUGA</span>
+              <h2>Cerita lain dari Bangli</h2>
+            </div>
+          </div>
+          <div className="compact-grid">
+            {stories.slice(1, 3).map((item) => (
+              <StoryCard key={item.id} story={item} compact />
+            ))}
+          </div>
+        </section>
+      </div>
+      <aside className="article-aside">
+        <div className="aside-label">DARI WILAYAH INI</div>
+        {stories
+          .filter((item) => item.region === region && item.id !== story?.id)
+          .slice(0, 2)
+          .map((item) => (
+            <StoryCard key={item.id} story={item} compact />
+          ))}
+        <AdSlot />
+      </aside>
+    </main>
+  );
+}
+
+function BlockView({ block }: { block: Block }) {
+  if (block.type === "paragraph") return <p>{block.text}</p>;
+  if (block.type === "heading") return <h2>{block.text}</h2>;
+  if (block.type === "quote") return <blockquote>“{block.text}”</blockquote>;
+  if (block.type === "list")
+    return (
+      <ul>
+        {block.items.map((item, index) => (
+          <li key={index}>{item}</li>
+        ))}
+      </ul>
+    );
+  if (block.type === "image")
+    return (
+      <figure>
+        <Image
+          src={`/illustrations/${block.fixture}.svg`}
+          alt={block.caption}
+          width={900}
+          height={560}
+          unoptimized
+        />
+        <figcaption>{block.caption}</figcaption>
+      </figure>
+    );
+  if (block.type === "link")
+    return isSafeUrl(block.url) ? (
+      <p>
+        <a href={block.url} rel="noopener noreferrer" target="_blank">
+          {block.label}
+        </a>
+      </p>
+    ) : null;
+  if (block.type !== "related") return null;
+  const related = stories.find((story) => story.id === block.storyId);
+  return related ? (
+    <p className="related-inline">
+      Baca juga: <a href={storyPath(related)}>{related.title}</a>
+    </p>
+  ) : null;
+}
+
+function ListingPage({
+  heading,
+  eyebrow,
+  items,
+  note,
+}: {
+  heading: string;
+  eyebrow: string;
+  items: Story[];
+  note?: string;
+}) {
+  return (
+    <main id="main" className="shell listing-page">
+      <div className="page-intro">
+        <span className="kicker">{eyebrow}</span>
+        <h1>{heading}</h1>
+        <p>
+          {note ??
+            "Kumpulan kisah fiksi untuk menilai susunan dan pencarian dalam prototipe."}
+        </p>
+      </div>
+      {items.length ? (
+        <div className="listing-grid">
+          {items.map((story) => (
+            <StoryCard key={story.id} story={story} />
+          ))}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <strong>Belum ada cerita simulasi di sini.</strong>
+          <p>Coba wilayah atau kategori lain.</p>
+          <a href="/indeks">Buka indeks</a>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function SearchPage({ query }: { query: Query }) {
+  const search = queryValue(query, "q").trim();
+  const category = queryValue(query, "kategori");
+  const region = queryValue(query, "wilayah");
+  const page = Math.max(
+    1,
+    Number.parseInt(queryValue(query, "halaman") || "1", 10) || 1,
+  );
+  const filtered = stories.filter((story) => {
+    const haystack =
+      `${story.title} ${story.deck} ${story.category} ${story.region} ${story.tags.join(" ")}`.toLocaleLowerCase(
+        "id",
+      );
+    return (
+      (!search || haystack.includes(search.toLocaleLowerCase("id"))) &&
+      (!category || category === story.category) &&
+      (!region || region === story.region)
+    );
+  });
+  const pages = Math.max(1, Math.ceil(filtered.length / 4));
+  const shown = filtered.slice(
+    (Math.min(page, pages) - 1) * 4,
+    Math.min(page, pages) * 4,
+  );
+  const pageUrl = (number: number) =>
+    `/cari?${new URLSearchParams({ q: search, kategori: category, wilayah: region, halaman: String(number) })}`;
+  return (
+    <main id="main" className="shell search-page">
+      <div className="page-intro">
+        <span className="kicker">PENCARIAN DEMO</span>
+        <h1>Cari cerita Bangli</h1>
+        <p>
+          Pencarian dasar atas data fiksi; tidak mencerminkan indeks produksi.
+        </p>
+      </div>
+      <form className="search-form" action="/cari" method="get">
+        <label htmlFor="story-query">Kata kunci</label>
+        <div className="search-row">
+          <input
+            id="story-query"
+            name="q"
+            type="search"
+            defaultValue={search}
+            placeholder="Contoh: kebun, warga, sawah"
+          />
+          <button type="submit">Cari cerita</button>
+        </div>
+        <div className="filter-row">
+          <label>
+            Kategori
+            <select name="kategori" defaultValue={category}>
+              <option value="">Semua kategori</option>
+              {categories
+                .filter((item) => item !== "Semua")
+                .map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Wilayah
+            <select name="wilayah" defaultValue={region}>
+              <option value="">Semua wilayah</option>
+              {regions.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </form>
+      <div className="results-heading">
+        <strong>{filtered.length} cerita simulasi</strong>
+        <span>{search ? `Hasil untuk “${search}”` : "Semua cerita"}</span>
+      </div>
+      {shown.length ? (
+        <div className="listing-grid">
+          {shown.map((story) => (
+            <StoryCard key={story.id} story={story} />
+          ))}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <strong>Tidak ada cerita yang cocok.</strong>
+          <p>Periksa ejaan atau lepaskan salah satu filter.</p>
+          <a href="/cari">Lihat semua cerita</a>
+        </div>
+      )}
+      {pages > 1 && (
+        <nav aria-label="Halaman hasil" className="pagination">
+          {Array.from({ length: pages }, (_, index) => (
+            <a
+              key={index}
+              href={pageUrl(index + 1)}
+              aria-current={page === index + 1 ? "page" : undefined}
+            >
+              {index + 1}
+            </a>
+          ))}
+        </nav>
+      )}
+    </main>
+  );
+}
+
+function GalleryPage() {
+  return (
+    <main id="main" className="shell gallery-page">
+      <div className="page-intro">
+        <span className="kicker">FE-00 · SISTEM VISUAL</span>
+        <h1>Galeri komponen</h1>
+        <p>Warna, tipografi, dan komponen dasar pada satu halaman uji.</p>
+      </div>
+      <div className="gallery-grid">
+        <section className="gallery-panel">
+          <h2>Palet brand</h2>
+          <div className="swatches">
+            <div style={{ background: "#8BC53E" }}>
+              Bangli Green
+              <br />
+              #8BC53E
+            </div>
+            <div style={{ background: "#34505C", color: "#fff" }}>
+              Info Blue-Grey
+              <br />
+              #34505C
+            </div>
+            <div style={{ background: "#F3E6DB" }}>
+              Samoyed Cream
+              <br />
+              #F3E6DB
+            </div>
+            <div style={{ background: "#455339", color: "#fff" }}>
+              Forest Green
+              <br />
+              #455339
+            </div>
+            <div style={{ background: "#D6D1BD" }}>
+              Soft Beige
+              <br />
+              #D6D1BD
+            </div>
+          </div>
+        </section>
+        <section className="gallery-panel">
+          <h2>Tipografi</h2>
+          <h3>Montserrat untuk judul</h3>
+          <p>
+            Open Sans untuk isi. Bacaan yang padat tetap lapang, jelas, dan
+            dekat dengan pembaca.
+          </p>
+          <p className="fine-line">Keterangan, metadata, dan tanggal WITA.</p>
+        </section>
+        <section className="gallery-panel">
+          <h2>Kontrol</h2>
+          <div className="gallery-actions">
+            <button type="button">Aksi utama</button>
+            <button type="button" className="secondary-button">
+              Aksi kedua
+            </button>
+            <button type="button" disabled>
+              Tidak tersedia
+            </button>
+          </div>
+          <label>
+            Masukan berlabel
+            <input placeholder="Contoh isian" />
+          </label>
+          <div className="badge-row">
+            <Badge tone="green">Disetujui</Badge>
+            <Badge tone="warn">Perlu tinjauan</Badge>
+            <Badge>Data simulasi</Badge>
+          </div>
+        </section>
+        <section className="gallery-panel">
+          <h2>Keadaan</h2>
+          <div className="empty-state">
+            <strong>Belum ada hasil</strong>
+            <p>Coba ubah pencarian atau filter.</p>
+          </div>
+          <div className="loading-demo" role="status">
+            Memuat contoh…
+          </div>
+          <div className="error-demo" role="alert">
+            Contoh kesalahan: data demo tidak tersedia.
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function NotFound() {
+  return (
+    <main id="main" className="shell not-found">
+      <span className="kicker">HALAMAN DEMO</span>
+      <h1>Halaman belum tersedia.</h1>
+      <p>Alamat ini tidak termasuk perjalanan prototipe.</p>
+      <Link href="/">Kembali ke beranda</Link>
+    </main>
+  );
+}
+
+const workspaceLinks = [
+  {
+    href: "/cms",
+    label: "Ikhtisar",
+    code: "01",
+    roles: ["Owner", "Admin", "Chief", "Editor", "Reporter", "Marketing"],
+  },
+  {
+    href: "/cms/artikel",
+    label: "Naskah",
+    code: "02",
+    roles: ["Chief", "Editor", "Reporter"],
+  },
+  {
+    href: "/cms/tugas",
+    label: "Penugasan",
+    code: "03",
+    roles: ["Chief", "Editor", "Reporter"],
+  },
+  {
+    href: "/cms/media",
+    label: "Pustaka media",
+    code: "04",
+    roles: ["Owner", "Admin", "Chief", "Editor", "Reporter", "Marketing"],
+  },
+  {
+    href: "/cms/taksonomi",
+    label: "Taksonomi",
+    code: "05",
+    roles: ["Owner", "Admin", "Chief", "Editor", "Reporter"],
+  },
+  {
+    href: "/cms/beranda",
+    label: "Susunan beranda",
+    code: "06",
+    roles: ["Owner", "Admin", "Chief", "Editor"],
+  },
+  {
+    href: "/cms/pengaturan",
+    label: "Pengaturan",
+    code: "07",
+    roles: ["Owner", "Admin", "Chief"],
+  },
+  {
+    href: "/cms/studio",
+    label: "Article Studio",
+    code: "08",
+    roles: ["Chief", "Editor", "Reporter"],
+  },
+  {
+    href: "/cms/brief",
+    label: "Brief sponsor",
+    code: "09",
+    roles: ["Marketing"],
+  },
+] as const;
+
+function WorkspaceShell({
+  route,
+  actorId,
+  role,
+  onActor,
+  onRole,
+  onReset,
+  children,
+}: {
+  route: string;
+  actorId: ActorId;
+  role: Role;
+  onActor: (id: ActorId) => void;
+  onRole: (role: Role) => void;
+  onReset: () => void;
+  children: React.ReactNode;
+}) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const actor = actors.find((item) => item.id === actorId) ?? actors[0];
+  return (
+    <div className="workspace">
+      <a className="skip-link" href="#main">
+        Lewati ke konten
+      </a>
+      <div className="workspace-demo">
+        <strong>DEMO · Data simulasi</strong>
+        <span>Ruang redaksi ini tidak tersambung ke sistem nyata.</span>
+        <Link href="/">Lihat portal</Link>
+      </div>
+      <div className="workspace-frame">
+        <aside
+          className={`workspace-sidebar ${sidebarOpen ? "sidebar-open" : ""}`}
+        >
+          <a className="workspace-brand" href="/cms">
+            <LogoMark />
+            <span>
+              <strong>INFO BANGLI</strong>
+              <small>RUANG REDAKSI</small>
+            </span>
+          </a>
+          <div className="sidebar-caption">NAVIGASI KERJA</div>
+          <nav aria-label="Navigasi ruang redaksi">
+            {workspaceLinks
+              .filter((link) =>
+                (link.roles as readonly string[]).includes(role),
+              )
+              .map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  aria-current={
+                    route === link.href.slice(1) ? "page" : undefined
+                  }
+                >
+                  <span>{link.code}</span>
+                  {link.label}
+                </a>
+              ))}
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="sidebar-caption">LINGKUNGAN</div>
+            <strong>Lokal · Prototipe</strong>
+            <p>Tindakan hanya mengubah state browser ini.</p>
+            <a href="/galeri">Galeri komponen</a>
+          </div>
+        </aside>
+        <div className="workspace-content">
+          <header className="workspace-topbar">
+            <button
+              className="sidebar-toggle"
+              type="button"
+              aria-expanded={sidebarOpen}
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+            >
+              {sidebarOpen ? "Tutup navigasi" : "Buka navigasi"}
+            </button>
+            <div>
+              <span className="topbar-label">
+                Ruang redaksi / {route.split("/").at(-1) || "Ikhtisar"}
+              </span>
+              <strong>Jumat, 27 November 2026 · WITA</strong>
+            </div>
+            <div className="topbar-actions">
+              <span
+                className="notification-mark"
+                aria-label="2 notifikasi simulasi"
+              >
+                2
+              </span>
+              <span className="avatar">
+                {actor.name
+                  .split(" ")
+                  .map((part) => part[0])
+                  .slice(0, 2)
+                  .join("")}
+              </span>
+            </div>
+          </header>
+          <div className="persona-bar">
+            <div>
+              <label htmlFor="actor-select">Aktor fiksi</label>
+              <select
+                id="actor-select"
+                value={actorId}
+                onChange={(event) => onActor(event.target.value as ActorId)}
+              >
+                {actors.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {item.tier}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="role-select">Peran aktif</label>
+              <select
+                id="role-select"
+                value={role}
+                onChange={(event) => onRole(event.target.value as Role)}
+              >
+                {actor.grants.map((grant) => (
+                  <option key={grant}>{grant}</option>
+                ))}
+              </select>
+            </div>
+            <div className="persona-note">
+              Aktor asli: <strong>{actor.name}</strong>
+              <br />
+              Peran aktif saja; tanpa gabungan izin.
+            </div>
+            <button className="reset-button" type="button" onClick={onReset}>
+              Reset demo
+            </button>
+          </div>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
+  const editorial = ["Chief", "Editor", "Reporter"].includes(role);
+  return (
+    <main id="main" className="workspace-main">
+      <div className="workspace-heading">
+        <div>
+          <span className="kicker">RUANG REDAKSI · DEMO</span>
+          <h1>Selamat pagi di meja kerja.</h1>
+          <p>
+            Ringkasan tugas fiksi sesuai peran aktif {role}. Tidak ada data
+            langsung dari sistem redaksi.
+          </p>
+        </div>
+        <Badge tone="green">Sesi simulasi</Badge>
+      </div>
+      <div className="stat-grid">
+        <div>
+          <span>Naskah demo</span>
+          <strong>{editorial ? "06" : "—"}</strong>
+          <small>
+            {editorial
+              ? "Termasuk satu naskah studio"
+              : "Tidak dalam cakupan peran"}
+          </small>
+        </div>
+        <div>
+          <span>Perlu tinjauan</span>
+          <strong>
+            {editorial ? (article.workflow === "IN_REVIEW" ? "01" : "00") : "—"}
+          </strong>
+          <small>Hanya revisi saat ini</small>
+        </div>
+        <div>
+          <span>Notifikasi</span>
+          <strong>02</strong>
+          <small>Contoh pesan internal</small>
+        </div>
+      </div>
+      <div className="workspace-columns">
+        <section className="work-panel">
+          <div className="panel-heading">
+            <div>
+              <span className="kicker">ALUR KERJA</span>
+              <h2>
+                {role === "Marketing"
+                  ? "Brief kampanye"
+                  : editorial
+                    ? "Naskah yang perlu perhatian"
+                    : "Pemantauan ruang redaksi"}
+              </h2>
+            </div>
+            {editorial && <a href="/cms/artikel">Lihat daftar</a>}
+          </div>
+          {editorial ? (
+            <div className="task-row">
+              <span className="task-marker">01</span>
+              <div>
+                <strong>{article.title}</strong>
+                <p>
+                  Versi {article.version} ·{" "}
+                  {article.workflow.replaceAll("_", " ")} · {article.region}
+                </p>
+              </div>
+              <a href="/cms/studio">Buka studio</a>
+            </div>
+          ) : (
+            <div className="empty-state">
+              <strong>Tidak ada tugas editorial untuk peran {role}.</strong>
+              <p>
+                Hak akses demo mengikuti peran aktif, bukan seluruh peran akun.
+              </p>
+            </div>
+          )}
+          <div className="task-row">
+            <span className="task-marker">02</span>
+            <div>
+              <strong>Periksa susunan halaman</strong>
+              <p>Pratinjau komponen, tanpa perubahan publik.</p>
+            </div>
+            <a href="/cms/beranda">Pratinjau</a>
+          </div>
+        </section>
+        <aside className="work-panel notifications">
+          <div className="panel-heading">
+            <div>
+              <span className="kicker">PEMBARUAN</span>
+              <h2>Catatan meja</h2>
+            </div>
+          </div>
+          <div className="notice-item">
+            <strong>Rapat contoh</strong>
+            <p>Peninjauan susunan cerita fiksi · 11.00 WITA</p>
+          </div>
+          <div className="notice-item">
+            <strong>Prototipe siap ditinjau</strong>
+            <p>Seluruh aktivitas tersimpan di browser lokal.</p>
+          </div>
+          <div className="panel-foot">Tidak ada email atau push terkirim.</div>
+        </aside>
+      </div>
+      <section className="workspace-bottom">
+        <div>
+          <span className="kicker">AKSI CEPAT</span>
+          <h2>Mulai dari yang penting</h2>
+        </div>
+        <div className="quick-actions">
+          <a href={editorial ? "/cms/studio" : "/cms/media"}>
+            {editorial ? "Buka Article Studio" : "Lihat pustaka media"}
+          </a>
+          <a href="/cms/tugas">Lihat penugasan</a>
+          <Link href="/">Pratinjau portal</Link>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
+  const [filter, setFilter] = useState("");
+  const [status, setStatus] = useState("semua");
+  const canEdit = ["Chief", "Editor", "Reporter"].includes(role);
+  const entries = [
+    {
+      id: "studio",
+      title: article.title,
+      status: article.workflow.replaceAll("_", " "),
+      region: article.region,
+      author: actorName(article.contributorId),
+    },
+    ...stories.slice(0, 4).map((story) => ({
+      id: story.id,
+      title: story.title,
+      status: "TERBIT · CONTOH",
+      region: story.region,
+      author: story.author,
+    })),
+  ].filter(
+    (item) =>
+      item.title
+        .toLocaleLowerCase("id")
+        .includes(filter.toLocaleLowerCase("id")) &&
+      (status === "semua" ||
+        (status === "tinjauan"
+          ? item.status.includes("REVIEW")
+          : item.status.includes("TERBIT"))),
+  );
+  return (
+    <main id="main" className="workspace-main">
+      <div className="workspace-heading">
+        <div>
+          <span className="kicker">KONTEN · DEMO</span>
+          <h1>Daftar naskah</h1>
+          <p>
+            Cari dan saring naskah fiksi. Persetujuan hanya tersedia di Article
+            Studio.
+          </p>
+        </div>
+        {canEdit && (
+          <a className="primary-button" href="/cms/studio">
+            Buka studio
+          </a>
+        )}
+      </div>
+      <div className="work-panel">
+        <div className="list-tools">
+          <label>
+            Cari judul
+            <input
+              type="search"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              placeholder="Ketik judul naskah"
+            />
+          </label>
+          <label>
+            Status
+            <select
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+            >
+              <option value="semua">Semua status</option>
+              <option value="tinjauan">Dalam tinjauan</option>
+              <option value="terbit">Terbit contoh</option>
+            </select>
+          </label>
+        </div>
+        {entries.length ? (
+          <div
+            className="article-table"
+            role="table"
+            aria-label="Naskah simulasi"
+          >
+            <div className="table-head" role="row">
+              <span>Judul</span>
+              <span>Wilayah</span>
+              <span>Status</span>
+              <span>Penulis</span>
+              <span>Aksi</span>
+            </div>
+            {entries.map((item) => (
+              <div className="table-row" role="row" key={item.id}>
+                <strong>{item.title}</strong>
+                <span>{item.region}</span>
+                <span>
+                  <Badge
+                    tone={item.status.includes("TERBIT") ? "green" : "warn"}
+                  >
+                    {item.status}
+                  </Badge>
+                </span>
+                <span>{item.author}</span>
+                <a
+                  href={
+                    item.id === "studio"
+                      ? "/cms/studio"
+                      : storyPath(
+                          stories.find((story) => story.id === item.id)!,
+                        )
+                  }
+                >
+                  {item.id === "studio" ? "Buka" : "Pratinjau"}
+                </a>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <strong>Tidak ada naskah yang cocok.</strong>
+            <p>Ubah kata kunci atau status untuk melihat hasil lain.</p>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function WorkspaceSection({ route, role }: { route: string; role: Role }) {
+  const key = route.split("/")[1] ?? "";
+  const section = {
+    tugas: [
+      "Penugasan",
+      "Tugas contoh tersusun sebagai daftar yang dapat dijelajahi dengan keyboard.",
+    ],
+    media: [
+      "Pustaka media",
+      "Ilustrasi lokal sudah tersedia. Unggah berkas tidak aktif dalam demo.",
+    ],
+    taksonomi: [
+      "Taksonomi",
+      "Kategori dan wilayah yang dipakai fixture editorial.",
+    ],
+    beranda: [
+      "Susunan beranda",
+      "Pratinjau urutan halaman publik tanpa menyentuh publikasi nyata.",
+    ],
+    pengaturan: [
+      "Pengaturan",
+      "Nilai contoh dibaca saja. Tidak ada rahasia atau sistem produksi.",
+    ],
+  }[key] ?? ["Ruang kerja", "Halaman demo."];
+  return (
+    <main id="main" className="workspace-main">
+      <div className="workspace-heading">
+        <div>
+          <span className="kicker">RUANG KERJA · DEMO</span>
+          <h1>{section[0]}</h1>
+          <p>{section[1]}</p>
+        </div>
+        <Badge>Mode pratinjau</Badge>
+      </div>
+      {key === "tugas" ? (
+        <div className="work-panel">
+          <div className="panel-heading">
+            <h2>Daftar penugasan</h2>
+            <span>Alternatif papan yang dapat diakses keyboard</span>
+          </div>
+          {[
+            "Riset latar wilayah",
+            "Periksa atribusi ilustrasi",
+            "Tinjau ringkasan artikel",
+          ].map((item, index) => (
+            <div className="task-row" key={item}>
+              <span className="task-marker">0{index + 1}</span>
+              <div>
+                <strong>{item}</strong>
+                <p>
+                  {index === 2 ? "Untuk Editor" : "Untuk Reporter"} · 27 Nov
+                  2026
+                </p>
+              </div>
+              <Badge tone="warn">Simulasi</Badge>
+            </div>
+          ))}
+        </div>
+      ) : key === "media" ? (
+        <div className="media-grid">
+          {stories.slice(0, 3).map((story) => (
+            <figure className="media-card" key={story.id}>
+              <StoryImage story={story} />
+              <figcaption>
+                <strong>{story.region} · ilustrasi</strong>
+                <span>{story.imageAlt}</span>
+                <small>Asset lokal, bukan foto peristiwa.</small>
+              </figcaption>
+            </figure>
+          ))}
+          <div className="media-card media-upload">
+            <strong>Tambah media</strong>
+            <p>
+              Unggah sengaja tidak aktif. Pilih fixture lokal yang sudah
+              disetujui untuk demo.
+            </p>
+            <button type="button" disabled>
+              Unggah tidak tersedia
+            </button>
+          </div>
+        </div>
+      ) : key === "taksonomi" ? (
+        <div className="work-panel">
+          <div className="panel-heading">
+            <h2>Kategori berita</h2>
+          </div>
+          <div className="taxonomy-list">
+            {categories
+              .filter((item) => item !== "Semua")
+              .map((item) => (
+                <span key={item}>{item}</span>
+              ))}
+          </div>
+          <div className="panel-heading">
+            <h2>Wilayah</h2>
+          </div>
+          <div className="taxonomy-list">
+            {regions.map((item) => (
+              <span key={item}>{item}</span>
+            ))}
+          </div>
+        </div>
+      ) : key === "beranda" ? (
+        <div className="work-panel">
+          <div className="panel-heading">
+            <h2>Urutan halaman contoh</h2>
+            <Link href="/">Lihat portal</Link>
+          </div>
+          {[
+            "Berita utama",
+            "Pilihan redaksi",
+            "Jelajah Bangli",
+            "Terbaru",
+            "Multimedia",
+          ].map((item, index) => (
+            <div className="task-row" key={item}>
+              <span className="task-marker">0{index + 1}</span>
+              <strong>{item}</strong>
+              <span>Pratinjau saja</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="work-panel">
+          <div className="panel-heading">
+            <h2>Preferensi aman</h2>
+          </div>
+          <div className="settings-row">
+            <span>Zona waktu tampilan</span>
+            <strong>WITA · Asia/Makassar</strong>
+          </div>
+          <div className="settings-row">
+            <span>Koneksi data</span>
+            <strong>Tidak ada · Lokal</strong>
+          </div>
+          <div className="settings-row">
+            <span>Hak aktif</span>
+            <strong>{role}</strong>
+          </div>
+          <div className="error-demo" role="note">
+            Pengaturan sistem dan kredensial tidak tersedia dalam prototipe.
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function CommercialBrief({
+  article,
+  onAction,
+}: {
+  article: DemoArticle;
+  onAction: (action: WorkflowAction) => void;
+}) {
+  return (
+    <main id="main" className="workspace-main">
+      <div className="workspace-heading">
+        <div>
+          <span className="kicker">MARKETING · DEMO</span>
+          <h1>Brief sponsor</h1>
+          <p>
+            Permintaan komersial fiksi. Marketing tidak dapat menyunting atau
+            menyetujui naskah redaksi.
+          </p>
+        </div>
+      </div>
+      <div className="work-panel">
+        <h2>Permintaan untuk naskah studio</h2>
+        <p>{article.title}</p>
+        <p>
+          Status brief:{" "}
+          <strong>
+            {article.commercialBrief ? "Dicatat" : "Belum dicatat"}
+          </strong>
+        </p>
+        <button
+          type="button"
+          disabled={!article.sponsored || article.commercialBrief}
+          onClick={() => onAction("commercialBrief")}
+        >
+          Catat brief simulasi
+        </button>
+        {!article.sponsored && (
+          <p className="fine-line">
+            Tandai naskah sebagai sponsor di Article Studio sebelum brief dapat
+            dicatat.
+          </p>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function Studio({
+  article,
+  role,
+  actorId,
+  onSave,
+  onAction,
+}: {
+  article: DemoArticle;
+  role: Role;
+  actorId: ActorId;
+  onSave: (
+    patch: Parameters<typeof saveDraft>[3],
+    expectedVersion: number,
+  ) => void;
+  onAction: (action: WorkflowAction, feedback?: string) => void;
+}) {
+  const [title, setTitle] = useState(article.title);
+  const [deck, setDeck] = useState(article.deck);
+  const [category, setCategory] = useState(article.category);
+  const [region, setRegion] = useState(article.region);
+  const [tags, setTags] = useState(article.tags);
+  const [seo, setSeo] = useState(article.seo);
+  const [credit, setCredit] = useState(article.credit);
+  const [blocks, setBlocks] = useState<Block[]>(article.blocks);
+  const [risk, setRisk] = useState(article.risk);
+  const [breakingFactsChecked, setBreakingFactsChecked] = useState(
+    article.breakingFactsChecked,
+  );
+  const [breakingFollowUp, setBreakingFollowUp] = useState(
+    article.breakingFollowUp,
+  );
+  const [sponsored, setSponsored] = useState(article.sponsored);
+  const [correction, setCorrection] = useState(article.correction);
+  const [feedback, setFeedback] = useState("");
+  const [tab, setTab] = useState<"edit" | "preview" | "history">("edit");
+  const [compare, setCompare] = useState(0);
+  const [autosaveStatus, setAutosaveStatus] = useState("Draf lokal siap.");
+  const [conflict, setConflict] = useState(false);
+  const canEdit = ["Reporter", "Editor", "Chief"].includes(role);
+  const canReview =
+    ["Editor", "Chief"].includes(role) && actorId !== article.contributorId;
+  const contentDirty =
+    title !== article.title ||
+    deck !== article.deck ||
+    category !== article.category ||
+    region !== article.region ||
+    tags !== article.tags ||
+    seo !== article.seo ||
+    credit !== article.credit ||
+    JSON.stringify(blocks) !== JSON.stringify(article.blocks) ||
+    risk !== article.risk ||
+    breakingFactsChecked !== article.breakingFactsChecked ||
+    breakingFollowUp !== article.breakingFollowUp ||
+    sponsored !== article.sponsored ||
+    correction !== article.correction;
+  useEffect(() => {
+    try {
+      const pending = window.sessionStorage.getItem("ibb-studio-pending-v1");
+      if (!pending) return;
+      const draft = JSON.parse(pending) as Pick<
+        DemoArticle,
+        | "title"
+        | "deck"
+        | "category"
+        | "region"
+        | "tags"
+        | "seo"
+        | "credit"
+        | "blocks"
+        | "risk"
+        | "breakingFactsChecked"
+        | "breakingFollowUp"
+        | "sponsored"
+        | "correction"
+      > & { baseVersion: number };
+      if (draft.baseVersion !== article.version) {
+        setConflict(true);
+        setAutosaveStatus(
+          "Konflik versi: draf lokal berasal dari revisi lama.",
+        );
+        return;
+      }
+      setTitle(draft.title);
+      setDeck(draft.deck);
+      setCategory(draft.category);
+      setRegion(draft.region);
+      setTags(draft.tags);
+      setSeo(draft.seo);
+      setCredit(draft.credit);
+      setBlocks(draft.blocks);
+      setRisk(draft.risk);
+      setBreakingFactsChecked(draft.breakingFactsChecked);
+      setBreakingFollowUp(draft.breakingFollowUp);
+      setSponsored(draft.sponsored);
+      setCorrection(draft.correction);
+      setAutosaveStatus("Draf lokal dipulihkan dari browser.");
+    } catch {
+      window.sessionStorage.removeItem("ibb-studio-pending-v1");
+    }
+  }, [article.version]);
+  useEffect(() => {
+    if (!contentDirty || conflict) return;
+    setAutosaveStatus("Menyimpan draf lokal…");
+    const timer = window.setTimeout(() => {
+      window.sessionStorage.setItem(
+        "ibb-studio-pending-v1",
+        JSON.stringify({
+          baseVersion: article.version,
+          title,
+          deck,
+          category,
+          region,
+          tags,
+          seo,
+          credit,
+          blocks,
+          risk,
+          breakingFactsChecked,
+          breakingFollowUp,
+          sponsored,
+          correction,
+        }),
+      );
+      setAutosaveStatus(
+        "Draf lokal tersimpan otomatis di browser; revisi belum dikirim.",
+      );
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [
+    article.version,
+    title,
+    deck,
+    category,
+    region,
+    tags,
+    seo,
+    credit,
+    blocks,
+    risk,
+    breakingFactsChecked,
+    breakingFollowUp,
+    sponsored,
+    correction,
+    contentDirty,
+    conflict,
+  ]);
+  const save = () => {
+    if (conflict) return;
+    window.sessionStorage.removeItem("ibb-studio-pending-v1");
+    onSave(
+      {
+        title,
+        deck,
+        category,
+        region,
+        tags,
+        seo,
+        credit,
+        blocks,
+        risk,
+        breakingFactsChecked,
+        breakingFollowUp,
+        sponsored,
+        correction,
+      },
+      article.version,
+    );
+  };
+  const discardConflict = () => {
+    window.sessionStorage.removeItem("ibb-studio-pending-v1");
+    setConflict(false);
+    setTitle(article.title);
+    setDeck(article.deck);
+    setCategory(article.category);
+    setRegion(article.region);
+    setTags(article.tags);
+    setSeo(article.seo);
+    setCredit(article.credit);
+    setBlocks(article.blocks);
+    setRisk(article.risk);
+    setBreakingFactsChecked(article.breakingFactsChecked);
+    setBreakingFollowUp(article.breakingFollowUp);
+    setSponsored(article.sponsored);
+    setCorrection(article.correction);
+    setAutosaveStatus("Draf lama dibuang; revisi terkini siap.");
+  };
+  const addBlock = (type: Block["type"]) => {
+    const block: Block =
+      type === "list"
+        ? { type, items: ["Poin baru"] }
+        : type === "image"
+          ? { type, fixture: "kintamani", caption: "Ilustrasi Kintamani" }
+          : type === "related"
+            ? { type, storyId: stories[0]!.id }
+            : type === "link"
+              ? { type, label: "Tautan rujukan", url: "https://example.org" }
+              : { type, text: "" };
+    setBlocks([...blocks, block]);
+  };
+  const updateBlock = (index: number, block: Block) =>
+    setBlocks(
+      blocks.map((item, position) => (position === index ? block : item)),
+    );
+  return (
+    <main id="main" className="workspace-main studio">
+      <div className="workspace-heading">
+        <div>
+          <span className="kicker">ARTICLE STUDIO · DEMO</span>
+          <h1>Ruang menulis dan meninjau</h1>
+          <p>
+            Satu naskah fiksi untuk mencoba revisi, persetujuan independen, dan
+            proyeksi portal lokal.
+          </p>
+        </div>
+        <a className="secondary-button" href="/artikel/demo-studio">
+          Pratinjau privat
+        </a>
+      </div>
+      <div className="studio-status">
+        <div>
+          <span>REVISI</span>
+          <strong>v{article.version}</strong>
+        </div>
+        <div>
+          <span>ALUR REVISI</span>
+          <Badge tone={article.workflow === "APPROVED" ? "green" : "warn"}>
+            {article.workflow.replaceAll("_", " ")}
+          </Badge>
+        </div>
+        <div>
+          <span>PUBLIKASI DEMO</span>
+          <Badge
+            tone={article.publication === "PUBLISHED" ? "green" : "neutral"}
+          >
+            {article.publication.replaceAll("_", " ")}
+          </Badge>
+        </div>
+        <div>
+          <span>TERAKHIR DISIMPAN</span>
+          <strong>{article.lastSavedAt}</strong>
+        </div>
+      </div>
+      <div className="studio-grid">
+        <div className="studio-primary">
+          <div
+            className="studio-tabs"
+            role="tablist"
+            aria-label="Tampilan studio"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "edit"}
+              onClick={() => setTab("edit")}
+            >
+              Sunting
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "preview"}
+              onClick={() => setTab("preview")}
+            >
+              Pratinjau
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "history"}
+              onClick={() => setTab("history")}
+            >
+              Riwayat revisi
+            </button>
+          </div>
+          {tab === "edit" ? (
+            <div className="work-panel editor-panel">
+              <div className="form-grid">
+                <label className="full-field">
+                  Judul
+                  <input
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    disabled={!canEdit}
+                    maxLength={120}
+                  />
+                </label>
+                <label className="full-field">
+                  Ringkasan
+                  <textarea
+                    value={deck}
+                    onChange={(event) => setDeck(event.target.value)}
+                    disabled={!canEdit}
+                    rows={2}
+                  />
+                </label>
+                <label>
+                  Kategori
+                  <select
+                    value={category}
+                    onChange={(event) => setCategory(event.target.value)}
+                    disabled={!canEdit}
+                  >
+                    {categories
+                      .filter((item) => item !== "Semua")
+                      .map((item) => (
+                        <option key={item}>{item}</option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Wilayah
+                  <select
+                    value={region}
+                    onChange={(event) => setRegion(event.target.value)}
+                    disabled={!canEdit}
+                  >
+                    {regions.map((item) => (
+                      <option key={item}>{item}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="full-field">
+                  Tag, dipisahkan koma
+                  <input
+                    value={tags}
+                    onChange={(event) => setTags(event.target.value)}
+                    disabled={!canEdit}
+                  />
+                </label>
+                <label className="full-field">
+                  Ringkasan SEO demo
+                  <textarea
+                    value={seo}
+                    onChange={(event) => setSeo(event.target.value)}
+                    disabled={!canEdit}
+                    rows={2}
+                  />
+                </label>
+                <label className="full-field">
+                  Kredit media
+                  <input
+                    value={credit}
+                    onChange={(event) => setCredit(event.target.value)}
+                    disabled={!canEdit}
+                  />
+                </label>
+              </div>
+              <div className="editor-divider">
+                <strong>Isi terstruktur</strong>
+                <span>Teks aman; tanpa HTML, script, atau embed.</span>
+              </div>
+              <div className="block-list">
+                {blocks.map((block, index) => (
+                  <div className="block-editor" key={index}>
+                    <div className="block-head">
+                      <Badge>{block.type}</Badge>
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        onClick={() =>
+                          setBlocks(
+                            blocks.filter((_, position) => position !== index),
+                          )
+                        }
+                      >
+                        Hapus blok
+                      </button>
+                    </div>
+                    {block.type === "list" ? (
+                      <textarea
+                        aria-label={`Daftar blok ${index + 1}`}
+                        value={block.items.join("\n")}
+                        onChange={(event) =>
+                          updateBlock(index, {
+                            ...block,
+                            items: event.target.value.split("\n"),
+                          })
+                        }
+                        disabled={!canEdit}
+                        rows={3}
+                      />
+                    ) : block.type === "image" ? (
+                      <>
+                        <select
+                          aria-label={`Ilustrasi blok ${index + 1}`}
+                          value={block.fixture}
+                          onChange={(event) =>
+                            updateBlock(index, {
+                              ...block,
+                              fixture: event.target.value as
+                                "kintamani" | "bangli" | "susut",
+                            })
+                          }
+                          disabled={!canEdit}
+                        >
+                          <option value="kintamani">Kintamani</option>
+                          <option value="bangli">Bangli</option>
+                          <option value="susut">Susut</option>
+                        </select>
+                        <input
+                          aria-label={`Keterangan gambar blok ${index + 1}`}
+                          value={block.caption}
+                          onChange={(event) =>
+                            updateBlock(index, {
+                              ...block,
+                              caption: event.target.value,
+                            })
+                          }
+                          disabled={!canEdit}
+                        />
+                      </>
+                    ) : block.type === "related" ? (
+                      <select
+                        aria-label={`Artikel terkait blok ${index + 1}`}
+                        value={block.storyId}
+                        onChange={(event) =>
+                          updateBlock(index, {
+                            ...block,
+                            storyId: event.target.value,
+                          })
+                        }
+                        disabled={!canEdit}
+                      >
+                        {stories.map((story) => (
+                          <option key={story.id} value={story.id}>
+                            {story.title}
+                          </option>
+                        ))}
+                      </select>
+                    ) : block.type === "link" ? (
+                      <>
+                        <input
+                          aria-label={`Label tautan blok ${index + 1}`}
+                          value={block.label}
+                          onChange={(event) =>
+                            updateBlock(index, {
+                              ...block,
+                              label: event.target.value,
+                            })
+                          }
+                          disabled={!canEdit}
+                        />
+                        <input
+                          aria-label={`URL tautan blok ${index + 1}`}
+                          value={block.url}
+                          onChange={(event) =>
+                            updateBlock(index, {
+                              ...block,
+                              url: event.target.value,
+                            })
+                          }
+                          disabled={!canEdit}
+                        />
+                        {!isSafeUrl(block.url) && (
+                          <span className="field-error">
+                            Tautan demo hanya boleh menuju https://example.org.
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <textarea
+                        aria-label={`Isi ${block.type} blok ${index + 1}`}
+                        value={block.text}
+                        onChange={(event) =>
+                          updateBlock(index, {
+                            ...block,
+                            text: event.target.value,
+                          })
+                        }
+                        disabled={!canEdit}
+                        rows={block.type === "paragraph" ? 5 : 2}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="block-toolbar">
+                <span>Tambah blok</span>
+                {(
+                  [
+                    "paragraph",
+                    "heading",
+                    "list",
+                    "image",
+                    "quote",
+                    "link",
+                    "related",
+                  ] as const
+                ).map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => addBlock(type)}
+                  >
+                    {type}
+                  </button>
+                ))}
+              </div>
+              <div className="form-grid lower-form">
+                <label>
+                  Risiko
+                  <select
+                    value={risk}
+                    onChange={(event) =>
+                      setRisk(event.target.value as DemoArticle["risk"])
+                    }
+                    disabled={!canEdit}
+                  >
+                    <option value="standard">Standar</option>
+                    <option value="high">Tinggi · perlu Chief</option>
+                    <option value="breaking">Mendesak · fakta minimum</option>
+                  </select>
+                </label>
+                {risk === "breaking" && (
+                  <>
+                    <label className="check-field">
+                      <input
+                        type="checkbox"
+                        checked={breakingFactsChecked}
+                        onChange={(event) =>
+                          setBreakingFactsChecked(event.target.checked)
+                        }
+                        disabled={!canEdit}
+                      />
+                      Fakta minimum sudah diperiksa
+                    </label>
+                    <label className="full-field">
+                      Rencana tindak lanjut
+                      <input
+                        value={breakingFollowUp}
+                        onChange={(event) =>
+                          setBreakingFollowUp(event.target.value)
+                        }
+                        disabled={!canEdit}
+                        placeholder="Jadwal verifikasi lanjutan"
+                      />
+                    </label>
+                  </>
+                )}
+                <label className="check-field">
+                  <input
+                    type="checkbox"
+                    checked={sponsored}
+                    onChange={(event) => setSponsored(event.target.checked)}
+                    disabled={!canEdit}
+                  />{" "}
+                  Konten sponsor · label wajib
+                </label>
+                <label className="full-field">
+                  Catatan koreksi bertanggal
+                  <textarea
+                    value={correction}
+                    onChange={(event) => setCorrection(event.target.value)}
+                    disabled={!canEdit}
+                    rows={2}
+                    placeholder="Isi jika ada koreksi yang perlu ditampilkan"
+                  />
+                </label>
+              </div>
+              <div className="editor-actions">
+                <button
+                  type="button"
+                  disabled={
+                    !canEdit ||
+                    !contentDirty ||
+                    conflict ||
+                    article.frozen ||
+                    article.workflow === "IN_REVIEW"
+                  }
+                  onClick={save}
+                >
+                  Simpan revisi
+                </button>
+                <span role="status">
+                  {contentDirty || conflict
+                    ? autosaveStatus
+                    : "Seluruh perubahan lokal tersimpan."}
+                </span>
+                {conflict && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={discardConflict}
+                  >
+                    Buang draf lama
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : tab === "preview" ? (
+            <div className="work-panel preview-panel">
+              <Badge tone="warn">PRATINJAU PRIVAT · DEMO</Badge>
+              <h2>{title}</h2>
+              <p className="article-deck">{deck}</p>
+              <div className="meta-line">
+                <span>{category}</span>
+                <span>{region}</span>
+              </div>
+              <div className="article-body">
+                {blocks.map((block, index) => (
+                  <BlockView key={index} block={block} />
+                ))}
+              </div>
+              <small>{credit}</small>
+            </div>
+          ) : (
+            <div className="work-panel history-panel">
+              <h2>Riwayat revisi</h2>
+              <p>
+                Persetujuan terikat pada versi. Perubahan membuat revisi baru
+                dan membatalkan persetujuan lama.
+              </p>
+              <label>
+                Bandingkan versi
+                <select
+                  value={compare}
+                  onChange={(event) => setCompare(Number(event.target.value))}
+                >
+                  <option value={0}>Pilih versi lama</option>
+                  {article.revisions.map((revision) => (
+                    <option key={revision.version} value={revision.version}>
+                      Versi {revision.version}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {compare ? (
+                <div className="revision-compare">
+                  <div>
+                    <span>VERSI {compare}</span>
+                    <strong>
+                      {
+                        article.revisions.find(
+                          (revision) => revision.version === compare,
+                        )?.title
+                      }
+                    </strong>
+                    <p>
+                      {
+                        article.revisions.find(
+                          (revision) => revision.version === compare,
+                        )?.deck
+                      }
+                    </p>
+                  </div>
+                  <div>
+                    <span>VERSI {article.version}</span>
+                    <strong>{article.title}</strong>
+                    <p>{article.deck}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <strong>Belum ada versi yang dipilih.</strong>
+                  <p>
+                    Simpan perubahan untuk membuat riwayat, lalu pilih versi
+                    lama.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <aside className="studio-aside">
+          <div className="work-panel">
+            <div className="panel-heading">
+              <div>
+                <span className="kicker">TINJAUAN</span>
+                <h2>Langkah redaksi</h2>
+              </div>
+            </div>
+            <ol className="checklist">
+              <li>Judul dan ringkasan jelas</li>
+              <li>Sumber dan ilustrasi diberi kredit</li>
+              <li>Tautan aman, tanpa embed</li>
+              <li>Kontributor dan peninjau berbeda</li>
+              {risk === "high" && <li>Chief berbeda dari Editor</li>}
+              {risk === "breaking" && (
+                <li>Fakta minimum dan tindak lanjut dicatat</li>
+              )}
+              {sponsored && <li>Brief dan label sponsor tersedia</li>}
+            </ol>
+            <div className="review-meta">
+              <span>Kontributor asli</span>
+              <strong>{actorName(article.contributorId)}</strong>
+              <span>Editor</span>
+              <strong>
+                {article.editorApproval
+                  ? actorName(article.editorApproval.actorId) +
+                    ` · v${article.editorApproval.version}`
+                  : "Belum ada"}
+              </strong>
+              <span>Chief</span>
+              <strong>
+                {article.chiefApproval
+                  ? actorName(article.chiefApproval.actorId) +
+                    ` · v${article.chiefApproval.version}`
+                  : "Belum perlu"}
+              </strong>
+            </div>
+            <label>
+              Umpan balik
+              <textarea
+                value={feedback}
+                onChange={(event) => setFeedback(event.target.value)}
+                rows={3}
+                placeholder="Catatan untuk kontributor"
+              />
+            </label>
+            <div className="review-actions">
+              <button
+                type="button"
+                disabled={
+                  !canEdit ||
+                  contentDirty ||
+                  article.workflow !== "DRAFT" ||
+                  article.frozen ||
+                  actorId !== article.contributorId
+                }
+                onClick={() => onAction("submit")}
+              >
+                Kirim tinjauan
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={
+                  !canReview ||
+                  article.workflow !== "IN_REVIEW" ||
+                  article.frozen
+                }
+                onClick={() => onAction("requestChanges", feedback)}
+              >
+                Minta perubahan
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={
+                  !canReview ||
+                  article.workflow !== "IN_REVIEW" ||
+                  article.frozen ||
+                  Boolean(article.editorApproval)
+                }
+                onClick={() => onAction("approve")}
+              >
+                Setujui sebagai Editor
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={
+                  role !== "Chief" ||
+                  article.risk !== "high" ||
+                  !article.editorApproval ||
+                  actorId === article.editorApproval.actorId ||
+                  actorId === article.contributorId ||
+                  article.frozen
+                }
+                onClick={() => onAction("approveHigh")}
+              >
+                Setujui sebagai Chief
+              </button>
+              <button
+                type="button"
+                disabled={
+                  !canReview ||
+                  article.workflow !== "APPROVED" ||
+                  contentDirty ||
+                  article.frozen
+                }
+                onClick={() => onAction("publish")}
+              >
+                Simulasikan terbit
+              </button>
+              {sponsored && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={role !== "Marketing" || article.commercialBrief}
+                  onClick={() => onAction("commercialBrief")}
+                >
+                  Catat brief sponsor
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="work-panel safety-panel">
+            <span className="kicker">KENDALI DEMO</span>
+            <h2>Penahanan dan penarikan</h2>
+            <p>Perubahan hanya mengenai data browser lokal.</p>
+            <div className="review-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={
+                  !["Chief", "Owner", "Admin"].includes(role) || article.frozen
+                }
+                onClick={() => onAction("freeze")}
+              >
+                Bekukan redaksi
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={
+                  !["Chief", "Owner"].includes(role) ||
+                  !article.frozen ||
+                  actorId === article.contributorId ||
+                  actorId === article.freezeActorId
+                }
+                onClick={() => onAction("unfreeze")}
+              >
+                Lepas pembekuan
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={
+                  role !== "Chief" ||
+                  article.publication !== "PUBLISHED" ||
+                  article.frozen
+                }
+                onClick={() => onAction("withdraw")}
+              >
+                Tarik dari demo
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+export function DemoApp({ route, query }: Props) {
+  const [article, setArticle] = useState<DemoArticle>(initialArticle);
+  const [actorId, setActorId] = useState<ActorId>("maya");
+  const [role, setRole] = useState<Role>("Reporter");
+  const [ready, setReady] = useState(false);
+  const [message, setMessage] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    try {
+      const stored = window.sessionStorage.getItem("ibb-demo-v1");
+      if (stored) {
+        const data = JSON.parse(stored) as {
+          article: DemoArticle;
+          actorId: ActorId;
+          role: Role;
+        };
+        if (data.article?.version && canUseRole(data.actorId, data.role)) {
+          setArticle(data.article);
+          setActorId(data.actorId);
+          setRole(data.role);
+        }
+      }
+    } catch {
+      window.sessionStorage.removeItem("ibb-demo-v1");
+    }
+    setReady(true);
+  }, []);
+  useEffect(() => {
+    if (ready)
+      window.sessionStorage.setItem(
+        "ibb-demo-v1",
+        JSON.stringify({ article, actorId, role }),
+      );
+  }, [article, actorId, role, ready]);
+  const actor = useMemo(
+    () => actors.find((item) => item.id === actorId) ?? actors[0],
+    [actorId],
+  );
+  const onActor = (id: ActorId) => {
+    const next = actors.find((item) => item.id === id);
+    if (!next) return;
+    setActorId(id);
+    setRole(next.grants[0] as Role);
+    setMessage(
+      `Aktor simulasi berganti ke ${next.name}; ini bukan impersonasi atau login nyata.`,
+    );
+  };
+  const onRole = (nextRole: Role) => {
+    if (!canUseRole(actorId, nextRole)) return;
+    setRole(nextRole);
+    setMessage(`Peran aktif ${nextRole}; aktor asli tetap ${actor.name}.`);
+  };
+  const onReset = () => {
+    window.sessionStorage.removeItem("ibb-demo-v1");
+    window.sessionStorage.removeItem("ibb-studio-pending-v1");
+    setArticle(initialArticle);
+    setActorId("maya");
+    setRole("Reporter");
+    setMessage("Seluruh state simulasi kembali ke awal.");
+  };
+  const onAction = (action: WorkflowAction, feedback?: string) => {
+    const result = applyWorkflow(article, actorId, role, action, feedback);
+    if (result.ok) setArticle(result.article);
+    setMessage(result.message);
+  };
+  const onSave = (
+    patch: Parameters<typeof saveDraft>[3],
+    expectedVersion: number,
+  ) => {
+    const result = saveDraft(article, actorId, role, patch, expectedVersion);
+    if (result.ok) setArticle(result.article);
+    setMessage(result.message);
+  };
+  const isCms = route === "cms" || route.startsWith("cms/");
+  const cmsAllowed = workspaceLinks.some(
+    (link) =>
+      link.href.slice(1) === route &&
+      (link.roles as readonly string[]).includes(role),
+  );
+  let body: React.ReactNode;
+  if (isCms) {
+    const content = !cmsAllowed ? (
+      <main id="main" className="workspace-main">
+        <div className="empty-state">
+          <strong>Halaman ini tidak tersedia untuk peran {role}.</strong>
+          <p>Pilih peran lain yang memang diberikan kepada aktor simulasi.</p>
+          <a href="/cms">Kembali ke ikhtisar</a>
+        </div>
+      </main>
+    ) : route === "cms" ? (
+      <Dashboard article={article} role={role} />
+    ) : route === "cms/artikel" ? (
+      <ArticleList article={article} role={role} />
+    ) : route === "cms/studio" ? (
+      <Studio
+        key={`${actorId}-${article.version}`}
+        article={article}
+        role={role}
+        actorId={actorId}
+        onSave={onSave}
+        onAction={onAction}
+      />
+    ) : route === "cms/brief" ? (
+      <CommercialBrief article={article} onAction={onAction} />
+    ) : (
+      <WorkspaceSection route={route} role={role} />
+    );
+    body = (
+      <WorkspaceShell
+        route={route}
+        actorId={actorId}
+        role={role}
+        onActor={onActor}
+        onRole={onRole}
+        onReset={onReset}
+      >
+        {content}
+      </WorkspaceShell>
+    );
+  } else {
+    const story = route.startsWith("artikel/")
+      ? stories.find((item) => item.id === route.slice("artikel/".length))
+      : undefined;
+    let content: React.ReactNode;
+    if (!route) content = <PortalHome article={article} />;
+    else if (route === "artikel/demo-studio")
+      content =
+        article.publication === "PUBLISHED" ? (
+          <ArticlePage demo={article} />
+        ) : (
+          <main id="main" className="shell not-found">
+            <span className="kicker">PRATINJAU PRIVAT</span>
+            <h1>Naskah belum terbit di demo.</h1>
+            <p>
+              Buka Article Studio untuk meninjau versi saat ini. Pratinjau
+              studio tidak tampil sebagai publikasi.
+            </p>
+            <a href="/cms/studio">Buka Article Studio</a>
+          </main>
+        );
+    else if (story) content = <ArticlePage story={story} />;
+    else if (route === "cari") content = <SearchPage query={query} />;
+    else if (route === "indeks")
+      content = (
+        <ListingPage
+          heading="Indeks berita"
+          eyebrow="SEMUA CERITA"
+          items={stories}
+        />
+      );
+    else if (route === "jelajah")
+      content = (
+        <ListingPage
+          heading="Jelajah Bangli"
+          eyebrow="WILAYAH"
+          items={stories}
+          note="Kumpulan berita per wilayah. Profil wilayah lengkap adalah fitur tahap berikutnya."
+        />
+      );
+    else if (route.startsWith("kategori/")) {
+      const category = decodeURIComponent(route.slice(9));
+      content = (
+        <ListingPage
+          heading={category}
+          eyebrow="KATEGORI"
+          items={stories.filter((item) => item.category === category)}
+        />
+      );
+    } else if (route.startsWith("wilayah/")) {
+      const region = decodeURIComponent(route.slice(8));
+      content = (
+        <ListingPage
+          heading={region}
+          eyebrow="WILAYAH BANGLI"
+          items={stories.filter((item) => item.region === region)}
+        />
+      );
+    } else if (route.startsWith("penulis/")) {
+      const author = decodeURIComponent(route.slice(8));
+      content = (
+        <ListingPage
+          heading={author}
+          eyebrow="PENULIS FIKSI"
+          items={stories.filter((item) => item.author === author)}
+          note="Profil dan nama penulis ini hanya untuk demonstrasi."
+        />
+      );
+    } else if (route === "tentang")
+      content = (
+        <main id="main" className="shell static-page">
+          <span className="kicker">INFORMASI DEMO</span>
+          <h1>Tentang halaman ini</h1>
+          <p>
+            Info Bangli Bali di sini adalah prototipe lokal untuk menilai
+            pengalaman pembaca dan redaksi. Semua nama, berita, tanggal, dan
+            materi visual dalam konten adalah simulasi.
+          </p>
+          <h2>Kontak dan kebijakan</h2>
+          <p>
+            Identitas perusahaan, alamat, kontak resmi, kebijakan privasi, dan
+            jalur pengaduan masih menunggu verifikasi pemilik proyek. Halaman
+            ini tidak menerima pesan atau data pribadi.
+          </p>
+          <Link href="/">Kembali ke beranda</Link>
+        </main>
+      );
+    else if (route === "galeri") content = <GalleryPage />;
+    else content = <NotFound />;
+    body = (
+      <>
+        <a className="skip-link" href="#main">
+          Lewati ke konten
+        </a>
+        <PortalHeader menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
+        {content}
+        <PortalFooter />
+      </>
+    );
+  }
+  return (
+    <>
+      {body}
+      {message && (
+        <div className="toast" role="status">
+          <span>{message}</span>
+          <button
+            type="button"
+            onClick={() => setMessage("")}
+            aria-label="Tutup pemberitahuan"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

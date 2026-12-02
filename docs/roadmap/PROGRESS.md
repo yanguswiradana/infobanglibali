@@ -12,7 +12,7 @@
 - [x] PR #5 merged and verified; approved M00 baseline `a62c167583b5c3dcea6a86a572cdd78b3923f998`
 - [ ] Client sign-off, legal/hosting inputs and final brand asset rights/approval
 - [x] Supplied brand palette and typography documented; demo logo PNG checksum verified
-- [ ] Licensed font binaries and demo visual QA (FE-00/FE-04); final master asset/rights remain client gates
+- [x] Local OFL Montserrat/Open Sans font binaries and FE demo visual QA recorded; final master logo asset/rights remain client gates
 - [x] Explicit M00 authorization for local synthetic foundation by Codex only; effective from merged remediation baseline
 - [x] FND-01 dependency versions, compatibility, licenses, and advisories validated
 - [x] FND-02/03/05 foundation implemented and verified on the pinned Node 26.14.0 runtime; PostgreSQL 18.7 privilege evidence is recorded in `docs/development/evidence/M00_DATABASE_EVIDENCE.json`
@@ -22,6 +22,8 @@
 - [x] Independent final review and owner merge of PR #6 at 15e2b56a0009765ce703055368a64bdbd82a1efd; exact reviewed head 05c72bcfb460aa7177cf937d6720907592000bcd; final PR CI 46861808767 success. See docs/decisions/M00_CLOSEOUT.md.
 - [x] M00 local foundation completed (1/15 engineering milestones)
 - [x] FE-00–FE-04 prototype specifications and explicit Codex authorization recorded, effective after PR #7 merges
-- [ ] FE-00–FE-04 prototype implementation and review (0/5)
+- [x] PR #7 merged and verified at `f9b0a11de228b783442c4abaadf302d720840a87`; reviewed head `f1e80290a0fac80df2fe9d8cf240dfd379df7787`
+- [x] FE-00–FE-04 isolated demo implemented and local acceptance checks recorded in `docs/design/prototype/IMPLEMENTATION_REPORT.md`
+- [ ] Independent review and owner merge of the FE prototype draft PR
 - [ ] M01–M14 implementation and verification (0/14 remaining)
-M00 PR #6 merged and verified. No product features implemented. Product browser E2E, provider production contracts, production performance testing, deployed-service DAST and full product ASVS verification remain deferred to the milestones that add those surfaces. No production deployment, paid service activation or real client data is involved. No verified visual benchmark for Kabar Bali Terkini; prior retrieval returned 403. Targets are unvalidated. See client open items.
+M00 PR #6 merged and verified. No production product features implemented. The FE demo is isolated and synthetic. Product browser E2E, provider production contracts, production performance testing, deployed-service DAST and full product ASVS verification remain deferred to the milestones that add those surfaces. No production deployment, paid service activation or real client data is involved. No verified visual benchmark for Kabar Bali Terkini; prior retrieval returned 403. Targets are unvalidated. See client open items.
