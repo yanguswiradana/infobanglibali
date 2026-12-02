@@ -2,7 +2,7 @@
 No client sign-off inferred from project-user planning approval. Owners are proposed roles, not named contacts.
 | ID | Decision/input | Responsible | Needed before |
 |---|---|---|---|
-| C01 | brand guideline received; original portable logo asset, font licenses, asset rights and final client approval | client brand owner | final visual design |
+| C01 | brand guideline and checksum-verified demo PNG received; original high-resolution master, font licenses, asset rights and final client approval | client brand owner | final visual design |
 | C02 | Kabar Bali Terkini accessible desktop/mobile screenshots | project user/client | benchmark completion |
 | C03 | legal entity, address, official contacts, editorial roster, verification evidence | client | legal publication/UAT |
 | C04 | staffing, desk scopes, independent reviewers, emergency authority | editorial lead | production RBAC/workflow |
