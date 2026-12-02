@@ -3,7 +3,7 @@ Design baseline; implementation prohibited until M00 approved. CMS same-origin /
 | Method and CMS path | Payload / response | Authorization |
 |---|---|---|
 | GET /me | actor, active grant, allowed grants, epoch | authenticated |
-| POST /session/active-role | grantId, fresh step-up proof -> rotated session | role.switch |
+| POST /session/active-role | grantId, fresh step-up proof -> rotated session | account-level role.switch eligibility, target grant validation and step-up |
 | POST /users/invitations | email, grants -> invitation | users.invite |
 | PUT /users/:id/grants | grants, version -> epoch | roles.manage |
 | POST /articles | title,type -> id,revision,version | article.create |
@@ -23,7 +23,8 @@ Design baseline; implementation prohibited until M00 approved. CMS same-origin /
 | PATCH /media/:id | typed metadata -> version | media.edit |
 | POST /media/:id/archive | reason -> state | media.archive |
 | GET /taxonomy/:kind | cursor,q -> terms | taxonomy.read |
-| POST /taxonomy/:kind | typed term -> draft | taxonomy.create/suggest |
+| POST /taxonomy/:kind | typed term -> draft | taxonomy.create |
+| POST /taxonomy/:kind/suggestions | proposed term -> private suggestion | taxonomy.suggest |
 | PATCH /taxonomy/:kind/:id | patch -> version | taxonomy.edit |
 | POST /taxonomy/:kind/:id/merge-proposals | targetId,impactVersion -> proposal | taxonomy.merge.propose |
 | POST /taxonomy/:kind/:id/merge | targetId,impactVersion -> job | taxonomy.merge |
