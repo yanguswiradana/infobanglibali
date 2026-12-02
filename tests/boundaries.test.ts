@@ -31,6 +31,36 @@ describe("portal package boundary", () => {
     ).toEqual([]);
   });
 
+  it("allows direct process.env configuration access", () => {
+    expect(
+      inspectPortalFile(
+        portalFile,
+        "const publicOrigin = process.env.NEXT_PUBLIC_SITE_URL;",
+        workspaceRoot,
+      ),
+    ).toEqual([]);
+  });
+
+  it("allows direct static global object properties", () => {
+    expect(
+      inspectPortalFile(
+        portalFile,
+        "const currentUrl = globalThis.location.href;",
+        workspaceRoot,
+      ),
+    ).toEqual([]);
+  });
+
+  it("allows safe static Object utilities", () => {
+    expect(
+      inspectPortalFile(
+        portalFile,
+        "const keys = Object.keys({ visible: true });",
+        workspaceRoot,
+      ),
+    ).toEqual([]);
+  });
+
   it.each(["@ibb/db", "@ibb/db/server", "@ibb/auth", "@ibb/auth/server"])(
     "rejects privileged package import %s",
     (specifier) => {
@@ -43,6 +73,48 @@ describe("portal package boundary", () => {
       ).toHaveLength(1);
     },
   );
+
+  it.each([
+    "module",
+    "node:module",
+    "process",
+    "node:process",
+    "vm",
+    "node:vm",
+    "child_process",
+    "node:child_process",
+    "worker_threads",
+    "node:worker_threads",
+    "inspector",
+    "node:inspector",
+    "node:inspector/promises",
+    "repl",
+    "node:repl",
+    "cluster",
+    "node:cluster",
+  ])("rejects privileged runtime module import %s", (specifier) => {
+    expect(
+      inspectPortalFile(
+        portalFile,
+        `import runtime from "${specifier}"; runtime;`,
+        workspaceRoot,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    "data:text/javascript,export default 1",
+    "file:///workspace/apps/portal/private.js",
+    "https://example.invalid/portal-module.js",
+  ])("rejects external executable module URL %s", (specifier) => {
+    expect(
+      inspectPortalFile(
+        portalFile,
+        `await import("${specifier}");`,
+        workspaceRoot,
+      ),
+    ).toHaveLength(1);
+  });
 
   it("rejects relative traversal into CMS and privileged package source", () => {
     expect(
@@ -113,12 +185,93 @@ describe("portal package boundary", () => {
       'const loader = process.getBuiltinModule("module");',
     ],
     [
+      "aliased process object",
+      'const runtime = process; const loader = runtime.getBuiltinModule("module");',
+    ],
+    [
+      "globalThis process object",
+      'const loader = globalThis.process.getBuiltinModule("module");',
+    ],
+    [
+      "computed globalThis process object",
+      'const loader = globalThis["process"].getBuiltinModule("module");',
+    ],
+    [
+      "computed process and loader names",
+      'const runtime = globalThis["pro" + "cess"]; const { ["getBuiltin" + "Module"]: getBuiltins } = runtime; const load = getBuiltins("module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "computed global Function loader",
+      'const runtime = globalThis["Function"]("return process")(); const key = ["getBuiltin", "Module"].join(""); const load = runtime[key]("module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "computed global eval loader",
+      'const runtime = globalThis["eval"]("process"); const key = ["getBuiltin", "Module"].join(""); const load = runtime[key]("module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "aliased node:process loader",
+      'import runtime from "node:process"; const key = ["getBuiltin", "Module"].join(""); const load = runtime[key]("module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "global object alias",
+      'const root = globalThis; const runtime = root.process; runtime.getBuiltinModule("module");',
+    ],
+    [
+      "globalThis self alias",
+      'const root = globalThis["globalThis"]; const key = ["pro", "cess"].join(""); const runtime = root[key]; const loaderKey = ["getBuiltin", "Module"].join(""); const load = runtime[loaderKey]("module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "globalThis valueOf alias",
+      'const root = globalThis.valueOf(); const runtime = root.process; runtime.getBuiltinModule("module");',
+    ],
+    [
+      "reflective Function and process loader",
+      'const functionCtor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Object), "constructor").value; const runtime = functionCtor("return process")(); const getBuiltins = Object.getOwnPropertyDescriptor(runtime, "getBuiltinModule").value; const load = getBuiltins.call(runtime, "module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "computed reflective Function and process loader",
+      'const get = ["getOwn", "PropertyDescriptor"].join(""); const getProto = ["getPrototype", "Of"].join(""); const ctorKey = ["construc", "tor"].join(""); const functionCtor = Object[get](Object[getProto](Object), ctorKey).value; const runtime = functionCtor("return process")(); const getBuiltins = Object[get](runtime, ["getBuiltin", "Module"].join("")).value; const load = getBuiltins.call(runtime, "module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "Object prototype Function loader",
+      'const constructorKey = ["construc", "tor"].join(""); const functionCtor = Object.__proto__[constructorKey]; const runtime = functionCtor("return process")(); const loaderKey = ["getBuiltin", "Module"].join(""); const load = runtime[loaderKey]("module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "computed Object prototype Function loader",
+      'const prototypeKey = ["pro", "totype"].join(""); const constructorKey = ["construc", "tor"].join(""); const functionCtor = Object[prototypeKey][constructorKey]; const runtime = functionCtor("return process")();',
+    ],
+    ["dynamic global object property", "const runtime = window[globalKey];"],
+    [
       "aliased process.getBuiltinModule",
       'const getBuiltinModule = process.getBuiltinModule; getBuiltinModule("module");',
     ],
     [
+      "destructured process.getBuiltinModule",
+      'const { getBuiltinModule } = process; const { createRequire } = getBuiltinModule("module"); const load = createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "aliased destructured process.getBuiltinModule",
+      'const { getBuiltinModule: getBuiltins } = process; const load = getBuiltins("module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "computed destructured process.getBuiltinModule",
+      'const { ["getBuiltinModule"]: getBuiltins } = process; const load = getBuiltins("module").createRequire(import.meta.url); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "computed process.getBuiltinModule",
+      'const load = process["getBuiltinModule"]("module"); load("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "Reflect.get loader access",
+      'const getBuiltinModule = Reflect.get(process, "getBuiltinModule"); const load = getBuiltinModule("module"); load("../../../../packages/db/src/server.js");',
+    ],
+    [
       "module.require",
       'module.require("../../../../packages/db/src/server.js");',
+    ],
+    [
+      "computed module.require alias",
+      'const key = "require"; module[key]("../../../../packages/db/src/server.js");',
     ],
     [
       "aliased require",

@@ -3,6 +3,62 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+const restrictedRuntimeNames = [
+  "module",
+  "process",
+  "Object",
+  "global",
+  "globalThis",
+  "self",
+  "window",
+  "frames",
+  "top",
+  "parent",
+  "valueOf",
+  "getOwnPropertyDescriptor",
+  "getOwnPropertyDescriptors",
+  "getOwnPropertyNames",
+  "getOwnPropertySymbols",
+  "getPrototypeOf",
+  "setPrototypeOf",
+  "defineProperty",
+  "defineProperties",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "__defineGetter__",
+  "__defineSetter__",
+  "getBuiltinModule",
+  "require",
+  "constructor",
+  "eval",
+  "Function",
+  "Reflect",
+];
+const restrictedBuiltinNames = new Set([
+  "module",
+  "process",
+  "vm",
+  "child_process",
+  "worker_threads",
+  "inspector",
+  "repl",
+  "cluster",
+]);
+
+function isRestrictedModuleSpecifier(specifier) {
+  if (/^(data|file|https?):/i.test(specifier)) return true;
+  for (const name of restrictedBuiltinNames) {
+    if (
+      specifier === name ||
+      specifier === `node:${name}` ||
+      specifier.startsWith(`node:${name}/`)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isInside(basePath, candidatePath) {
   const relativePath = path.relative(basePath, candidatePath);
   return (
@@ -26,6 +82,70 @@ function isPrivilegedPackagePath(candidatePath) {
       segment === "node_modules" &&
       segments[index + 1] === "@ibb" &&
       ["auth", "db", "cms"].includes(segments[index + 2]),
+  );
+}
+
+function staticStringValue(node) {
+  if (ts.isStringLiteralLike(node)) return node.text;
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.PlusToken
+  ) {
+    const left = staticStringValue(node.left);
+    const right = staticStringValue(node.right);
+    if (left !== undefined && right !== undefined) return left + right;
+  }
+  return undefined;
+}
+
+function isRestrictedBindingName(node) {
+  if (ts.isIdentifier(node)) {
+    return restrictedRuntimeNames.includes(node.text);
+  }
+  if (ts.isStringLiteralLike(node)) {
+    return restrictedRuntimeNames.includes(node.text);
+  }
+  if (ts.isComputedPropertyName(node)) {
+    const value = staticStringValue(node.expression);
+    return value === undefined || restrictedRuntimeNames.includes(value);
+  }
+  return false;
+}
+
+function isAllowedGlobalObjectProperty(node) {
+  const parent = node.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+    return !restrictedRuntimeNames.includes(parent.name.text);
+  }
+  if (ts.isElementAccessExpression(parent) && parent.expression === node) {
+    const propertyName = staticStringValue(parent.argumentExpression);
+    return (
+      propertyName !== undefined &&
+      !restrictedRuntimeNames.includes(propertyName)
+    );
+  }
+  return false;
+}
+
+function isAllowedObjectReference(node) {
+  const parent = node.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+    return (
+      !restrictedRuntimeNames.includes(parent.name.text) &&
+      !["__proto__", "prototype"].includes(parent.name.text)
+    );
+  }
+  if (ts.isElementAccessExpression(parent) && parent.expression === node) {
+    const propertyName = staticStringValue(parent.argumentExpression);
+    return (
+      propertyName !== undefined &&
+      !restrictedRuntimeNames.includes(propertyName) &&
+      !["__proto__", "prototype"].includes(propertyName)
+    );
+  }
+  return (
+    (ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&
+    parent.expression === node
   );
 }
 
@@ -53,12 +173,51 @@ function readModuleSpecifiers(sourceFile) {
       addString(node.arguments[0], true);
     } else if (
       ts.isIdentifier(node) &&
-      ["eval", "Function", "require"].includes(node.text)
+      node.text === "process" &&
+      !(
+        ts.isPropertyAccessExpression(node.parent) &&
+        node.parent.expression === node &&
+        node.parent.name.text === "env"
+      )
+    ) {
+      found.push(nonStaticModuleAccess);
+    } else if (
+      ts.isIdentifier(node) &&
+      ["global", "globalThis", "self", "window"].includes(node.text) &&
+      !isAllowedGlobalObjectProperty(node)
+    ) {
+      found.push(nonStaticModuleAccess);
+    } else if (
+      ts.isIdentifier(node) &&
+      node.text === "Object" &&
+      !isAllowedObjectReference(node)
+    ) {
+      found.push(nonStaticModuleAccess);
+    } else if (
+      ts.isIdentifier(node) &&
+      node.text !== "process" &&
+      !["global", "globalThis", "self", "window"].includes(node.text) &&
+      node.text !== "Object" &&
+      restrictedRuntimeNames.includes(node.text)
+    ) {
+      found.push(nonStaticModuleAccess);
+    } else if (
+      ts.isBindingElement(node) &&
+      node.propertyName &&
+      isRestrictedBindingName(node.propertyName)
     ) {
       found.push(nonStaticModuleAccess);
     } else if (
       ts.isPropertyAccessExpression(node) &&
-      node.name.text === "getBuiltinModule"
+      restrictedRuntimeNames.includes(node.name.text)
+    ) {
+      found.push(nonStaticModuleAccess);
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      node.argumentExpression &&
+      restrictedRuntimeNames.includes(
+        staticStringValue(node.argumentExpression),
+      )
     ) {
       found.push(nonStaticModuleAccess);
     }
@@ -89,7 +248,7 @@ export function inspectPortalFile(filePath, sourceText, workspaceRoot) {
 
   return readModuleSpecifiers(sourceFile).filter((specifier) => {
     if (specifier === "<non-literal-module-specifier>") return true;
-    if (specifier === "module" || specifier === "node:module") return true;
+    if (isRestrictedModuleSpecifier(specifier)) return true;
     if (isPrivilegedPackage(specifier)) return true;
     const resolved = specifier.startsWith("@/")
       ? path.resolve(workspaceRoot, "apps", "portal", "src", specifier.slice(2))
