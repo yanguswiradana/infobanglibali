@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
+import {
+  assertAuthorizedScopeCommand,
+  selectLocalEnvironment,
+} from "./local-env-scope.mjs";
 
 const envText = readFileSync(resolve(".env.local"), "utf8");
 const localEnvironment = Object.fromEntries(
@@ -12,11 +16,12 @@ const localEnvironment = Object.fromEntries(
       return [line.slice(0, separator), line.slice(separator + 1)];
     }),
 );
-const [command, ...args] = process.argv.slice(2);
-if (!command) throw new Error("Pass a command after the script name.");
+const [scope, command, ...args] = process.argv.slice(2);
+if (!scope || !command) throw new Error("Pass a credential scope and command.");
+assertAuthorizedScopeCommand(scope, command, args);
 
 const child = spawn(command, args, {
-  env: { ...process.env, ...localEnvironment },
+  env: selectLocalEnvironment(scope, process.env, localEnvironment),
   stdio: "inherit",
   shell: false,
 });

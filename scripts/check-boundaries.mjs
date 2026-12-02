@@ -228,7 +228,12 @@ function readModuleSpecifiers(sourceFile) {
   return [...new Set(found)];
 }
 
-export function inspectPortalFile(filePath, sourceText, workspaceRoot) {
+export function inspectPortalFile(
+  filePath,
+  sourceText,
+  workspaceRoot,
+  sourceRoot = path.join(workspaceRoot, "apps", "portal"),
+) {
   const scriptKind =
     filePath.endsWith(".tsx") || filePath.endsWith(".jsx")
       ? ts.ScriptKind.TSX
@@ -251,7 +256,7 @@ export function inspectPortalFile(filePath, sourceText, workspaceRoot) {
     if (isRestrictedModuleSpecifier(specifier)) return true;
     if (isPrivilegedPackage(specifier)) return true;
     const resolved = specifier.startsWith("@/")
-      ? path.resolve(workspaceRoot, "apps", "portal", "src", specifier.slice(2))
+      ? path.resolve(sourceRoot, "src", specifier.slice(2))
       : specifier.startsWith(".")
         ? path.resolve(path.dirname(filePath), specifier)
         : undefined;
@@ -266,14 +271,29 @@ export function inspectPortalFile(filePath, sourceText, workspaceRoot) {
 }
 
 export function inspectPortalManifest(manifest) {
-  const declaredPackages = [
-    ...Object.keys(manifest.dependencies ?? {}),
-    ...Object.keys(manifest.devDependencies ?? {}),
-    ...Object.keys(manifest.optionalDependencies ?? {}),
-    ...Object.keys(manifest.peerDependencies ?? {}),
-    ...(manifest.bundledDependencies ?? manifest.bundleDependencies ?? []),
+  const dependencySets = [
+    manifest.dependencies,
+    manifest.devDependencies,
+    manifest.optionalDependencies,
+    manifest.peerDependencies,
   ];
-  return declaredPackages.filter(isPrivilegedPackage);
+  const forbidden = [];
+  for (const dependencies of dependencySets) {
+    for (const [name, version] of Object.entries(dependencies ?? {})) {
+      if (isPrivilegedPackage(name)) forbidden.push(name);
+      const alias =
+        /^(?:npm:|workspace:)(@ibb\/(?:auth|db|cms))(?:@|\/|$)/.exec(version);
+      if (alias) forbidden.push(`${name} aliases ${alias[1]}`);
+    }
+  }
+  return [
+    ...forbidden,
+    ...(
+      manifest.bundledDependencies ??
+      manifest.bundleDependencies ??
+      []
+    ).filter(isPrivilegedPackage),
+  ];
 }
 
 function sourceFiles(folder) {
@@ -292,25 +312,84 @@ function sourceFiles(folder) {
 export function checkWorkspace(workspaceRoot) {
   const errors = [];
   const portalRoot = path.join(workspaceRoot, "apps", "portal");
-  const portalManifest = JSON.parse(
-    readFileSync(path.join(portalRoot, "package.json"), "utf8"),
+  const packagesRoot = path.join(workspaceRoot, "packages");
+  const workspacePackages = new Map(
+    readdirSync(packagesRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => {
+        const root = path.join(packagesRoot, entry.name);
+        const manifest = JSON.parse(
+          readFileSync(path.join(root, "package.json"), "utf8"),
+        );
+        return [manifest.name, root];
+      }),
   );
+  const pending = [portalRoot];
+  const visited = new Set();
+  const enqueue = (root) => {
+    if (root && !visited.has(root) && !pending.includes(root))
+      pending.push(root);
+  };
 
-  for (const name of inspectPortalManifest(portalManifest)) {
-    errors.push(
-      `apps/portal/package.json declares forbidden dependency ${name}`,
+  while (pending.length > 0) {
+    const root = pending.shift();
+    if (visited.has(root)) continue;
+    visited.add(root);
+    const manifest = JSON.parse(
+      readFileSync(path.join(root, "package.json"), "utf8"),
     );
-  }
+    const relativeRoot = path.relative(workspaceRoot, root);
+    for (const name of inspectPortalManifest(manifest)) {
+      errors.push(
+        `${relativeRoot}/package.json declares forbidden dependency ${name}`,
+      );
+    }
+    const dependencies = [
+      manifest.dependencies,
+      manifest.devDependencies,
+      manifest.optionalDependencies,
+      manifest.peerDependencies,
+    ];
+    for (const dependencySet of dependencies) {
+      for (const [name, version] of Object.entries(dependencySet ?? {})) {
+        const alias = /^(?:npm:|workspace:)(@ibb\/[^@/]+)(?:@|\/|$)/.exec(
+          version,
+        );
+        enqueue(workspacePackages.get(alias?.[1] ?? name));
+      }
+    }
 
-  for (const filePath of sourceFiles(portalRoot)) {
-    const sourceText = readFileSync(filePath, "utf8");
-    for (const specifier of inspectPortalFile(
-      filePath,
-      sourceText,
-      workspaceRoot,
-    )) {
+    for (const filePath of sourceFiles(root)) {
+      const sourceText = readFileSync(filePath, "utf8");
       const relativeFile = path.relative(workspaceRoot, filePath);
-      errors.push(`${relativeFile} imports privileged module ${specifier}`);
+      for (const specifier of inspectPortalFile(
+        filePath,
+        sourceText,
+        workspaceRoot,
+        root,
+      )) {
+        errors.push(`${relativeFile} imports privileged module ${specifier}`);
+      }
+      const sourceFile = ts.createSourceFile(
+        filePath,
+        sourceText,
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      for (const specifier of readModuleSpecifiers(sourceFile)) {
+        if (specifier.startsWith("@ibb/")) {
+          enqueue(
+            workspacePackages.get(specifier.split("/").slice(0, 2).join("/")),
+          );
+        } else if (specifier.startsWith(".") || specifier.startsWith("@/")) {
+          const resolved = specifier.startsWith("@/")
+            ? path.resolve(root, "src", specifier.slice(2))
+            : path.resolve(path.dirname(filePath), specifier);
+          for (const packageRoot of workspacePackages.values()) {
+            if (isInside(packageRoot, resolved)) enqueue(packageRoot);
+          }
+        }
+      }
     }
   }
 

@@ -274,24 +274,55 @@ async function collectCatalogEvidence() {
 }
 
 afterAll(async () => {
-  if (migrationPool) await removeDefaultAclProbes().catch(() => undefined);
-  const evidence = await collectCatalogEvidence().catch((error: unknown) => ({
-    evidenceCollectionError:
-      error instanceof Error ? error.message : "unknown error",
-    deniedOperationSqlstates: sqlStateEvidence,
-  }));
-  const evidenceDirectory = path.resolve("docs/development/evidence");
-  mkdirSync(evidenceDirectory, { recursive: true });
-  writeFileSync(
-    path.join(evidenceDirectory, "M00_DATABASE_EVIDENCE.json"),
-    `${JSON.stringify({ verifiedAt: testStartedAt, credentials: "redacted; values are not written", ...evidence }, null, 2)}\n`,
-  );
+  const failures: unknown[] = [];
+  try {
+    if (migrationPool) await removeDefaultAclProbes();
+    const evidence = await collectCatalogEvidence();
+    expect(testStartedAt).not.toBe("");
+    expect(evidence.serverVersion).toBe("18.7");
+    expect(evidence.roles).toHaveLength(14);
+    expect(evidence.memberships).toHaveLength(5);
+    expect(evidence.schemaPrivileges).toHaveLength(40);
+    expect(evidence.defaultPrivileges).toHaveLength(5);
+    expect(evidence.tableGrants.length).toBeGreaterThan(0);
+    expect(evidence.deniedOperationSqlstates).toHaveLength(203);
+    expect(
+      evidence.deniedOperationSqlstates.filter(
+        (entry) => entry.sqlstate === "42501",
+      ),
+    ).toHaveLength(202);
+    expect(
+      evidence.deniedOperationSqlstates.some(
+        (entry) =>
+          entry.operation ===
+            "idempotent synthetic privilege-probe migration rerun" &&
+          entry.result === "passed",
+      ),
+    ).toBe(true);
+    const evidenceDirectory = path.resolve("docs/development/evidence");
+    mkdirSync(evidenceDirectory, { recursive: true });
+    writeFileSync(
+      path.join(evidenceDirectory, "M00_DATABASE_EVIDENCE.json"),
+      `${JSON.stringify({ verifiedAt: testStartedAt, credentials: "redacted; values are not written", ...evidence }, null, 2)}\n`,
+    );
+  } catch (error) {
+    failures.push(error);
+  }
 
-  await Promise.all([
+  const closed = await Promise.allSettled([
     ...[...runtimePools.values()].map((pool) => pool.end()),
     ...(catalogPool ? [catalogPool.end()] : []),
     ...(migrationPool ? [migrationPool.end()] : []),
   ]);
+  for (const result of closed) {
+    if (result.status === "rejected") failures.push(result.reason);
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures,
+      "M00 evidence or database cleanup failed",
+    );
+  }
 });
 
 describe("M00 PostgreSQL runtime identities", () => {

@@ -1,4 +1,6 @@
 import path from "node:path";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import {
   checkWorkspace,
@@ -16,7 +18,107 @@ const portalFile = path.join(
   "page.tsx",
 );
 
+function fixtureWorkspace(
+  outerSource: string,
+  innerSource: string,
+  innerDependencies = {},
+) {
+  const root = mkdtempSync(path.join(tmpdir(), "ibb-boundary-"));
+  for (const [folder, name, dependencies, source] of [
+    [
+      "apps/portal",
+      "@ibb/portal",
+      { "@ibb/outer": "workspace:*" },
+      "export {}",
+    ],
+    ["packages/outer", "@ibb/outer", {}, outerSource],
+    ["packages/inner", "@ibb/inner", innerDependencies, innerSource],
+    ["packages/db", "@ibb/db", {}, "export {}"],
+  ] as const) {
+    const directory = path.join(root, folder);
+    mkdirSync(path.join(directory, "src"), { recursive: true });
+    writeFileSync(
+      path.join(directory, "package.json"),
+      JSON.stringify({ name, dependencies }),
+    );
+    writeFileSync(path.join(directory, "src", "index.ts"), source);
+  }
+  try {
+    return checkWorkspace(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 describe("portal package boundary", () => {
+  it("allows safe transitive workspace packages", () => {
+    expect(
+      fixtureWorkspace(
+        'export { value } from "@ibb/inner";',
+        "export const value = 1;",
+      ),
+    ).toEqual([]);
+  });
+
+  it("rejects privileged transitive workspace dependencies", () => {
+    const errors = fixtureWorkspace(
+      'export { value } from "@ibb/inner";',
+      "export {}",
+      { "@ibb/db": "workspace:*" },
+    );
+    expect(errors).toContain(
+      "packages/inner/package.json declares forbidden dependency @ibb/db",
+    );
+  });
+
+  it("rejects privileged npm aliases in reachable packages", () => {
+    const errors = fixtureWorkspace(
+      'export { value } from "@ibb/inner";',
+      "export {}",
+      { "@ibb/renamed": "npm:@ibb/db@0.0.0" },
+    );
+    expect(errors).toContain(
+      "packages/inner/package.json declares forbidden dependency @ibb/renamed aliases @ibb/db",
+    );
+  });
+
+  it("follows shared package re-exports without manifest declarations", () => {
+    const errors = fixtureWorkspace(
+      'export { value } from "@ibb/inner";',
+      'export { value } from "@ibb/db/server";',
+    );
+    expect(
+      errors.some((error) =>
+        error.includes(
+          "packages/inner/src/index.ts imports privileged module @ibb/db/server",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects privileged aliases inside reachable shared packages", () => {
+    const errors = fixtureWorkspace(
+      'export { value } from "@/../../db/src/server.js";',
+      "export {}",
+    );
+    expect(
+      errors.some((error) =>
+        error.includes("packages/outer/src/index.ts imports privileged module"),
+      ),
+    ).toBe(true);
+  });
+
+  it("follows relative source imports into other shared packages", () => {
+    const errors = fixtureWorkspace(
+      'export { value } from "../../inner/src/index.js";',
+      'export { value } from "../../db/src/server.js";',
+    );
+    expect(
+      errors.some((error) =>
+        error.includes("packages/inner/src/index.ts imports privileged module"),
+      ),
+    ).toBe(true);
+  });
   it("checks the actual portal workspace", () => {
     expect(checkWorkspace(workspaceRoot)).toEqual([]);
   });

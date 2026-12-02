@@ -5,7 +5,13 @@ coverage/
 .turbo/
 *.tsbuildinfo
 apps/*/next-env.d.ts
-.env.local
-.env.postgres
-.env.*.local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*secrets*.json
 *.log
