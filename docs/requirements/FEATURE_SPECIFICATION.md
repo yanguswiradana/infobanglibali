@@ -1,21 +1,24 @@
-# Master feature specification — initial inventory
-P0 launch; P1 follow-up; P2 expansion. Priorities proposed.
-| ID | Feature | Priority | Initial acceptance criterion |
+# Consolidated feature inventory
+P0 launch, P1 expansion, P2 deferred. Detailed user-approved public-portal and newsroom-cms files retained. Engineering contracts and traceability specify tests.
+| ID | Scope | Priority | Acceptance |
 |---|---|---|---|
-| WEB-01 | Homepage, headline, latest, popular, breaking | P0 | Only published eligible content appears; editorial selections configurable |
-| WEB-02 | Category, region, village, archive | P0 | Filtered pages paginate with stable URLs |
-| WEB-03 | Article, author, related, sharing, corrections | P0 | Published revisions, credits and correction notices render safely |
-| WEB-04 | Search | P0 | Queries return published content only |
-| WEB-05 | SEO and legal pages | P0 | Canonical, sitemap, NewsArticle metadata and required editorial pages validated |
-| WEB-06 | Advertising | P0 | Approved scheduled placements render without arbitrary scripts |
-| WEB-07 | Galleries, video, topic hubs, live coverage | P1 | Editorially controlled media and updates |
-| WEB-08 | Community reports, events, dark mode | P1 | Reports moderated before public display |
-| WEB-09 | Accounts, comments, bookmarks, newsletter, push, personalization | P2 | Privacy, consent and abuse controls required before release |
-| CMS-01 | Article studio, autosave, preview, revisions | P0 | Drafts private; stale saves detected; safe preview |
-| CMS-02 | Assignment, review, approval, scheduling | P0 | Invalid transitions and unauthorized approvals rejected |
-| CMS-03 | Media, taxonomy, homepage, breaking manager | P0 | Validated assets and typed layout components |
-| CMS-04 | Ads, settings, SEO and redirects | P0 | Permission checks and safe destinations |
-| CMS-05 | RBAC, MFA, sessions, audit | P0 | Fixed lower roles; authorized elevated users switch active role without logout; identity preserved |
-| CMS-06 | Content integrity and alerts | P0 | Suspicious changes flagged; verified revisions recoverable |
-| CMS-07 | Analytics and social studio | P1 | Staff-only metrics and editorially reviewed captions |
-Detailed per-feature business rules, edge cases, permissions, API contracts and test cases remain to be authored.
+| WEB-01 | Dynamic homepage, breaking, curation | P0 | Fixed shell, eligible published only, expiry |
+| WEB-02 | Category, region, index | P0 | Stable URL, valid hierarchy, bounded pages |
+| WEB-03 | Article, author, related, sharing, corrections | P0 | Safe renderer, credits and visible factual corrections |
+| WEB-04 | Search/discovery | P0 | Published only, safe highlights, filters |
+| WEB-05 | SEO, company/legal, complaints/privacy | P0 | Canonical, sitemap, approved policies, private cases |
+| WEB-06 | Direct ads | P0 | Approved creative, expiry and paid labels |
+| WEB-07 | Basic image/video embeds P0; gallery/topic/live P1 | P0/P1 | Credits, allowlisted embeds, safe media |
+| WEB-08 | Regional aggregation P0; full profiles/events/UMKM/private reports/updates/encyclopedia P1 | P0/P1 | Verified source, private submission, expiry |
+| WEB-09 | Reader accounts, bookmarks, newsletter, push, personalization | P2 | Privacy/abuse review first |
+| CMS-01 | Studio, autosave, preview, revision | P0 | Conflict detection, private drafts |
+| CMS-02 | Assignment, review, approval, scheduling | P0 | Exact revision, independent actor, embargo |
+| CMS-03 | Media, taxonomy, homepage, nav | P0 | Quarantine, typed registry, safe rollback |
+| CMS-04 | Ads/settings/SEO/redirects | P0 | Typed values, approval, no secrets or arbitrary code |
+| CMS-05 | RBAC/MFA/session/audit | P0 | Authorized upper switch; fixed lower; original actor |
+| CMS-06 | Integrity guard and monitoring | P0 | Detect tamper, freeze, verified recovery |
+| CMS-07 | Basic analytics/manual share P0; advanced/social automation P1 | P0/P1 | Privacy controls, no autonomous post |
+| NFR-01 | Security | P0 | ASVS target and SEC-01–20 evidence |
+| NFR-02 | Accessibility/performance | P0 | WCAG AA and agreed load targets |
+| NFR-03 | Recovery/operations | P0 | Restore drill and rollback |
+AI disabled by default; optional P1 human-reviewed assistance subject policy, P2 grounded assistant. No marketplace/public comments/self-hosted streaming at launch. See development/REQUIREMENT_TRACEABILITY.md and master backlog for task/test mapping. All acceptance tests pending.
