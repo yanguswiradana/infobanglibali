@@ -1,15 +1,5 @@
-# Product requirements — v0.1 draft
-## Objectives
-Deliver a mobile-first regional news portal and secure newsroom CMS for one company. Support Bangli, Kintamani, Susut and Tembuku with configurable village taxonomy.
-## Users
-Readers, reporters, editors, chief editor, marketing, administrator and owner (role names provisional).
-## Launch scope
-Public news discovery, article reading, search, archives, author profiles, related news, sharing, corrections, legal pages, advertising and SEO. CMS article editing, media, taxonomy, editorial approval, scheduling, homepage, ads, permissions, audit and security controls.
-## Editorial rules
-Draft -> submitted -> review -> approved -> scheduled/published. Rejection returns to draft with feedback. Published changes retain revisions; corrections visible to readers. No self-approval via role switching. Exact exceptions TBD.
-## Quality targets
-WCAG 2.2 AA; ASVS L2; p75 LCP <=2.5s, INP <=200ms, CLS <=0.1 on real-user data when available. Google News readiness without inclusion guarantee. Backup restore and authorization tests required before launch.
-## Out of scope for launch (proposed)
-Reader accounts, comments, personalization, newsletter, push notifications, automated social publishing and optional AI. No arbitrary HTML/JS editing.
-## Open questions
-Brand, domain, budget, traffic, editorial hierarchy, approval exceptions, ad model, AI needs, legal policies, migration, deadline and operational ownership. Client sign-off pending.
+# Product requirements — consolidated v0.2
+Status: project-user planning baseline accepted/delegated; client sign-off pending. No implementation. Single-company regional news portal and secure custom CMS, not SaaS. Audience residents, visitors, local business, editorial/commercial/admin staff. Priority stakeholder reference Kabar Bali Terkini (visual access pending); no copying assets. See feature specification, planning MASTER_INDEX, architecture, security and backlog.
+P0: mobile-first home, article detail, category/region (Bangli, Kintamani, Susut, Tembuku), author, index/search, news discovery, basic multimedia, sharing, corrections, legal identity and policies. CMS adaptive workspace, typed block editor, immutable revisions, assignments, risk-based independent approval, schedule/embargo, secure media, structured taxonomy, controlled homepage/navigation/breaking, legal/complaint/privacy case management, direct ads, basic analytics, settings/feature flags, notifications and monitoring. No arbitrary HTML/JS/CSS. Public reads published projection only. Upper roles explicitly switch active grant on one account; lower roles fixed; original actor preserved, no self-approval. P1 regional full profiles/Jelajah, calendar, UMKM, private Lapor Warga, Bangli Update, basic encyclopedia, topic hubs, advanced multimedia/analytics and optional reviewed AI. P2 semantic assistant, reader accounts, personalization, newsletter/push, real-time coediting. No marketplace, public comments, self-hosted streaming or autonomous AI publishing at launch.
+Quality: WCAG 2.2 AA, ASVS L2 verification target, p75 LCP <=2.5s/INP <=200ms/CLS <=0.1, p95 search <=300ms on agreed load, uptime 99.9%, RTO <=4h and RPO <=24h baseline/PITR <=15min subject provider/budget. No guaranteed compliance, performance or search inclusion. Launch requires security tests, restore drill, verified legal/brand, client UAT and explicit release approval.
+Engineering contracts in docs/architecture and docs/security refine earlier draft details; this PRD resolves scope/priorities. Open items in docs/development/CLIENT_OPEN_ITEMS.md. M00–M14 in backlog/milestones; no implementation until authorized. Changes to cost, scope, legal, security baseline or production require accountable approval.
