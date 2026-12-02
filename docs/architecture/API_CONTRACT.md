@@ -11,9 +11,9 @@ Design baseline; implementation prohibited until M00 approved. CMS same-origin /
 | GET /articles/:id | scoped article DTO | article.read |
 | POST /articles/:id/revisions | baseRevisionId,blocks,metadata,taxonomy -> revisionId | article.edit |
 | POST /articles/:id/assignments | assignee,brief,deadline -> assignment | article.assign |
-| POST /articles/:id/reviews | revisionId,action,notes -> review | article.submit/review |
-| POST /articles/:id/approvals | revisionId,hash,stage -> approval | article.approve.standard/high |
-| POST /articles/:id/publications | revisionId,mode,runAt?,reason -> event/schedule | article.publish |
+| POST /articles/:id/reviews | revisionId,action,notes -> review | article.submit for submit; article.review for review decisions |
+| POST /articles/:id/approvals | revisionId,hash,stage -> approval | article.approve.standard or article.approve.high according to required stage |
+| POST /articles/:id/publications | revisionId,mode,runAt?,reason -> event/schedule | article.publish for immediate; article.publish AND article.schedule for scheduled |
 | DELETE /articles/:id/schedules/:scheduleId | reason -> canceled | article.schedule |
 | POST /articles/:id/corrections | revisionId,note -> correction draft | correction.manage |
 | POST /articles/:id/withdrawals | reason,type -> event | article.withdraw |
@@ -25,6 +25,7 @@ Design baseline; implementation prohibited until M00 approved. CMS same-origin /
 | GET /taxonomy/:kind | cursor,q -> terms | taxonomy.read |
 | POST /taxonomy/:kind | typed term -> draft | taxonomy.create/suggest |
 | PATCH /taxonomy/:kind/:id | patch -> version | taxonomy.edit |
+| POST /taxonomy/:kind/:id/merge-proposals | targetId,impactVersion -> proposal | taxonomy.merge.propose |
 | POST /taxonomy/:kind/:id/merge | targetId,impactVersion -> job | taxonomy.merge |
 | POST /taxonomy/:kind/:id/publish | revisionId -> event | taxonomy.publish |
 | GET /layouts/:kind | draft/current -> DTO | layout.read |
@@ -33,8 +34,8 @@ Design baseline; implementation prohibited until M00 approved. CMS same-origin /
 | POST /layouts/:kind/publish | revisionId,approvalId -> event | layout.publish |
 | POST /breaking | articleId,title,startsAt,expiresAt -> notice | breaking.manage |
 | POST /campaigns | advertiser,dates,slots,creative -> draft | ads.edit |
-| POST /campaigns/:id/approve | revision -> approval | ads.approve |
-| POST /campaigns/:id/activate | revision,approval -> status | ads.activate |
+| POST /campaigns/:id/approve | revisionId,stage,hash -> approval | ads.approve scoped to commercial or editorial safety |
+| POST /campaigns/:id/activate | revisionId,commercialApprovalId,editorialApprovalId -> status | ads.activate |
 | POST /policies/:id/revisions | blocks,effectiveAt -> revision | legal.edit |
 | POST /policies/:id/approve | revisionId -> approval | legal.approve |
 | POST /policies/:id/publish | revisionId,approvalId -> event | legal.publish |
@@ -44,7 +45,9 @@ Design baseline; implementation prohibited until M00 approved. CMS same-origin /
 | PATCH /settings/:key | typed value -> proposed/active revision | settings.manage |
 | POST /settings/:key/approve | revisionId -> approved revision | settings.approve |
 | POST /system/freeze | scope,reason -> event | system.freeze |
+| POST /system/unfreeze-approvals | scope,freezeEpoch,reason -> approval | system.unfreeze.approve; distinct actor |
 | POST /system/unfreeze | approvedChangeId -> event | system.unfreeze |
 | GET /health/summary | redacted status | system.health |
 | GET /audit | cursor,filters -> scoped redacted list | audit.read |
 Public search GET /api/v1/search?q=&category=&region=&cursor= returns published summaries and safe highlight spans, not HTML. q max 120 chars, limit default 20 max 50. Public complaint POST /api/v1/complaints typed contact/case/anti-bot -> opaque receipt; no enumeration. Metrics POST /api/v1/metrics bounded event -> 202 via separate ingest identity, no arbitrary URLs or PII. Public pages use read-only DAL. All IDs checked for aggregate ownership; no mass assignment. Exact Zod/OpenAPI schemas and route tests delivered in owning milestone. Negative tests: wrong scope, stale version, revoked grant, duplicate request, forged role, invalid links/blocks and CSRF.
+All endpoint permission alternatives are action-specific, never a fallback OR for escalation. Approval and activation validate exact immutable snapshot, scope and independent actor. Public media authorization is separate from private upload URL; private files never exposed by processing completion. Staff preference/notification, identity/profile and remaining operational endpoints must be specified in owning milestone before implementation; this contract is not exhaustive OpenAPI.
