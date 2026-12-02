@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-12-02T07:34:44.132Z",
+  "verifiedAt": "2026-12-02T08:10:32.477Z",
   "credentials": "redacted; values are not written",
   "serverVersion": "18.7",
   "roles": [
@@ -577,1017 +577,1609 @@
     {
       "identity": "portal_reader",
       "operation": "private schema read",
-      "sqlstate": "42501"
+      "statement": "SELECT fixture_value FROM private_core.boundary_rows",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "ops schema read",
-      "sqlstate": "42501"
+      "statement": "SELECT job_state FROM ops.publisher_jobs",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "projection insert",
-      "sqlstate": "42501"
+      "statement": "INSERT INTO public_read.approved_items (title) VALUES ('unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "projection update",
-      "sqlstate": "42501"
+      "statement": "UPDATE public_read.approved_items SET title = 'unauthorized' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "projection delete",
-      "sqlstate": "42501"
+      "statement": "DELETE FROM public_read.approved_items WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "projection truncate",
-      "sqlstate": "42501"
+      "statement": "TRUNCATE TABLE public_read.approved_items",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "projection sequence",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.approved_items_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "application function execution",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "unapproved projection relation",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.approved_manifest",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "DDL in public_read",
-      "sqlstate": "42501"
+      "statement": "CREATE TABLE public_read.portal_ddl_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE portal_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "public schema access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public.pg_tables",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "SET ROLE owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "role impersonation",
-      "sqlstate": "42501"
+      "statement": "SET SESSION AUTHORIZATION m00_admin",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "direct projection update",
-      "sqlstate": "42501"
+      "statement": "UPDATE public_read.approved_items SET title = 'unauthorized' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "direct projection insert",
-      "sqlstate": "42501"
+      "statement": "INSERT INTO public_read.approved_items (title) VALUES ('unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "audit history update",
-      "sqlstate": "42501"
+      "statement": "UPDATE audit.events SET event_kind = 'changed' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "DDL in private schema",
-      "sqlstate": "42501"
+      "statement": "CREATE TABLE private_core.cms_ddl_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "SET ROLE owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "direct projection update",
-      "sqlstate": "42501"
+      "statement": "UPDATE public_read.approved_items SET title = 'unauthorized' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "media queue access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.media_jobs",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "private data access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.boundary_rows",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "DDL in ops schema",
-      "sqlstate": "42501"
+      "statement": "CREATE TABLE ops.publisher_ddl_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "SET ROLE owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE ops_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "publisher queue access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.publisher_jobs",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "notification queue access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.notification_jobs",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "private data access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.boundary_rows",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "projection write",
-      "sqlstate": "42501"
+      "statement": "UPDATE public_read.approved_items SET title = 'unauthorized' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "DDL in ops schema",
-      "sqlstate": "42501"
+      "statement": "CREATE TABLE ops.media_ddl_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "SET ROLE owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE ops_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "media queue access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.media_jobs",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "publisher queue access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.publisher_jobs",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "private content access",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.boundary_rows",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "projection write",
-      "sqlstate": "42501"
+      "statement": "UPDATE public_read.approved_items SET title = 'unauthorized' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "DDL in ops schema",
-      "sqlstate": "42501"
+      "statement": "CREATE TABLE ops.notification_ddl_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "SET ROLE owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE ops_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "analytics event read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.events",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "analytics event update",
-      "sqlstate": "42501"
+      "statement": "UPDATE analytics.events SET event_kind = 'changed' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "analytics event delete",
-      "sqlstate": "42501"
+      "statement": "DELETE FROM analytics.events WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "analytics event truncate",
-      "sqlstate": "42501"
+      "statement": "TRUNCATE TABLE analytics.events",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "projection write",
-      "sqlstate": "42501"
+      "statement": "INSERT INTO public_read.approved_items (title) VALUES ('unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "private content read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.boundary_rows",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "DDL in analytics schema",
-      "sqlstate": "42501"
+      "statement": "CREATE TABLE analytics.ingest_ddl_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "SET ROLE owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE analytics_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "audit history read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.events",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "audit update",
-      "sqlstate": "42501"
+      "statement": "UPDATE audit.events SET event_kind = 'changed' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "audit delete",
-      "sqlstate": "42501"
+      "statement": "DELETE FROM audit.events WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "audit truncate",
-      "sqlstate": "42501"
+      "statement": "TRUNCATE TABLE audit.events",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "private content read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.boundary_rows",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "DDL in audit schema",
-      "sqlstate": "42501"
+      "statement": "CREATE TABLE audit.writer_ddl_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "SET ROLE owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE audit_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "private data read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.boundary_rows",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "ops data read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.publisher_jobs",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "projection write",
-      "sqlstate": "42501"
+      "statement": "UPDATE public_read.approved_items SET title = 'unauthorized' WHERE id = 1",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "DDL in public_read",
-      "sqlstate": "42501"
+      "statement": "CREATE TABLE public_read.integrity_ddl_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "SET ROLE owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE projection_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "db_migrator",
       "operation": "private table read without SET ROLE",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.boundary_rows",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "db_migrator",
       "operation": "projection read without SET ROLE",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.approved_items",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "db_migrator",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE migrator_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "SET ROLE core_owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE runtime_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "SET ROLE core_owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE runtime_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "SET ROLE core_owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE runtime_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "SET ROLE core_owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE runtime_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "SET ROLE core_owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE runtime_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "SET ROLE core_owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE runtime_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "SET ROLE core_owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE runtime_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "SET ROLE core_owner",
-      "sqlstate": "42501"
+      "statement": "SET ROLE core_owner",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "temporary table",
-      "sqlstate": "42501"
+      "statement": "CREATE TEMP TABLE runtime_temp_probe (id integer)",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "db_migrator",
-      "operation": "idempotent fixture migration rerun",
+      "operation": "idempotent synthetic privilege-probe migration rerun",
+      "statement": "infra/postgres/migrations/001-m00-privilege-probes.sql",
+      "migrationSha256": "acb36ad0ad1334cf127d57a9d79203184e2d636dad7d0b31d6a066c3fbb7dfff",
+      "migrationStatements": [
+        "SET ROLE core_owner",
+        "CREATE TABLE IF NOT EXISTS private_core.m00_default_acl_probe (\n  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  fixture_value text NOT NULL\n)",
+        "CREATE OR REPLACE FUNCTION private_core.m00_default_acl_probe_function()\nRETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 1 $$",
+        "RESET ROLE",
+        "SET ROLE ops_owner",
+        "CREATE TABLE IF NOT EXISTS ops.m00_default_acl_probe (\n  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  fixture_value text NOT NULL\n)",
+        "CREATE OR REPLACE FUNCTION ops.m00_default_acl_probe_function()\nRETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 1 $$",
+        "RESET ROLE",
+        "SET ROLE projection_owner",
+        "CREATE TABLE IF NOT EXISTS public_read.m00_default_acl_probe (\n  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  fixture_value text NOT NULL\n)",
+        "CREATE OR REPLACE FUNCTION public_read.m00_default_acl_probe_function()\nRETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 1 $$",
+        "RESET ROLE",
+        "SET ROLE audit_owner",
+        "CREATE TABLE IF NOT EXISTS audit.m00_default_acl_probe (\n  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  fixture_value text NOT NULL\n)",
+        "CREATE OR REPLACE FUNCTION audit.m00_default_acl_probe_function()\nRETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 1 $$",
+        "RESET ROLE",
+        "SET ROLE analytics_owner",
+        "CREATE TABLE IF NOT EXISTS analytics.m00_default_acl_probe (\n  id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  fixture_value text NOT NULL\n)",
+        "CREATE OR REPLACE FUNCTION analytics.m00_default_acl_probe_function()\nRETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 1 $$",
+        "RESET ROLE"
+      ],
+      "firstRun": [
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        },
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        },
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        },
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        },
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        }
+      ],
+      "secondRun": [
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        },
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        },
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        },
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        },
+        {
+          "command": "SET",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "CREATE",
+          "rowCount": null
+        },
+        {
+          "command": "RESET",
+          "rowCount": null
+        }
+      ],
       "result": "passed"
     },
     {
       "identity": "portal_reader",
       "operation": "future table read in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future sequence use in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('private_core.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future application function execution in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT private_core.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future table read in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future sequence use in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('ops.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future application function execution in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT ops.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future table read in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future sequence use in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future application function execution in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future table read in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future sequence use in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('audit.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future application function execution in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT audit.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future table read in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future sequence use in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('analytics.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "future application function execution in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT analytics.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "portal_reader",
       "operation": "unapproved projection command",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future table read in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future sequence use in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('private_core.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future application function execution in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT private_core.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future table read in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future sequence use in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('ops.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future application function execution in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT ops.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future table read in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future sequence use in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future application function execution in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future table read in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future sequence use in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('audit.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future application function execution in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT audit.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future table read in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future sequence use in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('analytics.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "future application function execution in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT analytics.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "cms_runtime",
       "operation": "unapproved projection command",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future table read in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future sequence use in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('private_core.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future application function execution in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT private_core.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future table read in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future sequence use in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('ops.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future application function execution in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT ops.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future table read in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future sequence use in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future application function execution in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future table read in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future sequence use in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('audit.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future application function execution in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT audit.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future table read in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future sequence use in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('analytics.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_publisher",
       "operation": "future application function execution in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT analytics.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future table read in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future sequence use in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('private_core.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future application function execution in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT private_core.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future table read in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future sequence use in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('ops.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future application function execution in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT ops.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future table read in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future sequence use in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future application function execution in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future table read in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future sequence use in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('audit.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future application function execution in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT audit.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future table read in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future sequence use in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('analytics.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "future application function execution in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT analytics.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_media",
       "operation": "unapproved projection command",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future table read in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future sequence use in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('private_core.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future application function execution in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT private_core.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future table read in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future sequence use in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('ops.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future application function execution in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT ops.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future table read in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future sequence use in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future application function execution in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future table read in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future sequence use in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('audit.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future application function execution in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT audit.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future table read in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future sequence use in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('analytics.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "future application function execution in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT analytics.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "worker_notification",
       "operation": "unapproved projection command",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future table read in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future sequence use in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('private_core.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future application function execution in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT private_core.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future table read in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future sequence use in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('ops.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future application function execution in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT ops.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future table read in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future sequence use in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future application function execution in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future table read in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future sequence use in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('audit.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future application function execution in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT audit.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future table read in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future sequence use in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('analytics.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "future application function execution in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT analytics.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "analytics_ingest",
       "operation": "unapproved projection command",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future table read in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future sequence use in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('private_core.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future application function execution in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT private_core.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future table read in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future sequence use in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('ops.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future application function execution in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT ops.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future table read in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future sequence use in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future application function execution in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future table read in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future sequence use in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('audit.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future application function execution in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT audit.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future table read in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future sequence use in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('analytics.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "future application function execution in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT analytics.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "audit_writer",
       "operation": "unapproved projection command",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future table read in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM private_core.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future sequence use in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('private_core.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future application function execution in private_core",
-      "sqlstate": "42501"
+      "statement": "SELECT private_core.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future table read in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM ops.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future sequence use in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('ops.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future application function execution in ops",
-      "sqlstate": "42501"
+      "statement": "SELECT ops.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future table read in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM public_read.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future sequence use in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('public_read.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future application function execution in public_read",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future table read in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM audit.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future sequence use in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('audit.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future application function execution in audit",
-      "sqlstate": "42501"
+      "statement": "SELECT audit.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future table read in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT * FROM analytics.m00_default_acl_probe",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future sequence use in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT nextval('analytics.m00_default_acl_probe_id_seq')",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "future application function execution in analytics",
-      "sqlstate": "42501"
+      "statement": "SELECT analytics.m00_default_acl_probe_function()",
+      "sqlstate": "42501",
+      "result": "denied"
     },
     {
       "identity": "integrity_reader",
       "operation": "unapproved projection command",
-      "sqlstate": "42501"
+      "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
     }
   ]
 }

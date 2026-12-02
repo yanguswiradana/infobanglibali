@@ -1,13 +1,26 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  checkWorkspace,
   inspectPortalFile,
   inspectPortalManifest,
 } from "../scripts/check-boundaries.mjs";
 
-const workspaceRoot = "/repo";
-const portalFile = "/repo/apps/portal/src/app/page.tsx";
+const workspaceRoot = process.cwd();
+const portalFile = path.join(
+  workspaceRoot,
+  "apps",
+  "portal",
+  "src",
+  "app",
+  "page.tsx",
+);
 
 describe("portal package boundary", () => {
+  it("checks the actual portal workspace", () => {
+    expect(checkWorkspace(workspaceRoot)).toEqual([]);
+  });
+
   it("allows public-safe shared package imports", () => {
     expect(
       inspectPortalFile(

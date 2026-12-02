@@ -18,8 +18,8 @@
     "format:check": "prettier --check .github/workflows/m00-foundation.yml apps packages scripts tests package.json pnpm-workspace.yaml compose.yaml tsconfig.base.json vitest.config.ts eslint.config.mjs",
     "lint": "eslint .",
     "typecheck": "pnpm --recursive --if-present typecheck",
-    "test": "vitest run tests/boundaries.test.ts",
-    "test:boundaries": "vitest run tests/boundaries.test.ts",
+    "test": "node scripts/check-boundaries.mjs && vitest run tests/boundaries.test.ts",
+    "test:boundaries": "node scripts/check-boundaries.mjs && vitest run tests/boundaries.test.ts",
     "test:database": "node scripts/with-local-env.mjs node node_modules/vitest/vitest.mjs run tests/database-privileges.test.ts",
     "build": "pnpm --recursive --if-present build",
     "audit": "pnpm audit --audit-level high"

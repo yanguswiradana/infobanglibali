@@ -120,7 +120,7 @@ function sourceFiles(folder) {
   });
 }
 
-function checkWorkspace(workspaceRoot) {
+export function checkWorkspace(workspaceRoot) {
   const errors = [];
   const portalRoot = path.join(workspaceRoot, "apps", "portal");
   const portalManifest = JSON.parse(
