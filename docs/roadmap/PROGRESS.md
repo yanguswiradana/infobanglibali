@@ -1,11 +1,13 @@
 # Progress — 2026-12-02
-- [x] Initial discovery and benchmark discussion
-- [x] Private repository access verified
-- [x] Initial planning drafts authored
-- [ ] Verify documentation commits and links
-- [ ] Client requirements and PRD sign-off
-- [ ] Detailed feature specifications
-- [ ] Architecture, ERD, RBAC, API and threat model
-- [ ] Brand assets and UI/UX
-- [ ] Implementation foundation and CI
-No application code, tests, deployment or security controls implemented. Open questions tracked in PRD.
+- [x] Initial discovery and 12 planning stages
+- [x] Verify PR #1–#3 merged into main (2d9123a277ce9b2f31e6c9a27858871f877735a7)
+- [x] Consolidated PRD, feature inventory and decisions drafted in engineering branch
+- [x] Logical architecture/database/ERD/API/RBAC/state machine/ADR
+- [x] Security threat model, anti-judol blueprint, incident runbook and test plan
+- [x] Provisional design system, textual wireframes and benchmark plan
+- [x] Development guide, Codex handoff, backlog, traceability and M00–M14 specs
+- [ ] Engineering PR review/merge
+- [ ] Client sign-off, brand/legal/hosting inputs and dependency validation
+- [ ] Explicit M00 authorization
+- [ ] M00–M14 implementation and verification (0/15)
+No application code, dependency installation, tests, CI workflows or deployment performed. No verified visual benchmark for Kabar Bali Terkini; prior retrieval returned 403. Targets are unvalidated. See client open items and dependency gate.
