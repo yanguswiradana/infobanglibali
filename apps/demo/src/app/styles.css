@@ -351,6 +351,7 @@ label textarea {
   font-size: 0.84rem;
 }
 .header-search input:focus-visible {
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .header-search input::-webkit-search-cancel-button,
@@ -386,7 +387,8 @@ label textarea {
   z-index: 30;
   top: calc(100% + 8px);
   right: 0;
-  width: min(500px, calc(100vw - 32px));
+  width: min(360px, calc(100vw - 32px));
+  min-width: 100%;
   max-height: min(70vh, 560px);
   overflow: auto;
   border: 1px solid var(--line);

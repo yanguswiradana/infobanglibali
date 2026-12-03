@@ -51,6 +51,8 @@ Artikel uses a separate `/jenis-artikel/{slug}` route and filters the existing s
 
 The inline search matches title, category, tags, deck, and excerpt; shows a local thumbnail and category; and supports the empty prompt, no-results message, clear button, outside-click dismissal, Escape, Arrow Up/Down, and Enter selection. Arrow and Enter selection navigates directly to the selected story. The dropdown and navigation use native buttons/links, visible focus, `aria-expanded`, current-page states, and focus restoration. Mobile navigation collapses below 851 px, keeps search visible, and exposes both dropdowns as expandable sections with measured 44 px or larger controls.
 
+The search suggestions panel is capped at 360 px (or the available viewport width) instead of stretching wider than the input, and the focused input retains a slimmer 2 px high-contrast focus ring.
+
 ### Revision verification
 
 The final local production build used Node.js 26.14.0 and pnpm 12.25.1 at `http://127.0.0.1:3004`.
