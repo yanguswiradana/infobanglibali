@@ -41,6 +41,8 @@ This scoped revision changes only the public portal header, discovery filters, a
 
 The primary navigation order is **Beranda → Bali Terkini → Direktori Berita → Artikel → Penerbit**. Bali Terkini uses the existing `/indeks` route; Penerbit uses the existing `/tentang` placeholder. The footer no longer provides a separate search entry. `/cari` remains available to existing links and bookmarks, but ordinary search stays in the header and opens an anchored local results panel.
 
+The Direktori Berita and Artikel dropdowns display labels without per-item story counts.
+
 Direktori Berita merges the nine reference labels with existing fixture taxonomy. `Ekonomi` appears once; `Komunitas`, `Budaya`, `Lingkungan`, and `Jelajah Bangli` remain discoverable. The existing Bangli, Kintamani, Susut, and Tembuku regional routes are in a separate section. `Literasi` filters the existing tag; `Kolaborasi` maps to the `Komunitas` fixture category, and `Pariwisata` maps to `Jelajah Bangli`. Other reference categories with no matching synthetic story open an explicit empty state instead of invented content.
 
 Artikel uses a separate `/jenis-artikel/{slug}` route and filters the existing synthetic fixtures by proposed demo-only labels: Opini (1), Budaya (1), Edukasi (1), Gaya Hidup (1), and Feature (2). These classifications are explicitly marked as illustrative and are not final client taxonomy.

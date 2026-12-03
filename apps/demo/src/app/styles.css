@@ -562,11 +562,6 @@ label textarea {
   color: #45671e;
   text-decoration: none;
 }
-.nav-dropdown-panel li small {
-  color: var(--muted);
-  font-size: 0.68rem;
-  font-weight: 600;
-}
 .directory-regions {
   margin-top: 15px;
   padding-top: 13px;

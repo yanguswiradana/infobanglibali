@@ -420,9 +420,6 @@ function PortalHeader({ route }: { route: string }) {
                           onClick={closeNavigation}
                         >
                           <span>{category}</span>
-                          <small>
-                            {storiesForDirectoryCategory(category).length}
-                          </small>
                         </Link>
                       </li>
                     ))}
@@ -485,9 +482,6 @@ function PortalHeader({ route }: { route: string }) {
                           onClick={closeNavigation}
                         >
                           <span>{type.label}</span>
-                          <small>
-                            {storiesForArticleType(type.label).length}
-                          </small>
                         </Link>
                       </li>
                     ))}
