@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Info Bangli Bali · Demo",
   description:
     "Prototipe lokal dengan data simulasi untuk tinjauan pemangku kepentingan.",
-  icons: { icon: "/logo-demo.png" },
+  icons: { icon: "/favicon.ico" },
   robots: { index: false, follow: false },
 };
 

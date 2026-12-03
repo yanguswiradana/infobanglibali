@@ -533,12 +533,14 @@ function PortalFooter() {
   );
 }
 
-function AdSlot({ label = "Ruang iklan simulasi" }: { label?: string }) {
+function AdSlot() {
   return (
-    <aside className="ad-slot" aria-label={label}>
-      <span>AREA SPONSOR · DEMO</span>
-      <strong>{label}</strong>
-      <small>Belum terhubung ke kampanye atau jaringan iklan.</small>
+    <aside className="ad-slot" aria-label="Contoh sponsor fiktif">
+      <span>SPONSOR SIMULASI · DEMO</span>
+      <strong>Kopi Lereng</strong>
+      <small>
+        Contoh promosi kopi dari Kintamani. Merek dan penawaran ini fiktif.
+      </small>
     </aside>
   );
 }
@@ -610,7 +612,7 @@ function PortalHome({ article }: { article: DemoArticle }) {
           </div>
         </section>
         <div className="home-ad">
-          <AdSlot label="Posisi iklan terpesan" />
+          <AdSlot />
         </div>
         <section className="section-block">
           <div className="section-heading">

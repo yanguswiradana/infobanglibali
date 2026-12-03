@@ -113,6 +113,7 @@ try {
   }
 
   for (const asset of [
+    "/favicon.ico",
     "/logo-demo.png",
     "/fonts/Montserrat.ttf",
     "/fonts/OpenSans.ttf",
@@ -132,7 +133,7 @@ try {
   }
 
   console.log(
-    `Security headers passed on ${routes.length} routes and 4 assets.`,
+    `Security headers passed on ${routes.length} routes and 5 assets.`,
   );
 } finally {
   server.kill("SIGTERM");

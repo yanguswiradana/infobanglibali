@@ -75,6 +75,7 @@ const publicFiles = filesUnder(path.join(appRoot, "public"))
   .map((file) => path.relative(path.join(appRoot, "public"), file))
   .sort();
 assert.deepEqual(publicFiles, [
+  "favicon.ico",
   "fonts/Montserrat-OFL.txt",
   "fonts/Montserrat.ttf",
   "fonts/OpenSans-OFL.txt",
