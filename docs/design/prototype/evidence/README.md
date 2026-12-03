@@ -51,3 +51,10 @@ The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft
 | [fe-r05-hover-all-news.png](fe-r05-hover-all-news.png) | “Lihat semua berita” on light surface | 1280 × 70 |
 | [fe-r05-hover-index.png](fe-r05-hover-index.png)       | “Buka indeks” on light surface        | 1280 × 71 |
 | [fe-r05-hover-explore.png](fe-r05-hover-explore.png)   | “Buka jelajah” on blue region section | 1216 × 71 |
+
+## UI/UX Revision 06 — search results alignment
+
+| File                                                           | State                                     | Viewport  |
+| -------------------------------------------------------------- | ----------------------------------------- | --------- |
+| [fe-r06-search-panel-768.png](fe-r06-search-panel-768.png)     | Header search with empty prompt           | 768 × 900 |
+| [fe-r06-search-results-768.png](fe-r06-search-results-768.png) | Header search with three matching results | 768 × 900 |

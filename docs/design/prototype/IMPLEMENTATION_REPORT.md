@@ -135,3 +135,7 @@ The fictional “Kopi Lereng” sample and its homepage and article-page slots w
 ## UI/UX Revision 05 — section action-link hover
 
 The global anchor hover underline overlapped the existing bottom border on “Lihat semua berita”, “Buka indeks”, and “Buka jelajah”. These section links now keep one underline and transition to forest green on light surfaces or the existing light green accent on the blue region section. Keyboard focus uses the same color treatment while keeping the global focus ring. Production browser checks confirmed no text decoration, a single 1 px border, and the expected hover and focus colors on all three links. Format, lint, typecheck, 23 demo tests, and the production build passed. Captures are indexed in `evidence/README.md`.
+
+## UI/UX Revision 06 — align search results panel
+
+The search panel was wider than the header input and right-aligned, so it extended left beyond the input on tablet and desktop widths. It now matches the input width and shares its left and right edges at widths from 320 to 1440 px. Production browser QA checked the empty prompt and three-result state, confirmed zero horizontal overflow, and verified the panel edges match the input. Format, lint, typecheck, 23 demo tests, and the production build passed. Captures are indexed in `evidence/README.md`.
