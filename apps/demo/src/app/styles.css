@@ -628,6 +628,17 @@ label textarea {
   padding-bottom: 3px;
   white-space: nowrap;
 }
+.section-heading > a {
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+.section-heading > a:hover,
+.section-heading > a:focus-visible {
+  color: var(--forest);
+  border-color: var(--green);
+  text-decoration: none;
+}
 .first-heading {
   align-items: end;
   margin: 56px 0 35px;
@@ -801,6 +812,11 @@ label textarea {
 }
 .region-section .section-heading > a {
   border-color: #fff;
+}
+.region-section .section-heading > a:hover,
+.region-section .section-heading > a:focus-visible {
+  color: #b3dc7f;
+  border-color: #b3dc7f;
 }
 .region-grid {
   display: grid;

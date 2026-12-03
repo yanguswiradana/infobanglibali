@@ -131,3 +131,7 @@ Local checks passed: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm t
 ## UI/UX Revision 04 — remove public sponsor slots
 
 The fictional “Kopi Lereng” sample and its homepage and article-page slots were removed after owner review. No blank reserved ad boxes remain in those public layouts. The separate DEMO label continues to identify the prototype and its fictional editorial fixtures. Production browser QA confirmed zero sponsor slots on home and article routes, no external requests, and no horizontal overflow at 1440 px. Format, lint, typecheck, 23 demo tests, demo isolation, production build, security-header tests (8 routes/5 assets), artifact isolation (6 traces/1,501 references/9 public assets), and `/favicon.ico` delivery all passed.
+
+## UI/UX Revision 05 — section action-link hover
+
+The global anchor hover underline overlapped the existing bottom border on “Lihat semua berita”, “Buka indeks”, and “Buka jelajah”. These section links now keep one underline and transition to forest green on light surfaces or the existing light green accent on the blue region section. Keyboard focus uses the same color treatment while keeping the global focus ring. Production browser checks confirmed no text decoration, a single 1 px border, and the expected hover and focus colors on all three links. Format, lint, typecheck, 23 demo tests, and the production build passed. Captures are indexed in `evidence/README.md`.
