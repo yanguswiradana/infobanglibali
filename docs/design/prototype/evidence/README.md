@@ -43,9 +43,3 @@ The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft
 | ---------------------------------------------------------------------------- | --------------------------------------------------------- | ----------- |
 | [fe-r02-story-title-hover-1440.png](fe-r02-story-title-hover-1440.png)       | Story card headline hover with forest-green gradient rule | 1440 × 1000 |
 | [fe-r02-home-side-story-hover-500.png](fe-r02-home-side-story-hover-500.png) | Numbered homepage story headline hover in forest green    | 468 × 131   |
-
-## UI/UX Revision 03 — favicon and sponsor demo content
-
-| File                                                         | State                                        | Viewport   |
-| ------------------------------------------------------------ | -------------------------------------------- | ---------- |
-| [fe-r03-sponsor-slot-1440.png](fe-r03-sponsor-slot-1440.png) | Homepage sponsor slot with synthetic content | 1280 × 126 |

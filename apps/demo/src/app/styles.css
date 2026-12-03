@@ -714,35 +714,6 @@ label textarea {
   font-size: clamp(1.05rem, 1.5vw, 1.4rem);
   margin: 7px 0 11px;
 }
-.home-ad {
-  margin: 34px 0 70px;
-}
-.ad-slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 125px;
-  padding: 20px;
-  text-align: center;
-  background: #f0f2ed;
-  border: 1px dashed #b8c5b4;
-  color: #5b6861;
-}
-.ad-slot span {
-  font-size: 0.66rem;
-  font-weight: 900;
-  letter-spacing: 0.18em;
-}
-.ad-slot strong {
-  font-family: Montserrat, Arial, sans-serif;
-  margin: 5px 0;
-  font-size: 0.98rem;
-  color: var(--ink);
-}
-.ad-slot small {
-  font-size: 0.7rem;
-}
 .section-block {
   margin: 65px 0;
 }
@@ -1095,9 +1066,6 @@ label textarea {
 }
 .article-aside .story-card {
   margin-bottom: 20px;
-}
-.article-aside .ad-slot {
-  margin-top: 30px;
 }
 .aside-label {
   font-weight: 800;
@@ -2133,9 +2101,6 @@ label textarea {
   .article-aside .aside-label {
     grid-column: 1/-1;
   }
-  .article-aside .ad-slot {
-    margin-top: 0;
-  }
   .workspace-frame {
     grid-template-columns: 1fr;
   }
@@ -2253,9 +2218,6 @@ label textarea {
   .side-story {
     padding: 14px 0;
   }
-  .home-ad {
-    margin: 25px 0 45px;
-  }
   .section-heading {
     align-items: start;
     flex-direction: column;
@@ -2334,9 +2296,6 @@ label textarea {
   }
   .article-aside .story-card {
     margin-bottom: 12px;
-  }
-  .article-aside .ad-slot {
-    margin-top: 20px;
   }
   .article-body {
     font-size: 1rem;

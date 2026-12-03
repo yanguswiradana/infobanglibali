@@ -533,18 +533,6 @@ function PortalFooter() {
   );
 }
 
-function AdSlot() {
-  return (
-    <aside className="ad-slot" aria-label="Contoh sponsor fiktif">
-      <span>SPONSOR SIMULASI · DEMO</span>
-      <strong>Kopi Lereng</strong>
-      <small>
-        Contoh promosi kopi dari Kintamani. Merek dan penawaran ini fiktif.
-      </small>
-    </aside>
-  );
-}
-
 function PortalHome({ article }: { article: DemoArticle }) {
   const lead = stories[0]!;
   return (
@@ -611,9 +599,6 @@ function PortalHome({ article }: { article: DemoArticle }) {
             ))}
           </div>
         </section>
-        <div className="home-ad">
-          <AdSlot />
-        </div>
         <section className="section-block">
           <div className="section-heading">
             <div>
@@ -833,7 +818,6 @@ function ArticlePage({ story, demo }: { story?: Story; demo?: DemoArticle }) {
           .map((item) => (
             <StoryCard key={item.id} story={item} compact />
           ))}
-        <AdSlot />
       </aside>
     </main>
   );
