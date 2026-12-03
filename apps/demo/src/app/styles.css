@@ -351,8 +351,8 @@ label textarea {
   font-size: 0.84rem;
 }
 .header-search input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: none;
+  border-bottom: 2px solid var(--forest);
 }
 .header-search input::-webkit-search-cancel-button,
 .header-search input::-ms-clear {

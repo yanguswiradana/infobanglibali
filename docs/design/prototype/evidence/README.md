@@ -58,3 +58,9 @@ The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft
 | -------------------------------------------------------------- | ----------------------------------------- | --------- |
 | [fe-r06-search-panel-768.png](fe-r06-search-panel-768.png)     | Header search with empty prompt           | 768 × 900 |
 | [fe-r06-search-results-768.png](fe-r06-search-results-768.png) | Header search with three matching results | 768 × 900 |
+
+## UI/UX Revision 07 — search focus state
+
+| File                                                       | State                                                   | Viewport  |
+| ---------------------------------------------------------- | ------------------------------------------------------- | --------- |
+| [fe-r07-search-focus-768.png](fe-r07-search-focus-768.png) | Header search focused with integrated Forest Green rule | 768 × 900 |

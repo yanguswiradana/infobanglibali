@@ -139,3 +139,7 @@ The global anchor hover underline overlapped the existing bottom border on “Li
 ## UI/UX Revision 06 — align search results panel
 
 The search panel was wider than the header input and right-aligned, so it extended left beyond the input on tablet and desktop widths. It now matches the input width and shares its left and right edges at widths from 320 to 1440 px. Production browser QA checked the empty prompt and three-result state, confirmed zero horizontal overflow, and verified the panel edges match the input. Format, lint, typecheck, 23 demo tests, and the production build passed. Captures are indexed in `evidence/README.md`.
+
+## UI/UX Revision 07 — quieter search focus state
+
+The input's offset rectangular focus ring competed with the compact header. Keyboard focus now uses a 2 px Forest Green bottom border integrated with the field, without the outer box. Production-browser checks confirmed the style while the input was reached by Tab and confirmed no horizontal overflow at 1440, 1024, 768, 390, 360, and 320 px. Forest Green against white measures 8.24:1. A production-build screenshot is indexed in `evidence/README.md`. `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (82 tests), `pnpm test:demo` (23 tests), `pnpm check:demo-isolation`, `pnpm test:demo-headers` (8 routes and 5 assets), `pnpm test:demo-artifact` (6 traces, 1501 references, 9 approved assets), and `NEXT_TELEMETRY_DISABLED=1 pnpm demo:build` passed on Node 26.14.0 and pnpm 12.25.1.
