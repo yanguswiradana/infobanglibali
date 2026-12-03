@@ -796,7 +796,7 @@ label textarea {
 .story-card h3 a:focus-visible,
 .side-story h3 a:hover,
 .side-story h3 a:focus-visible {
-  color: #b52f34;
+  color: var(--forest);
   text-decoration: none;
 }
 .story-card h3 a:hover::after,
