@@ -2,19 +2,37 @@
 
 Screenshots were captured from the local production build on pinned Node 26.14.0 with synthetic fixture state and the persistent DEMO label. Browser viewport sizes are CSS pixels. Captures are full-page PNGs.
 
-| File | Route | Viewport |
-| --- | --- | --- |
-| [portal-home-desktop-1440.png](portal-home-desktop-1440.png) | `/` | 1440 × 900 |
-| [portal-home-tablet-768.png](portal-home-tablet-768.png) | `/` | 768 × 1024 |
-| [portal-home-mobile-390.png](portal-home-mobile-390.png) | `/` | 390 × 844 |
-| [portal-home-mobile-360.png](portal-home-mobile-360.png) | `/` | 360 × 800 |
-| [article-desktop.png](article-desktop.png) | `/artikel/pagi-di-kintamani` | 1440 × 900 |
-| [article-mobile390.png](article-mobile390.png) | `/artikel/pagi-di-kintamani` | 390 × 844 |
-| [cms-dashboard-desktop.png](cms-dashboard-desktop.png) | `/cms` | 1440 × 900 |
-| [cms-dashboard-tablet.png](cms-dashboard-tablet.png) | `/cms` | 768 × 1024 |
-| [cms-dashboard-mobile390.png](cms-dashboard-mobile390.png) | `/cms` | 390 × 844 |
-| [studio-desktop.png](studio-desktop.png) | `/cms/studio` | 1440 × 900 |
-| [studio-mobile390.png](studio-mobile390.png) | `/cms/studio` | 390 × 844 |
-| [gallery-desktop.png](gallery-desktop.png) | `/galeri` | 1440 × 900 |
+| File                                                         | Route                        | Viewport   |
+| ------------------------------------------------------------ | ---------------------------- | ---------- |
+| [portal-home-desktop-1440.png](portal-home-desktop-1440.png) | `/`                          | 1440 × 900 |
+| [portal-home-tablet-768.png](portal-home-tablet-768.png)     | `/`                          | 768 × 1024 |
+| [portal-home-mobile-390.png](portal-home-mobile-390.png)     | `/`                          | 390 × 844  |
+| [portal-home-mobile-360.png](portal-home-mobile-360.png)     | `/`                          | 360 × 800  |
+| [article-desktop.png](article-desktop.png)                   | `/artikel/pagi-di-kintamani` | 1440 × 900 |
+| [article-mobile390.png](article-mobile390.png)               | `/artikel/pagi-di-kintamani` | 390 × 844  |
+| [cms-dashboard-desktop.png](cms-dashboard-desktop.png)       | `/cms`                       | 1440 × 900 |
+| [cms-dashboard-tablet.png](cms-dashboard-tablet.png)         | `/cms`                       | 768 × 1024 |
+| [cms-dashboard-mobile390.png](cms-dashboard-mobile390.png)   | `/cms`                       | 390 × 844  |
+| [studio-desktop.png](studio-desktop.png)                     | `/cms/studio`                | 1440 × 900 |
+| [studio-mobile390.png](studio-mobile390.png)                 | `/cms/studio`                | 390 × 844  |
+| [gallery-desktop.png](gallery-desktop.png)                   | `/galeri`                    | 1440 × 900 |
 
-The implementation code SHA and final PR head are recorded in the draft PR description and handoff.
+## UI/UX Revision 01 — public navigation and search
+
+Before captures show the existing navbar, dedicated `/cari` page, and mobile menu. The original prototype did not have dropdown menus, so there are no before-state dropdown screenshots. After captures show both new dropdowns, the inline search states, and mobile navigation at 390 px.
+
+| File                                                                                 | State                                             | Viewport         |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------- | ---------------- |
+| [fe-r01-before-navbar-1440.png](fe-r01-before-navbar-1440.png)                       | Existing portal navbar                            | 1440 × 1000      |
+| [fe-r01-before-search-page-1440.png](fe-r01-before-search-page-1440.png)             | Existing dedicated search page with `kebun` query | 1440 × full page |
+| [fe-r01-before-mobile-nav-390.png](fe-r01-before-mobile-nav-390.png)                 | Existing mobile menu open                         | 390 × 844        |
+| [fe-r01-after-navbar-1440.png](fe-r01-after-navbar-1440.png)                         | Revised primary navigation and inline search      | 1440 × 184       |
+| [fe-r01-after-directory-dropdown-1440.png](fe-r01-after-directory-dropdown-1440.png) | Direktori Berita open                             | 1440 × 1000      |
+| [fe-r01-after-article-dropdown-1440.png](fe-r01-after-article-dropdown-1440.png)     | Artikel open                                      | 1440 × 1000      |
+| [fe-r01-after-search-empty-1440.png](fe-r01-after-search-empty-1440.png)             | Inline search empty state                         | 1440 × 1000      |
+| [fe-r01-after-search-results-1440.png](fe-r01-after-search-results-1440.png)         | `kebun` results with local thumbnails             | 1440 × 1000      |
+| [fe-r01-after-mobile-nav-390.png](fe-r01-after-mobile-nav-390.png)                   | Revised mobile navigation open                    | 390 × 844        |
+| [fe-r01-after-mobile-directory-390.png](fe-r01-after-mobile-directory-390.png)       | Mobile Direktori Berita submenu open              | 390 × 844        |
+| [fe-r01-after-mobile-articles-390.png](fe-r01-after-mobile-articles-390.png)         | Mobile Artikel submenu open                       | 390 × 844        |
+
+The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft PR description and handoff. UI/UX Revision 01 browser captures are from the local production build and use synthetic fixtures.

@@ -1,10 +1,21 @@
 export const DEMO_NOW = "2026-11-27T10:00:00+08:00";
 
+export const articleTypes = [
+  { slug: "opini", label: "Opini" },
+  { slug: "budaya", label: "Budaya" },
+  { slug: "edukasi", label: "Edukasi" },
+  { slug: "gaya-hidup", label: "Gaya Hidup" },
+  { slug: "feature", label: "Feature" },
+] as const;
+
+export type ArticleType = (typeof articleTypes)[number]["label"];
+
 export type Story = {
   id: string;
   title: string;
   deck: string;
   category: string;
+  articleType: ArticleType;
   region: string;
   author: string;
   date: string;
@@ -21,6 +32,7 @@ export const stories: Story[] = [
     title: "Pagi yang tenang di jalur kebun Kintamani",
     deck: "Catatan ilustratif tentang warga yang menata jalur jalan kaki di sekitar kebun kopi.",
     category: "Lingkungan",
+    articleType: "Gaya Hidup",
     region: "Kintamani",
     author: "Maya Arinata",
     date: "27 Nov 2026, 09.15 WITA",
@@ -36,6 +48,7 @@ export const stories: Story[] = [
     title: "Ruang baca warga membuka meja cerita akhir pekan",
     deck: "Agenda rekaan yang mempertemukan pembaca muda dan cerita kampung.",
     category: "Komunitas",
+    articleType: "Edukasi",
     region: "Bangli",
     author: "Putu Nadi",
     date: "26 Nov 2026, 16.40 WITA",
@@ -51,6 +64,7 @@ export const stories: Story[] = [
     title: "Dari pasar pagi, sayur lokal menuju dapur keluarga",
     deck: "Kisah simulasi tentang jalur pendek hasil kebun di Susut.",
     category: "Ekonomi",
+    articleType: "Feature",
     region: "Susut",
     author: "Maya Arinata",
     date: "25 Nov 2026, 07.20 WITA",
@@ -66,6 +80,7 @@ export const stories: Story[] = [
     title: "Menjaga aliran air di tepi sawah Tembuku",
     deck: "Pengantar ilustratif tentang kerja bersama merawat saluran air.",
     category: "Lingkungan",
+    articleType: "Opini",
     region: "Tembuku",
     author: "Putu Nadi",
     date: "24 Nov 2026, 14.10 WITA",
@@ -81,6 +96,7 @@ export const stories: Story[] = [
     title: "Panggung sore memberi tempat bagi suara muda",
     deck: "Rancangan liputan fiksi mengenai kegiatan seni komunitas.",
     category: "Budaya",
+    articleType: "Budaya",
     region: "Bangli",
     author: "Made Sari",
     date: "23 Nov 2026, 18.30 WITA",
@@ -96,6 +112,7 @@ export const stories: Story[] = [
     title: "Mengenal perjalanan kopi dari kebun ke cangkir",
     deck: "Panduan fiksi tentang proses panen dan pengolahan sederhana.",
     category: "Jelajah Bangli",
+    articleType: "Feature",
     region: "Kintamani",
     author: "Made Sari",
     date: "22 Nov 2026, 11.00 WITA",

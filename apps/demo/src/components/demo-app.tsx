@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  articleTypes,
   actors,
   categories,
   regions,
@@ -12,6 +14,12 @@ import {
   type Role,
   type Story,
 } from "../lib/fixtures";
+import {
+  directoryCategories,
+  searchStories,
+  storiesForArticleType,
+  storiesForDirectoryCategory,
+} from "../lib/portal-discovery";
 import {
   applyWorkflow,
   canUseRole,
@@ -105,13 +113,87 @@ function StoryCard({
   );
 }
 
-function PortalHeader({
-  menuOpen,
-  setMenuOpen,
-}: {
-  menuOpen: boolean;
-  setMenuOpen: (value: boolean) => void;
-}) {
+function PortalHeader({ route }: { route: string }) {
+  const router = useRouter();
+  const headerRef = useRef<HTMLElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const suppressSearchOpenOnFocus = useRef(false);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const directoryButtonRef = useRef<HTMLButtonElement>(null);
+  const articlesButtonRef = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<
+    "directory" | "articles" | null
+  >(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
+  const searchResults = useMemo(
+    () => searchStories(searchQuery).slice(0, 5),
+    [searchQuery],
+  );
+  const currentPath = route ? `/${route}` : "/";
+  const directoryActive =
+    route === "jelajah" ||
+    route.startsWith("kategori/") ||
+    route.startsWith("wilayah/");
+  const articlesActive = route.startsWith("jenis-artikel/");
+  const closeNavigation = () => {
+    setMenuOpen(false);
+    setOpenDropdown(null);
+    setSearchOpen(false);
+  };
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!headerRef.current?.contains(event.target as Node)) closeNavigation();
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (searchOpen) {
+        event.preventDefault();
+        setSearchOpen(false);
+        setActiveSearchIndex(-1);
+        if (document.activeElement !== searchInputRef.current) {
+          suppressSearchOpenOnFocus.current = true;
+          searchInputRef.current?.focus();
+        }
+      } else if (openDropdown) {
+        event.preventDefault();
+        setOpenDropdown(null);
+        (openDropdown === "directory"
+          ? directoryButtonRef
+          : articlesButtonRef
+        ).current?.focus();
+      } else if (menuOpen) {
+        event.preventDefault();
+        setMenuOpen(false);
+        mobileMenuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen, openDropdown, searchOpen]);
+
+  const toggleDropdown = (name: "directory" | "articles") => {
+    setOpenDropdown((current) => (current === name ? null : name));
+    setSearchOpen(false);
+  };
+  const selectStory = (index: number) => {
+    const story = searchResults[index];
+    if (!story) return;
+    closeNavigation();
+    router.push(storyPath(story));
+  };
+  const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    selectStory(activeSearchIndex < 0 ? 0 : activeSearchIndex);
+  };
+
   return (
     <>
       <div className="demo-strip">
@@ -119,7 +201,7 @@ function PortalHeader({
         <span>Seluruh cerita dan tokoh di halaman ini fiktif.</span>
         <a href="/cms">Buka ruang redaksi</a>
       </div>
-      <header className="portal-header">
+      <header className="portal-header" ref={headerRef}>
         <div className="shell header-main">
           <Link
             className="brand"
@@ -136,15 +218,150 @@ function PortalHeader({
             <span>Jumat, 27 November 2026 · WITA</span>
             <strong>Cerita dekat, dilihat lebih jelas.</strong>
           </div>
-          <a className="header-search" href="/cari" aria-label="Buka pencarian">
-            Cari berita <span aria-hidden="true">⌕</span>
-          </a>
+          <div className="header-search">
+            <form role="search" onSubmit={submitSearch}>
+              <label className="sr-only" htmlFor="portal-search">
+                Cari berita
+              </label>
+              <input
+                ref={searchInputRef}
+                id="portal-search"
+                type="search"
+                role="combobox"
+                autoComplete="off"
+                aria-autocomplete="list"
+                aria-controls={
+                  searchOpen && searchResults.length
+                    ? "portal-search-options"
+                    : undefined
+                }
+                aria-expanded={searchOpen}
+                aria-activedescendant={
+                  activeSearchIndex >= 0 && searchResults[activeSearchIndex]
+                    ? `portal-search-option-${searchResults[activeSearchIndex]!.id}`
+                    : undefined
+                }
+                placeholder="Cari berita"
+                value={searchQuery}
+                onFocus={() => {
+                  if (suppressSearchOpenOnFocus.current) {
+                    suppressSearchOpenOnFocus.current = false;
+                    return;
+                  }
+                  setOpenDropdown(null);
+                  setSearchOpen(true);
+                }}
+                onChange={(event) => {
+                  setSearchQuery(event.currentTarget.value);
+                  setActiveSearchIndex(-1);
+                  setSearchOpen(true);
+                }}
+                onKeyDown={(event) => {
+                  if (!searchResults.length) return;
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    selectStory(activeSearchIndex < 0 ? 0 : activeSearchIndex);
+                  } else if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setSearchOpen(true);
+                    setActiveSearchIndex((index) =>
+                      index < 0 ? 0 : (index + 1) % searchResults.length,
+                    );
+                  } else if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setSearchOpen(true);
+                    setActiveSearchIndex((index) =>
+                      index < 0
+                        ? searchResults.length - 1
+                        : (index - 1 + searchResults.length) %
+                          searchResults.length,
+                    );
+                  }
+                }}
+              />
+              {!searchQuery && (
+                <span className="search-icon" aria-hidden="true">
+                  ⌕
+                </span>
+              )}
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="search-clear"
+                  aria-label="Hapus pencarian"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setActiveSearchIndex(-1);
+                    setSearchOpen(true);
+                    searchInputRef.current?.focus();
+                  }}
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              <div
+                id="portal-search-results"
+                className="search-results"
+                hidden={!searchOpen}
+              >
+                {!searchQuery.trim() ? (
+                  <p className="search-status" role="status">
+                    Ketik judul, kategori, wilayah, atau topik.
+                  </p>
+                ) : searchResults.length ? (
+                  <>
+                    <ul
+                      id="portal-search-options"
+                      role="listbox"
+                      aria-label="Hasil pencarian"
+                    >
+                      {searchResults.map((story, index) => (
+                        <li key={story.id}>
+                          <Link
+                            id={`portal-search-option-${story.id}`}
+                            role="option"
+                            aria-selected={index === activeSearchIndex}
+                            href={storyPath(story)}
+                            onMouseEnter={() => setActiveSearchIndex(index)}
+                            onClick={closeNavigation}
+                          >
+                            <Image
+                              src={story.image}
+                              alt=""
+                              width={80}
+                              height={60}
+                              unoptimized
+                            />
+                            <span className="search-result-copy">
+                              <small>{story.category}</small>
+                              <strong>{story.title}</strong>
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="search-hint" aria-hidden="true">
+                      ↑↓ pilih · Enter buka
+                    </p>
+                  </>
+                ) : (
+                  <p className="search-status" role="status">
+                    Tidak ada cerita yang cocok. Coba kata lain.
+                  </p>
+                )}
+              </div>
+            </form>
+          </div>
           <button
+            ref={mobileMenuButtonRef}
             className="mobile-menu-button"
             type="button"
             aria-expanded={menuOpen}
             aria-controls="portal-menu"
-            onClick={() => setMenuOpen(!menuOpen)}
+            onClick={() => {
+              setMenuOpen((open) => !open);
+              setOpenDropdown(null);
+            }}
           >
             {menuOpen ? "Tutup menu" : "Menu"}
           </button>
@@ -155,16 +372,136 @@ function PortalHeader({
           className={`portal-nav ${menuOpen ? "is-open" : ""}`}
         >
           <div className="shell nav-inner">
-            <Link href="/">Beranda</Link>
-            <a href="/indeks">Indeks</a>
-            <a href="/kategori/Komunitas">Komunitas</a>
-            <a href="/kategori/Budaya">Budaya</a>
-            <a href="/kategori/Lingkungan">Lingkungan</a>
-            <a href="/kategori/Ekonomi">Ekonomi</a>
-            <a href="/jelajah">Jelajah Bangli</a>
-            <a href="/cari" className="mobile-search-link">
-              Cari berita
-            </a>
+            <Link
+              href="/"
+              aria-current={currentPath === "/" ? "page" : undefined}
+              onClick={closeNavigation}
+            >
+              Beranda
+            </Link>
+            <Link
+              href="/indeks"
+              aria-current={currentPath === "/indeks" ? "page" : undefined}
+              onClick={closeNavigation}
+            >
+              Bali Terkini
+            </Link>
+            <div
+              className={`nav-dropdown ${directoryActive ? "is-current" : ""}`}
+            >
+              <button
+                ref={directoryButtonRef}
+                id="directory-trigger"
+                type="button"
+                className="nav-trigger"
+                aria-expanded={openDropdown === "directory"}
+                aria-controls="directory-panel"
+                onClick={() => toggleDropdown("directory")}
+              >
+                Direktori Berita <span aria-hidden="true">⌄</span>
+              </button>
+              <div
+                id="directory-panel"
+                className="nav-dropdown-panel directory-panel"
+                hidden={openDropdown !== "directory"}
+              >
+                <section aria-labelledby="directory-categories-heading">
+                  <h2 id="directory-categories-heading">Kategori berita</h2>
+                  <ul className="directory-grid">
+                    {directoryCategories.map((category) => (
+                      <li key={category}>
+                        <Link
+                          href={`/kategori/${encodeURIComponent(category)}`}
+                          aria-current={
+                            route === `kategori/${category}`
+                              ? "page"
+                              : undefined
+                          }
+                          onClick={closeNavigation}
+                        >
+                          <span>{category}</span>
+                          <small>
+                            {storiesForDirectoryCategory(category).length}
+                          </small>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+                <section
+                  className="directory-regions"
+                  aria-labelledby="directory-regions-heading"
+                >
+                  <h2 id="directory-regions-heading">Jelajah wilayah Bangli</h2>
+                  <ul>
+                    {regions.map((region) => (
+                      <li key={region}>
+                        <Link
+                          href={`/wilayah/${encodeURIComponent(region)}`}
+                          aria-current={
+                            route === `wilayah/${region}` ? "page" : undefined
+                          }
+                          onClick={closeNavigation}
+                        >
+                          {region}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            </div>
+            <div
+              className={`nav-dropdown ${articlesActive ? "is-current" : ""}`}
+            >
+              <button
+                ref={articlesButtonRef}
+                id="articles-trigger"
+                type="button"
+                className="nav-trigger"
+                aria-expanded={openDropdown === "articles"}
+                aria-controls="articles-panel"
+                onClick={() => toggleDropdown("articles")}
+              >
+                Artikel <span aria-hidden="true">⌄</span>
+              </button>
+              <div
+                id="articles-panel"
+                className="nav-dropdown-panel article-types-panel"
+                hidden={openDropdown !== "articles"}
+              >
+                <section aria-labelledby="article-types-heading">
+                  <h2 id="article-types-heading">Jenis artikel · simulasi</h2>
+                  <ul>
+                    {articleTypes.map((type) => (
+                      <li key={type.slug}>
+                        <Link
+                          href={`/jenis-artikel/${type.slug}`}
+                          aria-current={
+                            route === `jenis-artikel/${type.slug}`
+                              ? "page"
+                              : undefined
+                          }
+                          onClick={closeNavigation}
+                        >
+                          <span>{type.label}</span>
+                          <small>
+                            {storiesForArticleType(type.label).length}
+                          </small>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            </div>
+            <Link
+              href="/tentang"
+              aria-current={currentPath === "/tentang" ? "page" : undefined}
+              onClick={closeNavigation}
+            >
+              Penerbit
+            </Link>
           </div>
         </nav>
       </header>
@@ -187,7 +524,6 @@ function PortalFooter() {
           <strong>Jelajahi</strong>
           <a href="/indeks">Indeks berita</a>
           <a href="/jelajah">Wilayah Bangli</a>
-          <a href="/cari">Pencarian</a>
         </div>
         <div>
           <strong>Informasi demo</strong>
@@ -2259,7 +2595,6 @@ export function DemoApp({ route, query }: Props) {
   const [role, setRole] = useState<Role>("Reporter");
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
     try {
       const stored = window.sessionStorage.getItem("ibb-demo-v1");
@@ -2412,13 +2747,28 @@ export function DemoApp({ route, query }: Props) {
           note="Kumpulan berita per wilayah. Profil wilayah lengkap adalah fitur tahap berikutnya."
         />
       );
-    else if (route.startsWith("kategori/")) {
+    else if (route.startsWith("jenis-artikel/")) {
+      const type = articleTypes.find(
+        (item) => item.slug === route.slice("jenis-artikel/".length),
+      );
+      content = type ? (
+        <ListingPage
+          heading={type.label}
+          eyebrow="JENIS ARTIKEL · DEMO"
+          items={storiesForArticleType(type.label)}
+          note="Jenis artikel ini adalah klasifikasi ilustratif untuk fixture demo, bukan taksonomi editorial final."
+        />
+      ) : (
+        <NotFound />
+      );
+    } else if (route.startsWith("kategori/")) {
       const category = decodeURIComponent(route.slice(9));
       content = (
         <ListingPage
           heading={category}
           eyebrow="KATEGORI"
-          items={stories.filter((item) => item.category === category)}
+          items={storiesForDirectoryCategory(category)}
+          note="Direktori menggabungkan kategori contoh dengan topik lokal dari fixture Bangli. Kategori tanpa cerita simulasi akan menampilkan status kosong."
         />
       );
     } else if (route.startsWith("wilayah/")) {
@@ -2466,7 +2816,7 @@ export function DemoApp({ route, query }: Props) {
         <a className="skip-link" href="#main">
           Lewati ke konten
         </a>
-        <PortalHeader menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
+        <PortalHeader route={route} />
         {content}
         <PortalFooter />
       </>
