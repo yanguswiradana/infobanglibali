@@ -72,6 +72,8 @@ A clean archive of the reviewed commit was installed in `/tmp/ibb-vercel-rehears
 | `pnpm format:check`; `pnpm lint`; `pnpm typecheck` | Passed in the clean archive. |
 | `pnpm test`; `pnpm test:demo`; `pnpm check:demo-isolation` | Passed: 82 M00 unit/boundary tests, 15 demo tests, and isolation guard. |
 | `pnpm audit --audit-level high` | Passed; no known vulnerabilities reported. |
+| `docker run --rm --volume "$PWD:/repo:ro" --workdir /repo ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --redact --no-banner --exit-code 1 .` | Passed after the first readiness commit: 179 commits scanned, no leaks found. |
+| `docker run --rm --volume "$PWD:/src:ro" --workdir /src semgrep/semgrep@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0 semgrep scan --config p/default --error --metrics off` | Passed after the first readiness commit: 179 tracked text targets, 252 rules, zero findings. |
 | Disposable `output: "export"` in the archive, then `pnpm demo:build` | Failed as expected because optional catch-all `/[[...slug]]` has no `generateStaticParams()`. This test did not change the branch. |
 | Production `next start --hostname 127.0.0.1 --port 3004` from the clean archive | Passed; served all tested routes on Node 26.14.0. |
 | Browser direct navigation and refresh on `/`, `/artikel/pagi-di-kintamani`, `/kategori/Lingkungan`, `/wilayah/Kintamani`, `/cari?q=kopi`, `/cms`, `/cms/studio` at 1440, 768, 390, 360 px | 28 route/viewport pairs returned HTTP 200, had one main landmark and one visible `DEMO · Data simulasi` label, and had no horizontal overflow. Refresh succeeded. |
