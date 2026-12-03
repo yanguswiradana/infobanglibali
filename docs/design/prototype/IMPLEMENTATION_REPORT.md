@@ -115,3 +115,9 @@ Run `pnpm --filter @ibb/demo dev` on Node 26.14.0 to start locally and use **Res
 | `git diff --check`                                                                                                                                                                                     | Passed.                                                                                                                                                                                                                             |
 
 The local browser CLI named in the optional agent skill was unavailable; the connected Playwright browser tool was used. Browser automation here is local QA evidence, not a committed cross-browser CI test suite. CI security scans and exact hosted run links are recorded in the draft PR after the push. Product E2E and production assurance remain deferred.
+
+## UI/UX Revision 02 — story-card title hover
+
+Public story-card headlines change to the supplied red accent on pointer hover or keyboard focus and reveal a short animated gradient underline. The change is scoped to `.story-card h3 a`; CMS styling is unaffected.
+
+Production browser QA confirmed the hover color (`rgb(181, 47, 52)`), underline expansion, and no horizontal overflow at 1440 px and 320 px. The capture is indexed in `evidence/README.md`. `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test:demo` (23 tests), and `NEXT_TELEMETRY_DISABLED=1 pnpm demo:build` passed.
