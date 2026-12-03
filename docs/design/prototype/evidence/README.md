@@ -37,8 +37,9 @@ Before captures show the existing navbar, dedicated `/cari` page, and mobile men
 
 The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft PR description and handoff. UI/UX Revision 01 browser captures are from the local production build and use synthetic fixtures.
 
-## UI/UX Revision 02 — story-card title hover
+## UI/UX Revision 02 — story headline hover
 
-| File                                                                   | State                                 | Viewport    |
-| ---------------------------------------------------------------------- | ------------------------------------- | ----------- |
-| [fe-r02-story-title-hover-1440.png](fe-r02-story-title-hover-1440.png) | Headline hover with red gradient rule | 1440 × 1000 |
+| File                                                                         | State                                                 | Viewport    |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------- | ----------- |
+| [fe-r02-story-title-hover-1440.png](fe-r02-story-title-hover-1440.png)       | Story card headline hover with red gradient rule      | 1440 × 1000 |
+| [fe-r02-home-side-story-hover-500.png](fe-r02-home-side-story-hover-500.png) | Numbered homepage story headline hover, no focus ring | 468 × 131   |
