@@ -983,6 +983,23 @@ label textarea {
   font-size: 0.75rem;
   font-weight: 700;
 }
+.swatch-green {
+  background: #8bc53e;
+}
+.swatch-blue {
+  background: #34505c;
+  color: #fff;
+}
+.swatch-cream {
+  background: #f3e6db;
+}
+.swatch-forest {
+  background: #455339;
+  color: #fff;
+}
+.swatch-beige {
+  background: #d6d1bd;
+}
 .gallery-actions,
 .badge-row {
   display: flex;

@@ -703,27 +703,27 @@ function GalleryPage() {
         <section className="gallery-panel">
           <h2>Palet brand</h2>
           <div className="swatches">
-            <div style={{ background: "#8BC53E" }}>
+            <div className="swatch-green">
               Bangli Green
               <br />
               #8BC53E
             </div>
-            <div style={{ background: "#34505C", color: "#fff" }}>
+            <div className="swatch-blue">
               Info Blue-Grey
               <br />
               #34505C
             </div>
-            <div style={{ background: "#F3E6DB" }}>
+            <div className="swatch-cream">
               Samoyed Cream
               <br />
               #F3E6DB
             </div>
-            <div style={{ background: "#455339", color: "#fff" }}>
+            <div className="swatch-forest">
               Forest Green
               <br />
               #455339
             </div>
-            <div style={{ background: "#D6D1BD" }}>
+            <div className="swatch-beige">
               Soft Beige
               <br />
               #D6D1BD

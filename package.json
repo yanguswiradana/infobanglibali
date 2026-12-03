@@ -21,6 +21,8 @@
     "test": "node scripts/check-boundaries.mjs && vitest run tests/boundaries.test.ts tests/local-env-scope.test.ts",
     "test:boundaries": "node scripts/check-boundaries.mjs && vitest run tests/boundaries.test.ts",
     "test:demo": "pnpm --filter @ibb/demo test",
+    "test:demo-headers": "node apps/demo/tests/security-headers.mjs",
+    "test:demo-artifact": "node apps/demo/tests/artifact-isolation.mjs",
     "check:demo-isolation": "node scripts/check-demo-isolation.mjs",
     "demo:dev": "pnpm --filter @ibb/demo dev",
     "demo:build": "pnpm --filter @ibb/demo build",
