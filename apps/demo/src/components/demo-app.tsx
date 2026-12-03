@@ -41,6 +41,34 @@ const queryValue = (query: Query, key: string) => {
 };
 const actorName = (id: ActorId) =>
   actors.find((actor) => actor.id === id)?.name ?? id;
+const roleLabels: Record<Role, string> = {
+  Owner: "Pemilik",
+  Admin: "Admin",
+  Chief: "Pemimpin redaksi",
+  Editor: "Penyunting",
+  Reporter: "Wartawan",
+  Marketing: "Tim pemasaran",
+};
+const workflowLabels: Record<DemoArticle["workflow"], string> = {
+  DRAFT: "Draf",
+  IN_REVIEW: "Menunggu pemeriksaan",
+  CHANGES_REQUESTED: "Perlu perbaikan",
+  APPROVED: "Disetujui",
+};
+const publicationLabels: Record<DemoArticle["publication"], string> = {
+  NEVER_PUBLISHED: "Belum ditampilkan",
+  PUBLISHED: "Tampil di demo",
+  WITHDRAWN: "Ditarik dari demo",
+};
+const blockLabels: Record<Block["type"], string> = {
+  paragraph: "Paragraf",
+  heading: "Subjudul",
+  list: "Daftar",
+  image: "Gambar",
+  quote: "Kutipan",
+  link: "Tautan",
+  related: "Berita terkait",
+};
 
 function Badge({
   children,
@@ -1108,37 +1136,37 @@ function NotFound() {
 const workspaceLinks = [
   {
     href: "/cms",
-    label: "Ikhtisar",
+    label: "Ringkasan",
     code: "01",
     roles: ["Owner", "Admin", "Chief", "Editor", "Reporter", "Marketing"],
   },
   {
     href: "/cms/artikel",
-    label: "Naskah",
+    label: "Daftar naskah",
     code: "02",
     roles: ["Chief", "Editor", "Reporter"],
   },
   {
     href: "/cms/tugas",
-    label: "Penugasan",
+    label: "Tugas redaksi",
     code: "03",
     roles: ["Chief", "Editor", "Reporter"],
   },
   {
     href: "/cms/media",
-    label: "Pustaka media",
+    label: "Foto dan ilustrasi",
     code: "04",
     roles: ["Owner", "Admin", "Chief", "Editor", "Reporter", "Marketing"],
   },
   {
     href: "/cms/taksonomi",
-    label: "Taksonomi",
+    label: "Kategori dan wilayah",
     code: "05",
     roles: ["Owner", "Admin", "Chief", "Editor", "Reporter"],
   },
   {
     href: "/cms/beranda",
-    label: "Susunan beranda",
+    label: "Tampilan halaman utama",
     code: "06",
     roles: ["Owner", "Admin", "Chief", "Editor"],
   },
@@ -1150,13 +1178,13 @@ const workspaceLinks = [
   },
   {
     href: "/cms/studio",
-    label: "Article Studio",
+    label: "Editor naskah",
     code: "08",
     roles: ["Chief", "Editor", "Reporter"],
   },
   {
     href: "/cms/brief",
-    label: "Brief sponsor",
+    label: "Permintaan sponsor",
     code: "09",
     roles: ["Marketing"],
   },
@@ -1181,6 +1209,9 @@ function WorkspaceShell({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const actor = actors.find((item) => item.id === actorId) ?? actors[0];
+  const currentPage =
+    workspaceLinks.find((link) => link.href.slice(1) === route)?.label ??
+    "Ringkasan";
   return (
     <div className="workspace">
       <a className="skip-link" href="#main">
@@ -1202,8 +1233,8 @@ function WorkspaceShell({
               <small>RUANG REDAKSI</small>
             </span>
           </a>
-          <div className="sidebar-caption">NAVIGASI KERJA</div>
-          <nav aria-label="Navigasi ruang redaksi">
+          <div className="sidebar-caption">MENU REDAKSI</div>
+          <nav aria-label="Menu ruang redaksi">
             {workspaceLinks
               .filter((link) =>
                 (link.roles as readonly string[]).includes(role),
@@ -1222,10 +1253,10 @@ function WorkspaceShell({
               ))}
           </nav>
           <div className="sidebar-bottom">
-            <div className="sidebar-caption">LINGKUNGAN</div>
-            <strong>Lokal · Prototipe</strong>
-            <p>Tindakan hanya mengubah state browser ini.</p>
-            <a href="/galeri">Galeri komponen</a>
+            <div className="sidebar-caption">INFO DEMO</div>
+            <strong>Contoh lokal</strong>
+            <p>Perubahan hanya tersimpan di browser ini.</p>
+            <a href="/galeri">Lihat contoh komponen</a>
           </div>
         </aside>
         <div className="workspace-content">
@@ -1240,14 +1271,14 @@ function WorkspaceShell({
             </button>
             <div>
               <span className="topbar-label">
-                Ruang redaksi / {route.split("/").at(-1) || "Ikhtisar"}
+                Ruang redaksi / {currentPage}
               </span>
               <strong>Jumat, 27 November 2026 · WITA</strong>
             </div>
             <div className="topbar-actions">
               <span
                 className="notification-mark"
-                aria-label="2 notifikasi simulasi"
+                aria-label="2 pemberitahuan contoh"
               >
                 2
               </span>
@@ -1262,7 +1293,7 @@ function WorkspaceShell({
           </header>
           <div className="persona-bar">
             <div>
-              <label htmlFor="actor-select">Aktor fiksi</label>
+              <label htmlFor="actor-select">Pengguna contoh</label>
               <select
                 id="actor-select"
                 value={actorId}
@@ -1270,30 +1301,32 @@ function WorkspaceShell({
               >
                 {actors.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.name} · {item.tier}
+                    {item.name} · {roleLabels[item.tier]}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label htmlFor="role-select">Peran aktif</label>
+              <label htmlFor="role-select">Peran yang dipakai</label>
               <select
                 id="role-select"
                 value={role}
                 onChange={(event) => onRole(event.target.value as Role)}
               >
                 {actor.grants.map((grant) => (
-                  <option key={grant}>{grant}</option>
+                  <option key={grant} value={grant}>
+                    {roleLabels[grant]}
+                  </option>
                 ))}
               </select>
             </div>
             <div className="persona-note">
-              Aktor asli: <strong>{actor.name}</strong>
+              Pengguna: <strong>{actor.name}</strong>
               <br />
-              Peran aktif saja; tanpa gabungan izin.
+              Hanya peran ini yang digunakan.
             </div>
             <button className="reset-button" type="button" onClick={onReset}>
-              Reset demo
+              Ulangi demo
             </button>
           </div>
           {children}
@@ -1305,53 +1338,54 @@ function WorkspaceShell({
 
 function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
   const editorial = ["Chief", "Editor", "Reporter"].includes(role);
+  const activeRole = roleLabels[role];
   return (
     <main id="main" className="workspace-main">
       <div className="workspace-heading">
         <div>
           <span className="kicker">RUANG REDAKSI · DEMO</span>
-          <h1>Selamat pagi di meja kerja.</h1>
+          <h1>Ringkasan ruang redaksi</h1>
           <p>
-            Ringkasan tugas fiksi sesuai peran aktif {role}. Tidak ada data
-            langsung dari sistem redaksi.
+            Tugas contoh untuk peran {activeRole}. Semua data di halaman ini
+            hanya simulasi.
           </p>
         </div>
-        <Badge tone="green">Sesi simulasi</Badge>
+        <Badge tone="green">Data contoh</Badge>
       </div>
       <div className="stat-grid">
         <div>
-          <span>Naskah demo</span>
+          <span>Naskah</span>
           <strong>{editorial ? "06" : "—"}</strong>
           <small>
             {editorial
-              ? "Termasuk satu naskah studio"
-              : "Tidak dalam cakupan peran"}
+              ? "Termasuk 1 naskah latihan"
+              : "Tidak tersedia untuk peran ini"}
           </small>
         </div>
         <div>
-          <span>Perlu tinjauan</span>
+          <span>Menunggu pemeriksaan</span>
           <strong>
             {editorial ? (article.workflow === "IN_REVIEW" ? "01" : "00") : "—"}
           </strong>
-          <small>Hanya revisi saat ini</small>
+          <small>Versi naskah yang sedang dibuka</small>
         </div>
         <div>
-          <span>Notifikasi</span>
+          <span>Pemberitahuan</span>
           <strong>02</strong>
-          <small>Contoh pesan internal</small>
+          <small>Contoh pesan</small>
         </div>
       </div>
       <div className="workspace-columns">
         <section className="work-panel">
           <div className="panel-heading">
             <div>
-              <span className="kicker">ALUR KERJA</span>
+              <span className="kicker">TUGAS</span>
               <h2>
                 {role === "Marketing"
-                  ? "Brief kampanye"
+                  ? "Permintaan sponsor"
                   : editorial
-                    ? "Naskah yang perlu perhatian"
-                    : "Pemantauan ruang redaksi"}
+                    ? "Naskah yang perlu diperiksa"
+                    : "Aktivitas ruang redaksi"}
               </h2>
             </div>
             {editorial && <a href="/cms/artikel">Lihat daftar</a>}
@@ -1362,58 +1396,61 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
               <div>
                 <strong>{article.title}</strong>
                 <p>
-                  Versi {article.version} ·{" "}
-                  {article.workflow.replaceAll("_", " ")} · {article.region}
+                  Versi {article.version} · {workflowLabels[article.workflow]} ·{" "}
+                  {article.region}
                 </p>
               </div>
-              <a href="/cms/studio">Buka studio</a>
+              <a href="/cms/studio">Buka editor naskah</a>
             </div>
           ) : (
             <div className="empty-state">
-              <strong>Tidak ada tugas editorial untuk peran {role}.</strong>
+              <strong>Belum ada tugas untuk peran {activeRole}.</strong>
               <p>
-                Hak akses demo mengikuti peran aktif, bukan seluruh peran akun.
+                Daftar tugas mengikuti peran yang dipilih. Peran lain tidak
+                menambah akses.
               </p>
             </div>
           )}
           <div className="task-row">
             <span className="task-marker">02</span>
             <div>
-              <strong>Periksa susunan halaman</strong>
-              <p>Pratinjau komponen, tanpa perubahan publik.</p>
+              <strong>Lihat tampilan halaman utama</strong>
+              <p>Perubahan belum memengaruhi portal.</p>
             </div>
-            <a href="/cms/beranda">Pratinjau</a>
+            <a href="/cms/beranda">Lihat contoh</a>
           </div>
         </section>
         <aside className="work-panel notifications">
           <div className="panel-heading">
             <div>
-              <span className="kicker">PEMBARUAN</span>
-              <h2>Catatan meja</h2>
+              <span className="kicker">PESAN</span>
+              <h2>Pemberitahuan</h2>
             </div>
           </div>
           <div className="notice-item">
-            <strong>Rapat contoh</strong>
-            <p>Peninjauan susunan cerita fiksi · 11.00 WITA</p>
+            <strong>Rapat redaksi contoh</strong>
+            <p>Pemeriksaan susunan berita contoh · 11.00 WITA</p>
           </div>
           <div className="notice-item">
-            <strong>Prototipe siap ditinjau</strong>
-            <p>Seluruh aktivitas tersimpan di browser lokal.</p>
+            <strong>Demo siap diperiksa</strong>
+            <p>Perubahan tersimpan di browser ini.</p>
           </div>
-          <div className="panel-foot">Tidak ada email atau push terkirim.</div>
+          <div className="panel-foot">
+            Demo tidak mengirim email atau pemberitahuan ke ponsel.
+          </div>
         </aside>
       </div>
       <section className="workspace-bottom">
         <div>
-          <span className="kicker">AKSI CEPAT</span>
-          <h2>Mulai dari yang penting</h2>
+          <span className="kicker">AKSES CEPAT</span>
+          <h2>Buka halaman</h2>
         </div>
         <div className="quick-actions">
           <a href={editorial ? "/cms/studio" : "/cms/media"}>
-            {editorial ? "Buka Article Studio" : "Lihat pustaka media"}
+            {editorial ? "Buka editor naskah" : "Lihat foto dan ilustrasi"}
           </a>
-          <a href="/cms/tugas">Lihat penugasan</a>
-          <Link href="/">Pratinjau portal</Link>
+          <a href="/cms/tugas">Lihat tugas redaksi</a>
+          <Link href="/">Lihat portal</Link>
         </div>
       </section>
     </main>
@@ -1428,14 +1465,16 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
     {
       id: "studio",
       title: article.title,
-      status: article.workflow.replaceAll("_", " "),
+      status: article.workflow,
+      statusLabel: workflowLabels[article.workflow],
       region: article.region,
       author: actorName(article.contributorId),
     },
     ...stories.slice(0, 4).map((story) => ({
       id: story.id,
       title: story.title,
-      status: "TERBIT · CONTOH",
+      status: "PUBLISHED",
+      statusLabel: publicationLabels.PUBLISHED,
       region: story.region,
       author: story.author,
     })),
@@ -1446,8 +1485,8 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
         .includes(filter.toLocaleLowerCase("id")) &&
       (status === "semua" ||
         (status === "tinjauan"
-          ? item.status.includes("REVIEW")
-          : item.status.includes("TERBIT"))),
+          ? item.status === "IN_REVIEW"
+          : item.status === "PUBLISHED")),
   );
   return (
     <main id="main" className="workspace-main">
@@ -1456,13 +1495,13 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
           <span className="kicker">KONTEN · DEMO</span>
           <h1>Daftar naskah</h1>
           <p>
-            Cari dan saring naskah fiksi. Persetujuan hanya tersedia di Article
-            Studio.
+            Cari naskah contoh atau pilih statusnya. Pemeriksaan dan persetujuan
+            tersedia di halaman Editor naskah.
           </p>
         </div>
         {canEdit && (
           <a className="primary-button" href="/cms/studio">
-            Buka studio
+            Buka editor naskah
           </a>
         )}
       </div>
@@ -1474,7 +1513,7 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
               type="search"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder="Ketik judul naskah"
+              placeholder="Masukkan judul naskah"
             />
           </label>
           <label>
@@ -1484,8 +1523,8 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
               onChange={(event) => setStatus(event.target.value)}
             >
               <option value="semua">Semua status</option>
-              <option value="tinjauan">Dalam tinjauan</option>
-              <option value="terbit">Terbit contoh</option>
+              <option value="tinjauan">Menunggu pemeriksaan</option>
+              <option value="terbit">Tampil di demo</option>
             </select>
           </label>
         </div>
@@ -1493,7 +1532,7 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
           <div
             className="article-table"
             role="table"
-            aria-label="Naskah simulasi"
+            aria-label="Daftar naskah contoh"
           >
             <div className="table-head" role="row">
               <span>Judul</span>
@@ -1507,10 +1546,8 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
                 <strong>{item.title}</strong>
                 <span>{item.region}</span>
                 <span>
-                  <Badge
-                    tone={item.status.includes("TERBIT") ? "green" : "warn"}
-                  >
-                    {item.status}
+                  <Badge tone={item.status === "PUBLISHED" ? "green" : "warn"}>
+                    {item.statusLabel}
                   </Badge>
                 </span>
                 <span>{item.author}</span>
@@ -1523,7 +1560,7 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
                         )
                   }
                 >
-                  {item.id === "studio" ? "Buka" : "Pratinjau"}
+                  {item.id === "studio" ? "Sunting" : "Lihat"}
                 </a>
               </div>
             ))}
@@ -1542,27 +1579,24 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
 function WorkspaceSection({ route, role }: { route: string; role: Role }) {
   const key = route.split("/")[1] ?? "";
   const section = {
-    tugas: [
-      "Penugasan",
-      "Tugas contoh tersusun sebagai daftar yang dapat dijelajahi dengan keyboard.",
-    ],
+    tugas: ["Tugas redaksi", "Daftar tugas contoh untuk tim redaksi."],
     media: [
-      "Pustaka media",
-      "Ilustrasi lokal sudah tersedia. Unggah berkas tidak aktif dalam demo.",
+      "Foto dan ilustrasi",
+      "Gunakan gambar contoh yang sudah tersedia. Unggah gambar belum tersedia.",
     ],
     taksonomi: [
-      "Taksonomi",
-      "Kategori dan wilayah yang dipakai fixture editorial.",
+      "Kategori dan wilayah",
+      "Daftar kategori dan wilayah yang dipakai pada naskah contoh.",
     ],
     beranda: [
-      "Susunan beranda",
-      "Pratinjau urutan halaman publik tanpa menyentuh publikasi nyata.",
+      "Tampilan halaman utama",
+      "Lihat urutan bagian di halaman utama. Perubahan belum memengaruhi portal.",
     ],
     pengaturan: [
       "Pengaturan",
-      "Nilai contoh dibaca saja. Tidak ada rahasia atau sistem produksi.",
+      "Contoh pengaturan untuk dilihat. Tidak terhubung ke sistem nyata.",
     ],
-  }[key] ?? ["Ruang kerja", "Halaman demo."];
+  }[key] ?? ["Ruang redaksi", "Halaman contoh."];
   return (
     <main id="main" className="workspace-main">
       <div className="workspace-heading">
@@ -1571,25 +1605,25 @@ function WorkspaceSection({ route, role }: { route: string; role: Role }) {
           <h1>{section[0]}</h1>
           <p>{section[1]}</p>
         </div>
-        <Badge>Mode pratinjau</Badge>
+        <Badge>Contoh tampilan</Badge>
       </div>
       {key === "tugas" ? (
         <div className="work-panel">
           <div className="panel-heading">
-            <h2>Daftar penugasan</h2>
-            <span>Alternatif papan yang dapat diakses keyboard</span>
+            <h2>Daftar tugas</h2>
+            <span>Contoh tugas untuk tim redaksi</span>
           </div>
           {[
             "Riset latar wilayah",
-            "Periksa atribusi ilustrasi",
-            "Tinjau ringkasan artikel",
+            "Pastikan sumber gambar dicantumkan",
+            "Periksa ringkasan berita",
           ].map((item, index) => (
             <div className="task-row" key={item}>
               <span className="task-marker">0{index + 1}</span>
               <div>
                 <strong>{item}</strong>
                 <p>
-                  {index === 2 ? "Untuk Editor" : "Untuk Reporter"} · 27 Nov
+                  {index === 2 ? "Untuk Penyunting" : "Untuk Wartawan"} · 27 Nov
                   2026
                 </p>
               </div>
@@ -1605,18 +1639,15 @@ function WorkspaceSection({ route, role }: { route: string; role: Role }) {
               <figcaption>
                 <strong>{story.region} · ilustrasi</strong>
                 <span>{story.imageAlt}</span>
-                <small>Asset lokal, bukan foto peristiwa.</small>
+                <small>Gambar contoh, bukan foto peristiwa nyata.</small>
               </figcaption>
             </figure>
           ))}
           <div className="media-card media-upload">
-            <strong>Tambah media</strong>
-            <p>
-              Unggah sengaja tidak aktif. Pilih fixture lokal yang sudah
-              disetujui untuk demo.
-            </p>
+            <strong>Tambah gambar</strong>
+            <p>Untuk demo ini, gunakan gambar contoh yang sudah tersedia.</p>
             <button type="button" disabled>
-              Unggah tidak tersedia
+              Unggah belum tersedia
             </button>
           </div>
         </div>
@@ -1644,7 +1675,7 @@ function WorkspaceSection({ route, role }: { route: string; role: Role }) {
       ) : key === "beranda" ? (
         <div className="work-panel">
           <div className="panel-heading">
-            <h2>Urutan halaman contoh</h2>
+            <h2>Urutan bagian di halaman utama</h2>
             <Link href="/">Lihat portal</Link>
           </div>
           {[
@@ -1657,29 +1688,29 @@ function WorkspaceSection({ route, role }: { route: string; role: Role }) {
             <div className="task-row" key={item}>
               <span className="task-marker">0{index + 1}</span>
               <strong>{item}</strong>
-              <span>Pratinjau saja</span>
+              <span>Contoh tampilan</span>
             </div>
           ))}
         </div>
       ) : (
         <div className="work-panel">
           <div className="panel-heading">
-            <h2>Preferensi aman</h2>
+            <h2>Contoh pengaturan</h2>
           </div>
           <div className="settings-row">
-            <span>Zona waktu tampilan</span>
+            <span>Zona waktu</span>
             <strong>WITA · Asia/Makassar</strong>
           </div>
           <div className="settings-row">
-            <span>Koneksi data</span>
-            <strong>Tidak ada · Lokal</strong>
+            <span>Sumber data</span>
+            <strong>Browser ini</strong>
           </div>
           <div className="settings-row">
-            <span>Hak aktif</span>
-            <strong>{role}</strong>
+            <span>Peran yang dipakai</span>
+            <strong>{roleLabels[role]}</strong>
           </div>
           <div className="error-demo" role="note">
-            Pengaturan sistem dan kredensial tidak tersedia dalam prototipe.
+            Demo ini tidak terhubung ke sistem atau akun nyata.
           </div>
         </div>
       )}
@@ -1698,19 +1729,19 @@ function CommercialBrief({
     <main id="main" className="workspace-main">
       <div className="workspace-heading">
         <div>
-          <span className="kicker">MARKETING · DEMO</span>
-          <h1>Brief sponsor</h1>
+          <span className="kicker">PEMASARAN · DEMO</span>
+          <h1>Permintaan sponsor</h1>
           <p>
-            Permintaan komersial fiksi. Marketing tidak dapat menyunting atau
-            menyetujui naskah redaksi.
+            Contoh permintaan sponsor. Tim pemasaran tidak dapat menyunting atau
+            menyetujui naskah berita.
           </p>
         </div>
       </div>
       <div className="work-panel">
-        <h2>Permintaan untuk naskah studio</h2>
+        <h2>Permintaan untuk naskah contoh</h2>
         <p>{article.title}</p>
         <p>
-          Status brief:{" "}
+          Status permintaan:{" "}
           <strong>
             {article.commercialBrief ? "Dicatat" : "Belum dicatat"}
           </strong>
@@ -1720,12 +1751,12 @@ function CommercialBrief({
           disabled={!article.sponsored || article.commercialBrief}
           onClick={() => onAction("commercialBrief")}
         >
-          Catat brief simulasi
+          Simpan permintaan contoh
         </button>
         {!article.sponsored && (
           <p className="fine-line">
-            Tandai naskah sebagai sponsor di Article Studio sebelum brief dapat
-            dicatat.
+            Tandai naskah sebagai sponsor di Editor naskah sebelum permintaan
+            dapat disimpan.
           </p>
         )}
       </div>
@@ -1769,7 +1800,7 @@ function Studio({
   const [feedback, setFeedback] = useState("");
   const [tab, setTab] = useState<"edit" | "preview" | "history">("edit");
   const [compare, setCompare] = useState(0);
-  const [autosaveStatus, setAutosaveStatus] = useState("Draf lokal siap.");
+  const [autosaveStatus, setAutosaveStatus] = useState("Draf contoh siap.");
   const [conflict, setConflict] = useState(false);
   const canEdit = ["Reporter", "Editor", "Chief"].includes(role);
   const canReview =
@@ -1811,7 +1842,7 @@ function Studio({
       if (draft.baseVersion !== article.version) {
         setConflict(true);
         setAutosaveStatus(
-          "Konflik versi: draf lokal berasal dari revisi lama.",
+          "Versi naskah berubah. Buang draf lama untuk memuat versi terbaru.",
         );
         return;
       }
@@ -1828,14 +1859,14 @@ function Studio({
       setBreakingFollowUp(draft.breakingFollowUp);
       setSponsored(draft.sponsored);
       setCorrection(draft.correction);
-      setAutosaveStatus("Draf lokal dipulihkan dari browser.");
+      setAutosaveStatus("Draf terakhir dipulihkan dari browser.");
     } catch {
       window.sessionStorage.removeItem("ibb-studio-pending-v1");
     }
   }, [article.version]);
   useEffect(() => {
     if (!contentDirty || conflict) return;
-    setAutosaveStatus("Menyimpan draf lokal…");
+    setAutosaveStatus("Menyimpan perubahan…");
     const timer = window.setTimeout(() => {
       window.sessionStorage.setItem(
         "ibb-studio-pending-v1",
@@ -1857,7 +1888,7 @@ function Studio({
         }),
       );
       setAutosaveStatus(
-        "Draf lokal tersimpan otomatis di browser; revisi belum dikirim.",
+        "Perubahan tersimpan di browser ini. Draf belum dikirim untuk diperiksa.",
       );
     }, 700);
     return () => window.clearTimeout(timer);
@@ -1917,7 +1948,7 @@ function Studio({
     setBreakingFollowUp(article.breakingFollowUp);
     setSponsored(article.sponsored);
     setCorrection(article.correction);
-    setAutosaveStatus("Draf lama dibuang; revisi terkini siap.");
+    setAutosaveStatus("Draf lama dibuang. Versi terbaru siap disunting.");
   };
   const addBlock = (type: Block["type"]) => {
     const block: Block =
@@ -1940,34 +1971,34 @@ function Studio({
     <main id="main" className="workspace-main studio">
       <div className="workspace-heading">
         <div>
-          <span className="kicker">ARTICLE STUDIO · DEMO</span>
-          <h1>Ruang menulis dan meninjau</h1>
+          <span className="kicker">EDITOR NASKAH · DEMO</span>
+          <h1>Editor naskah</h1>
           <p>
-            Satu naskah fiksi untuk mencoba revisi, persetujuan independen, dan
-            proyeksi portal lokal.
+            Naskah contoh untuk latihan menyunting, meminta pemeriksaan orang
+            lain, dan melihat hasilnya di portal demo.
           </p>
         </div>
         <a className="secondary-button" href="/artikel/demo-studio">
-          Pratinjau privat
+          Lihat status di portal
         </a>
       </div>
       <div className="studio-status">
         <div>
-          <span>REVISI</span>
+          <span>VERSI</span>
           <strong>v{article.version}</strong>
         </div>
         <div>
-          <span>ALUR REVISI</span>
+          <span>STATUS NASKAH</span>
           <Badge tone={article.workflow === "APPROVED" ? "green" : "warn"}>
-            {article.workflow.replaceAll("_", " ")}
+            {workflowLabels[article.workflow]}
           </Badge>
         </div>
         <div>
-          <span>PUBLIKASI DEMO</span>
+          <span>TAMPILAN DI DEMO</span>
           <Badge
             tone={article.publication === "PUBLISHED" ? "green" : "neutral"}
           >
-            {article.publication.replaceAll("_", " ")}
+            {publicationLabels[article.publication]}
           </Badge>
         </div>
         <div>
@@ -1980,7 +2011,7 @@ function Studio({
           <div
             className="studio-tabs"
             role="tablist"
-            aria-label="Tampilan studio"
+            aria-label="Bagian editor naskah"
           >
             <button
               type="button"
@@ -2055,7 +2086,7 @@ function Studio({
                   </select>
                 </label>
                 <label className="full-field">
-                  Tag, dipisahkan koma
+                  Kata kunci, pisahkan dengan koma
                   <input
                     value={tags}
                     onChange={(event) => setTags(event.target.value)}
@@ -2063,7 +2094,7 @@ function Studio({
                   />
                 </label>
                 <label className="full-field">
-                  Ringkasan SEO demo
+                  Ringkasan untuk hasil pencarian
                   <textarea
                     value={seo}
                     onChange={(event) => setSeo(event.target.value)}
@@ -2072,7 +2103,7 @@ function Studio({
                   />
                 </label>
                 <label className="full-field">
-                  Kredit media
+                  Sumber atau kredit gambar
                   <input
                     value={credit}
                     onChange={(event) => setCredit(event.target.value)}
@@ -2081,14 +2112,17 @@ function Studio({
                 </label>
               </div>
               <div className="editor-divider">
-                <strong>Isi terstruktur</strong>
-                <span>Teks aman; tanpa HTML, script, atau embed.</span>
+                <strong>Isi naskah</strong>
+                <span>
+                  Tambahkan teks dan gambar lewat pilihan di bawah. Kode atau
+                  konten sematan tidak dapat ditambahkan.
+                </span>
               </div>
               <div className="block-list">
                 {blocks.map((block, index) => (
                   <div className="block-editor" key={index}>
                     <div className="block-head">
-                      <Badge>{block.type}</Badge>
+                      <Badge>{blockLabels[block.type]}</Badge>
                       <button
                         type="button"
                         disabled={!canEdit}
@@ -2176,7 +2210,7 @@ function Studio({
                           disabled={!canEdit}
                         />
                         <input
-                          aria-label={`URL tautan blok ${index + 1}`}
+                          aria-label={`Alamat tautan bagian ${index + 1}`}
                           value={block.url}
                           onChange={(event) =>
                             updateBlock(index, {
@@ -2194,7 +2228,7 @@ function Studio({
                       </>
                     ) : (
                       <textarea
-                        aria-label={`Isi ${block.type} blok ${index + 1}`}
+                        aria-label={`Isi ${blockLabels[block.type]} bagian ${index + 1}`}
                         value={block.text}
                         onChange={(event) =>
                           updateBlock(index, {
@@ -2210,7 +2244,7 @@ function Studio({
                 ))}
               </div>
               <div className="block-toolbar">
-                <span>Tambah blok</span>
+                <span>Tambah bagian</span>
                 {(
                   [
                     "paragraph",
@@ -2228,13 +2262,13 @@ function Studio({
                     disabled={!canEdit}
                     onClick={() => addBlock(type)}
                   >
-                    {type}
+                    {blockLabels[type]}
                   </button>
                 ))}
               </div>
               <div className="form-grid lower-form">
                 <label>
-                  Risiko
+                  Tingkat risiko
                   <select
                     value={risk}
                     onChange={(event) =>
@@ -2242,9 +2276,13 @@ function Studio({
                     }
                     disabled={!canEdit}
                   >
-                    <option value="standard">Standar</option>
-                    <option value="high">Tinggi · perlu Chief</option>
-                    <option value="breaking">Mendesak · fakta minimum</option>
+                    <option value="standard">Biasa</option>
+                    <option value="high">
+                      Tinggi · perlu persetujuan pemimpin redaksi
+                    </option>
+                    <option value="breaking">
+                      Mendesak · perlu cek fakta awal
+                    </option>
                   </select>
                 </label>
                 {risk === "breaking" && (
@@ -2258,17 +2296,17 @@ function Studio({
                         }
                         disabled={!canEdit}
                       />
-                      Fakta minimum sudah diperiksa
+                      Fakta awal sudah diperiksa
                     </label>
                     <label className="full-field">
-                      Rencana tindak lanjut
+                      Rencana pembaruan berita
                       <input
                         value={breakingFollowUp}
                         onChange={(event) =>
                           setBreakingFollowUp(event.target.value)
                         }
                         disabled={!canEdit}
-                        placeholder="Jadwal verifikasi lanjutan"
+                        placeholder="Kapan berita akan diperbarui"
                       />
                     </label>
                   </>
@@ -2280,10 +2318,10 @@ function Studio({
                     onChange={(event) => setSponsored(event.target.checked)}
                     disabled={!canEdit}
                   />{" "}
-                  Konten sponsor · label wajib
+                  Konten sponsor · wajib diberi label
                 </label>
                 <label className="full-field">
-                  Catatan koreksi bertanggal
+                  Catatan koreksi
                   <textarea
                     value={correction}
                     onChange={(event) => setCorrection(event.target.value)}
@@ -2305,12 +2343,12 @@ function Studio({
                   }
                   onClick={save}
                 >
-                  Simpan revisi
+                  Simpan versi
                 </button>
                 <span role="status">
                   {contentDirty || conflict
                     ? autosaveStatus
-                    : "Seluruh perubahan lokal tersimpan."}
+                    : "Belum ada perubahan untuk disimpan."}
                 </span>
                 {conflict && (
                   <button
@@ -2318,14 +2356,14 @@ function Studio({
                     className="secondary-button"
                     onClick={discardConflict}
                   >
-                    Buang draf lama
+                    Buang draf ini
                   </button>
                 )}
               </div>
             </div>
           ) : tab === "preview" ? (
             <div className="work-panel preview-panel">
-              <Badge tone="warn">PRATINJAU PRIVAT · DEMO</Badge>
+              <Badge tone="warn">PRATINJAU DRAF · DEMO</Badge>
               <h2>{title}</h2>
               <p className="article-deck">{deck}</p>
               <div className="meta-line">
@@ -2343,11 +2381,11 @@ function Studio({
             <div className="work-panel history-panel">
               <h2>Riwayat revisi</h2>
               <p>
-                Persetujuan terikat pada versi. Perubahan membuat revisi baru
-                dan membatalkan persetujuan lama.
+                Persetujuan berlaku untuk versi tertentu. Jika naskah diubah,
+                versi baru dibuat dan persetujuan sebelumnya tidak berlaku.
               </p>
               <label>
-                Bandingkan versi
+                Bandingkan dengan versi
                 <select
                   value={compare}
                   onChange={(event) => setCompare(Number(event.target.value))}
@@ -2387,10 +2425,10 @@ function Studio({
                 </div>
               ) : (
                 <div className="empty-state">
-                  <strong>Belum ada versi yang dipilih.</strong>
+                  <strong>Pilih versi yang ingin dibandingkan.</strong>
                   <p>
-                    Simpan perubahan untuk membuat riwayat, lalu pilih versi
-                    lama.
+                    Simpan perubahan untuk membuat versi baru. Setelah itu,
+                    pilih versi lama untuk melihat perbedaannya.
                   </p>
                 </div>
               )}
@@ -2401,46 +2439,50 @@ function Studio({
           <div className="work-panel">
             <div className="panel-heading">
               <div>
-                <span className="kicker">TINJAUAN</span>
-                <h2>Langkah redaksi</h2>
+                <span className="kicker">PEMERIKSAAN</span>
+                <h2>Periksa sebelum dikirim</h2>
               </div>
             </div>
             <ol className="checklist">
-              <li>Judul dan ringkasan jelas</li>
-              <li>Sumber dan ilustrasi diberi kredit</li>
-              <li>Tautan aman, tanpa embed</li>
-              <li>Kontributor dan peninjau berbeda</li>
-              {risk === "high" && <li>Chief berbeda dari Editor</li>}
-              {risk === "breaking" && (
-                <li>Fakta minimum dan tindak lanjut dicatat</li>
+              <li>Judul dan ringkasan mudah dipahami</li>
+              <li>Sumber berita dan gambar dicantumkan</li>
+              <li>Tautan aman, tanpa konten sematan</li>
+              <li>Penulis dan pemeriksa adalah orang yang berbeda</li>
+              {risk === "high" && (
+                <li>Pemimpin redaksi berbeda dari penyunting</li>
               )}
-              {sponsored && <li>Brief dan label sponsor tersedia</li>}
+              {risk === "breaking" && (
+                <li>Fakta awal dan rencana pembaruan sudah dicatat</li>
+              )}
+              {sponsored && (
+                <li>Permintaan sponsor dan label sudah tersedia</li>
+              )}
             </ol>
             <div className="review-meta">
-              <span>Kontributor asli</span>
+              <span>Penulis naskah</span>
               <strong>{actorName(article.contributorId)}</strong>
-              <span>Editor</span>
+              <span>Penyunting</span>
               <strong>
                 {article.editorApproval
                   ? actorName(article.editorApproval.actorId) +
                     ` · v${article.editorApproval.version}`
                   : "Belum ada"}
               </strong>
-              <span>Chief</span>
+              <span>Pemimpin redaksi</span>
               <strong>
                 {article.chiefApproval
                   ? actorName(article.chiefApproval.actorId) +
                     ` · v${article.chiefApproval.version}`
-                  : "Belum perlu"}
+                  : "Belum diperlukan"}
               </strong>
             </div>
             <label>
-              Umpan balik
+              Catatan untuk penulis
               <textarea
                 value={feedback}
                 onChange={(event) => setFeedback(event.target.value)}
                 rows={3}
-                placeholder="Catatan untuk kontributor"
+                placeholder="Tulis bagian yang perlu diperbaiki"
               />
             </label>
             <div className="review-actions">
@@ -2455,7 +2497,7 @@ function Studio({
                 }
                 onClick={() => onAction("submit")}
               >
-                Kirim tinjauan
+                Kirim untuk diperiksa
               </button>
               <button
                 type="button"
@@ -2467,7 +2509,7 @@ function Studio({
                 }
                 onClick={() => onAction("requestChanges", feedback)}
               >
-                Minta perubahan
+                Minta perbaikan
               </button>
               <button
                 type="button"
@@ -2480,7 +2522,7 @@ function Studio({
                 }
                 onClick={() => onAction("approve")}
               >
-                Setujui sebagai Editor
+                Setujui sebagai penyunting
               </button>
               <button
                 type="button"
@@ -2495,7 +2537,7 @@ function Studio({
                 }
                 onClick={() => onAction("approveHigh")}
               >
-                Setujui sebagai Chief
+                Setujui sebagai pemimpin redaksi
               </button>
               <button
                 type="button"
@@ -2507,7 +2549,7 @@ function Studio({
                 }
                 onClick={() => onAction("publish")}
               >
-                Simulasikan terbit
+                Tampilkan di demo
               </button>
               {sponsored && (
                 <button
@@ -2516,15 +2558,15 @@ function Studio({
                   disabled={role !== "Marketing" || article.commercialBrief}
                   onClick={() => onAction("commercialBrief")}
                 >
-                  Catat brief sponsor
+                  Simpan permintaan sponsor
                 </button>
               )}
             </div>
           </div>
           <div className="work-panel safety-panel">
-            <span className="kicker">KENDALI DEMO</span>
-            <h2>Penahanan dan penarikan</h2>
-            <p>Perubahan hanya mengenai data browser lokal.</p>
+            <span className="kicker">TINDAKAN SIMULASI</span>
+            <h2>Jeda atau tarik berita</h2>
+            <p>Perubahan hanya tersimpan di browser ini.</p>
             <div className="review-actions">
               <button
                 type="button"
@@ -2534,7 +2576,7 @@ function Studio({
                 }
                 onClick={() => onAction("freeze")}
               >
-                Bekukan redaksi
+                Jeda alur redaksi
               </button>
               <button
                 type="button"
@@ -2547,7 +2589,7 @@ function Studio({
                 }
                 onClick={() => onAction("unfreeze")}
               >
-                Lepas pembekuan
+                Lanjutkan alur redaksi
               </button>
               <button
                 type="button"
@@ -2559,7 +2601,7 @@ function Studio({
                 }
                 onClick={() => onAction("withdraw")}
               >
-                Tarik dari demo
+                Tarik dari tampilan demo
               </button>
             </div>
           </div>
@@ -2612,13 +2654,15 @@ export function DemoApp({ route, query }: Props) {
     setActorId(id);
     setRole(next.grants[0] as Role);
     setMessage(
-      `Aktor simulasi berganti ke ${next.name}; ini bukan impersonasi atau login nyata.`,
+      `Pengguna contoh sekarang ${next.name}. Ini hanya simulasi, bukan login nyata.`,
     );
   };
   const onRole = (nextRole: Role) => {
     if (!canUseRole(actorId, nextRole)) return;
     setRole(nextRole);
-    setMessage(`Peran aktif ${nextRole}; aktor asli tetap ${actor.name}.`);
+    setMessage(
+      `Peran yang dipakai: ${roleLabels[nextRole]}. Pengguna contoh tetap ${actor.name}.`,
+    );
   };
   const onReset = () => {
     window.sessionStorage.removeItem("ibb-demo-v1");
@@ -2626,7 +2670,7 @@ export function DemoApp({ route, query }: Props) {
     setArticle(initialArticle);
     setActorId("maya");
     setRole("Reporter");
-    setMessage("Seluruh state simulasi kembali ke awal.");
+    setMessage("Demo kembali ke kondisi awal.");
   };
   const onAction = (action: WorkflowAction, feedback?: string) => {
     const result = applyWorkflow(article, actorId, role, action, feedback);
@@ -2652,9 +2696,11 @@ export function DemoApp({ route, query }: Props) {
     const content = !cmsAllowed ? (
       <main id="main" className="workspace-main">
         <div className="empty-state">
-          <strong>Halaman ini tidak tersedia untuk peran {role}.</strong>
-          <p>Pilih peran lain yang memang diberikan kepada aktor simulasi.</p>
-          <a href="/cms">Kembali ke ikhtisar</a>
+          <strong>
+            Halaman ini belum tersedia untuk peran {roleLabels[role]}.
+          </strong>
+          <p>Pilih peran contoh lain yang memiliki akses ke halaman ini.</p>
+          <a href="/cms">Kembali ke ringkasan</a>
         </div>
       </main>
     ) : route === "cms" ? (
@@ -2699,13 +2745,13 @@ export function DemoApp({ route, query }: Props) {
           <ArticlePage demo={article} />
         ) : (
           <main id="main" className="shell not-found">
-            <span className="kicker">PRATINJAU PRIVAT</span>
-            <h1>Naskah belum terbit di demo.</h1>
+            <span className="kicker">PRATINJAU DRAF</span>
+            <h1>Draf ini belum ditampilkan di demo.</h1>
             <p>
-              Buka Article Studio untuk meninjau versi saat ini. Pratinjau
-              studio tidak tampil sebagai publikasi.
+              Buka Editor naskah untuk memeriksa versi saat ini. Draf ini belum
+              tampil di portal demo.
             </p>
-            <a href="/cms/studio">Buka Article Studio</a>
+            <a href="/cms/studio">Buka Editor naskah</a>
           </main>
         );
     else if (story) content = <ArticlePage story={story} />;

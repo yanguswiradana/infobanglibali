@@ -59,7 +59,7 @@ describe("synthetic editorial workflow", () => {
     );
     expect(stale.ok).toBe(false);
     expect(stale.article.title).toBe("Versi baru");
-    expect(stale.message).toContain("Konflik versi");
+    expect(stale.message).toContain("Versi naskah sudah berubah");
   });
 
   it("keeps approval and publication as separate states", () => {

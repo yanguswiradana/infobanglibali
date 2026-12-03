@@ -157,24 +157,27 @@ export function saveDraft(
   if (expectedVersion !== article.version)
     return denied(
       article,
-      "Konflik versi: muat revisi terbaru sebelum menyimpan.",
+      "Versi naskah sudah berubah. Muat versi terbaru sebelum menyimpan.",
     );
   if (article.risk === "high" && patch.risk && patch.risk !== "high")
     return denied(
       article,
-      "Penurunan risiko tinggi memerlukan tinjauan Chief; tidak disimulasikan di sini.",
+      "Untuk menurunkan risiko tinggi, minta pemeriksaan pemimpin redaksi. Demo belum menyediakan alur ini.",
     );
   if (
     !canUseRole(actorId, role) ||
     !["Reporter", "Editor", "Chief"].includes(role)
   )
-    return denied(article, "Peran aktif ini tidak dapat menyunting naskah.");
+    return denied(article, "Peran yang dipakai tidak dapat menyunting naskah.");
   if (article.frozen)
-    return denied(article, "Redaksi dibekukan. Penyuntingan ditahan.");
+    return denied(
+      article,
+      "Alur redaksi sedang dijeda. Naskah tidak dapat disunting.",
+    );
   if (article.workflow === "IN_REVIEW")
-    return denied(article, "Naskah sedang ditinjau. Minta perubahan dahulu.");
+    return denied(article, "Naskah sedang diperiksa. Minta perbaikan dahulu.");
   if (article.contributorId !== actorId && role === "Reporter")
-    return denied(article, "Reporter hanya dapat mengubah naskahnya sendiri.");
+    return denied(article, "Wartawan hanya dapat mengubah naskahnya sendiri.");
   if (
     patch.blocks?.some(
       (block) => block.type === "link" && !isSafeUrl(block.url),
@@ -182,7 +185,7 @@ export function saveDraft(
   )
     return denied(
       article,
-      "Tautan demo hanya boleh menuju https://example.org.",
+      "Gunakan hanya alamat tautan contoh yang disetujui: https://example.org.",
     );
   const nextVersion = article.version + 1;
   const previous: Revision = {
@@ -195,7 +198,7 @@ export function saveDraft(
   };
   return {
     ok: true,
-    message: `Versi ${nextVersion} tersimpan secara lokal. Persetujuan lama dibatalkan.`,
+    message: `Versi ${nextVersion} tersimpan di browser ini. Persetujuan untuk versi sebelumnya tidak berlaku.`,
     article: {
       ...article,
       ...patch,
@@ -219,14 +222,20 @@ export function applyWorkflow(
   feedback = "",
 ): WorkflowResult {
   if (!canUseRole(actorId, role))
-    return denied(article, "Peran ini tidak diberikan kepada aktor simulasi.");
+    return denied(
+      article,
+      "Pengguna contoh ini tidak memiliki peran tersebut.",
+    );
   if (action === "freeze") {
     if (!["Chief", "Owner", "Admin"].includes(role))
-      return denied(article, "Hanya peran pengawas yang dapat membekukan.");
-    if (article.frozen) return denied(article, "Redaksi sudah dibekukan.");
+      return denied(
+        article,
+        "Hanya pemilik, admin, atau pemimpin redaksi yang dapat menjeda ruang redaksi.",
+      );
+    if (article.frozen) return denied(article, "Ruang redaksi sudah dijeda.");
     return {
       ok: true,
-      message: "Redaksi demo dibekukan.",
+      message: "Ruang redaksi demo dijeda.",
       article: { ...article, frozen: true, freezeActorId: actorId },
     };
   }
@@ -239,23 +248,29 @@ export function applyWorkflow(
     )
       return denied(
         article,
-        "Pelepasan pembekuan memerlukan pengawas berbeda.",
+        "Untuk melanjutkan, gunakan pemimpin redaksi yang berbeda dari pembuat jeda dan penulis naskah.",
       );
     return {
       ok: true,
-      message: "Pembekuan demo dilepas.",
+      message: "Ruang redaksi demo dilanjutkan.",
       article: { ...article, frozen: false, freezeActorId: null },
     };
   }
   if (article.frozen)
-    return denied(article, "Redaksi dibekukan. Aksi ditahan.");
+    return denied(
+      article,
+      "Ruang redaksi sedang dijeda. Tindakan ini tidak dapat dilakukan.",
+    );
   if (action === "commercialBrief") {
     if (role !== "Marketing")
-      return denied(article, "Brief komersial hanya untuk Marketing.");
+      return denied(
+        article,
+        "Hanya tim pemasaran yang dapat menyimpan permintaan sponsor.",
+      );
     return {
       ok: true,
       message:
-        "Brief sponsor simulasi dicatat; persetujuan redaksi tetap diperlukan.",
+        "Permintaan sponsor contoh tersimpan. Naskah tetap perlu diperiksa dan disetujui redaksi.",
       article: { ...article, commercialBrief: true },
     };
   }
@@ -266,33 +281,33 @@ export function applyWorkflow(
     )
       return denied(
         article,
-        "Hanya kontributor yang dapat mengirim revisinya.",
+        "Hanya penulis naskah yang dapat mengirim drafnya untuk diperiksa.",
       );
     if (article.workflow !== "DRAFT")
-      return denied(article, "Revisi ini tidak siap dikirim.");
+      return denied(article, "Draf ini belum siap dikirim untuk diperiksa.");
     if (
       !article.title.trim() ||
       !article.deck.trim() ||
       article.blocks.length === 0
     )
-      return denied(article, "Judul, ringkasan, dan blok isi wajib diisi.");
+      return denied(article, "Isi judul, ringkasan, dan teks berita.");
     return {
       ok: true,
-      message: "Revisi dikirim untuk tinjauan independen.",
+      message: "Draf dikirim untuk diperiksa oleh orang lain.",
       article: { ...article, workflow: "IN_REVIEW", feedback: "" },
     };
   }
   if (action === "requestChanges") {
     if (!["Editor", "Chief"].includes(role) || article.workflow !== "IN_REVIEW")
-      return denied(article, "Tinjauan perubahan tidak tersedia.");
+      return denied(article, "Naskah ini tidak sedang menunggu pemeriksaan.");
     if (actorId === article.contributorId)
       return denied(
         article,
-        "Kontributor tidak dapat meninjau revisinya sendiri.",
+        "Penulis tidak dapat memeriksa naskahnya sendiri.",
       );
     return {
       ok: true,
-      message: "Perubahan diminta; revisi berikutnya perlu persetujuan baru.",
+      message: "Perbaikan diminta. Versi berikutnya perlu diperiksa lagi.",
       article: {
         ...article,
         workflow: "CHANGES_REQUESTED",
@@ -305,16 +320,16 @@ export function applyWorkflow(
   }
   if (action === "approve") {
     if (!["Editor", "Chief"].includes(role) || article.workflow !== "IN_REVIEW")
-      return denied(article, "Revisi belum siap disetujui.");
+      return denied(article, "Naskah ini belum siap disetujui.");
     if (actorId === article.contributorId)
       return denied(
         article,
-        "Kontributor tidak dapat menyetujui revisinya sendiri.",
+        "Penulis tidak dapat menyetujui naskahnya sendiri.",
       );
     if (article.sponsored && !article.commercialBrief)
       return denied(
         article,
-        "Brief komersial diperlukan sebelum tinjauan sponsor.",
+        "Simpan permintaan sponsor sebelum memeriksa naskah sponsor.",
       );
     if (
       article.risk === "breaking" &&
@@ -322,15 +337,15 @@ export function applyWorkflow(
     )
       return denied(
         article,
-        "Berita mendesak memerlukan fakta minimum dan rencana tindak lanjut.",
+        "Berita mendesak perlu dicek faktanya dan memiliki rencana pembaruan.",
       );
     const editorApproval = { actorId, version: article.version };
     return {
       ok: true,
       message:
         article.risk === "high"
-          ? "Tinjauan Editor dicatat. Menunggu Chief yang berbeda."
-          : "Revisi disetujui untuk simulasi publikasi.",
+          ? "Pemeriksaan penyunting tersimpan. Menunggu persetujuan pemimpin redaksi lain."
+          : "Naskah disetujui untuk ditampilkan di demo.",
       article: {
         ...article,
         editorApproval,
@@ -346,24 +361,28 @@ export function applyWorkflow(
     )
       return denied(
         article,
-        "Persetujuan Chief hanya berlaku untuk revisi risiko tinggi.",
+        "Persetujuan pemimpin redaksi hanya diperlukan untuk naskah berisiko tinggi.",
       );
     if (
       !article.editorApproval ||
       article.editorApproval.version !== article.version
     )
-      return denied(article, "Persetujuan Editor untuk revisi ini belum ada.");
+      return denied(
+        article,
+        "Persetujuan penyunting untuk versi ini belum ada.",
+      );
     if (
       actorId === article.contributorId ||
       actorId === article.editorApproval.actorId
     )
       return denied(
         article,
-        "Chief harus berbeda dari kontributor dan Editor.",
+        "Pemimpin redaksi harus berbeda dari penulis dan penyunting.",
       );
     return {
       ok: true,
-      message: "Revisi risiko tinggi disetujui dua aktor independen.",
+      message:
+        "Naskah berisiko tinggi disetujui oleh penyunting dan pemimpin redaksi yang berbeda.",
       article: {
         ...article,
         chiefApproval: { actorId, version: article.version },
@@ -375,7 +394,7 @@ export function applyWorkflow(
     if (!["Editor", "Chief"].includes(role) || article.workflow !== "APPROVED")
       return denied(
         article,
-        "Hanya revisi yang disetujui dapat disimulasikan terbit.",
+        "Hanya naskah yang sudah disetujui yang dapat ditampilkan di demo.",
       );
     if (
       !article.editorApproval ||
@@ -383,22 +402,25 @@ export function applyWorkflow(
     )
       return denied(
         article,
-        "Persetujuan lama tidak berlaku untuk revisi ini.",
+        "Persetujuan versi sebelumnya tidak berlaku untuk versi ini.",
       );
     if (
       article.risk === "high" &&
       (!article.chiefApproval ||
         article.chiefApproval.version !== article.version)
     )
-      return denied(article, "Persetujuan Chief untuk revisi ini belum ada.");
+      return denied(
+        article,
+        "Persetujuan pemimpin redaksi untuk versi ini belum ada.",
+      );
     if (actorId === article.contributorId)
       return denied(
         article,
-        "Kontributor tidak dapat menerbitkan revisinya sendiri.",
+        "Penulis tidak dapat menampilkan naskahnya sendiri di demo.",
       );
     return {
       ok: true,
-      message: "Terbit hanya di proyeksi demo lokal.",
+      message: "Naskah ditampilkan di demo lokal.",
       article: {
         ...article,
         publication: "PUBLISHED",
@@ -410,13 +432,13 @@ export function applyWorkflow(
     if (role !== "Chief" || article.publication !== "PUBLISHED")
       return denied(
         article,
-        "Penarikan simulasi memerlukan Chief dan artikel terbit.",
+        "Hanya pemimpin redaksi yang dapat menarik naskah yang sudah tampil di demo.",
       );
     return {
       ok: true,
-      message: "Artikel ditarik dari proyeksi demo.",
+      message: "Naskah ditarik dari tampilan demo.",
       article: { ...article, publication: "WITHDRAWN" },
     };
   }
-  return denied(article, "Aksi tidak dikenal.");
+  return denied(article, "Tindakan ini belum tersedia di demo.");
 }

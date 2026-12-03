@@ -64,3 +64,11 @@ The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft
 | File                                                       | State                                                   | Viewport  |
 | ---------------------------------------------------------- | ------------------------------------------------------- | --------- |
 | [fe-r07-search-focus-768.png](fe-r07-search-focus-768.png) | Header search focused with integrated Forest Green rule | 768 × 900 |
+
+## UI/UX Revision 08 — simpler newsroom language
+
+| File                                                             | State                                              | Viewport    |
+| ---------------------------------------------------------------- | -------------------------------------------------- | ----------- |
+| [fe-r08-cms-dashboard-1440.png](fe-r08-cms-dashboard-1440.png)   | Newsroom dashboard with Admin selected             | 1440 × 1000 |
+| [fe-r08-editor-naskah-1440.png](fe-r08-editor-naskah-1440.png)   | Editor naskah form, checks, and simulated controls | 1440 × 2062 |
+| [fe-r08-cms-mobile-menu-390.png](fe-r08-cms-mobile-menu-390.png) | Newsroom menu open on a phone-sized viewport       | 390 × 844   |
