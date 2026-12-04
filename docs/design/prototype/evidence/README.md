@@ -80,3 +80,9 @@ The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft
 | [fe-r09-staff-dashboard-1440.png](fe-r09-staff-dashboard-1440.png)         | Staff dashboard with writing and submission role   | 1440 × 1000 |
 | [fe-r09-admin-editor-naskah-1440.png](fe-r09-admin-editor-naskah-1440.png) | Admin reviewing and approving a Staff draft        | 1440 × 2062 |
 | [fe-r09-owner-dashboard-1440.png](fe-r09-owner-dashboard-1440.png)         | Owner dashboard with account and settings guidance | 1440 × 1000 |
+
+## UI/UX Revision 10 — remove the placeholder task page
+
+| File                                                     | State                                                | Viewport   |
+| -------------------------------------------------------- | ---------------------------------------------------- | ---------- |
+| [fe-r10-cms-berita-1440.png](fe-r10-cms-berita-1440.png) | CMS dashboard without the task page or task shortcut | 1440 × 900 |

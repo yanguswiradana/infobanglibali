@@ -1149,12 +1149,6 @@ const workspaceLinks = [
     roles: ["Admin", "Staff"],
   },
   {
-    href: "/cms/tugas",
-    label: "Tugas redaksi",
-    code: "03",
-    roles: ["Admin", "Staff"],
-  },
-  {
     href: "/cms/media",
     label: "Foto dan ilustrasi",
     code: "04",
@@ -1350,7 +1344,7 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
           <span className="kicker">RUANG REDAKSI · DEMO</span>
           <h1>Ringkasan ruang redaksi</h1>
           <p>
-            Tugas contoh untuk peran {activeRole}. Semua data di halaman ini
+            Ringkasan naskah untuk peran {activeRole}. Semua data di halaman ini
             hanya simulasi.
           </p>
         </div>
@@ -1383,7 +1377,9 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
         <section className="work-panel">
           <div className="panel-heading">
             <div>
-              <span className="kicker">TUGAS</span>
+              <span className="kicker">
+                {role === "Owner" ? "AKUN" : "NASKAH"}
+              </span>
               <h2>
                 {role === "Owner"
                   ? "Pengelolaan akun"
@@ -1410,15 +1406,10 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
             </div>
           ) : (
             <div className="empty-state">
-              <strong>
-                {role === "Owner"
-                  ? "Owner mengelola akun dan pengaturan."
-                  : `Belum ada tugas untuk peran ${activeRole}.`}
-              </strong>
+              <strong>Owner mengelola akun dan pengaturan.</strong>
               <p>
-                {role === "Owner"
-                  ? "Pengaturan di demo ini hanya contoh dan tidak mengubah sistem nyata."
-                  : "Daftar tugas mengikuti peran yang dipilih. Peran lain tidak menambah akses."}
+                Pengaturan di demo ini hanya contoh dan tidak mengubah sistem
+                nyata.
               </p>
             </div>
           )}
@@ -1472,10 +1463,10 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
                 ? "Buka editor naskah"
                 : "Lihat foto dan ilustrasi"}
           </a>
-          <a href={role === "Owner" ? "/cms/beranda" : "/cms/tugas"}>
+          <a href={role === "Owner" ? "/cms/beranda" : "/cms/artikel"}>
             {role === "Owner"
               ? "Lihat tampilan halaman utama"
-              : "Lihat tugas redaksi"}
+              : "Lihat daftar naskah"}
           </a>
           <Link href="/">Lihat portal</Link>
         </div>
@@ -1606,7 +1597,6 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
 function WorkspaceSection({ route, role }: { route: string; role: Role }) {
   const key = route.split("/")[1] ?? "";
   const section = {
-    tugas: ["Tugas redaksi", "Daftar tugas contoh untuk tim redaksi."],
     media: [
       "Foto dan ilustrasi",
       "Gunakan gambar contoh yang sudah tersedia. Unggah gambar belum tersedia.",
@@ -1634,30 +1624,7 @@ function WorkspaceSection({ route, role }: { route: string; role: Role }) {
         </div>
         <Badge>Contoh tampilan</Badge>
       </div>
-      {key === "tugas" ? (
-        <div className="work-panel">
-          <div className="panel-heading">
-            <h2>Daftar tugas</h2>
-            <span>Contoh tugas untuk tim redaksi</span>
-          </div>
-          {[
-            "Riset latar wilayah",
-            "Pastikan sumber gambar dicantumkan",
-            "Periksa ringkasan berita",
-          ].map((item, index) => (
-            <div className="task-row" key={item}>
-              <span className="task-marker">0{index + 1}</span>
-              <div>
-                <strong>{item}</strong>
-                <p>
-                  {index === 2 ? "Untuk Admin" : "Untuk Staff"} · 27 Nov 2026
-                </p>
-              </div>
-              <Badge tone="warn">Simulasi</Badge>
-            </div>
-          ))}
-        </div>
-      ) : key === "media" ? (
+      {key === "media" ? (
         <div className="media-grid">
           {stories.slice(0, 3).map((story) => (
             <figure className="media-card" key={story.id}>
