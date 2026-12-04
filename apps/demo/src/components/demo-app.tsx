@@ -1599,7 +1599,7 @@ function WorkspaceSection({ route, role }: { route: string; role: Role }) {
   const section = {
     media: [
       "Foto dan ilustrasi",
-      "Gunakan gambar contoh yang sudah tersedia. Unggah gambar belum tersedia.",
+      "Gambar tampil di kartu berita dan di dalam artikel. Yang tersedia hanya ilustrasi contoh; unggah foto belum aktif.",
     ],
     taksonomi: [
       "Kategori dan wilayah",
@@ -1796,7 +1796,8 @@ function Studio({
   const [autosaveStatus, setAutosaveStatus] = useState("Draf contoh siap.");
   const [conflict, setConflict] = useState(false);
   const canEdit = ["Staff", "Admin"].includes(role);
-  const canReview = role === "Admin" && actorId !== article.contributorId;
+  const isAuthor = actorId === article.contributorId;
+  const canReview = role === "Admin" && !isAuthor;
   const contentDirty =
     title !== article.title ||
     deck !== article.deck ||
@@ -1811,6 +1812,35 @@ function Studio({
     breakingFollowUp !== article.breakingFollowUp ||
     sponsored !== article.sponsored ||
     correction !== article.correction;
+  const canSubmit =
+    canEdit && isAuthor && article.workflow === "DRAFT" && !article.frozen;
+  const canRequestChanges =
+    canReview &&
+    article.workflow === "IN_REVIEW" &&
+    !contentDirty &&
+    !article.frozen;
+  const canApproveFirst =
+    canReview &&
+    article.workflow === "IN_REVIEW" &&
+    !article.firstApproval &&
+    !contentDirty &&
+    !article.frozen;
+  const canApproveSecond =
+    canReview &&
+    risk === "high" &&
+    article.workflow === "IN_REVIEW" &&
+    article.firstApproval?.version === article.version &&
+    article.firstApproval.actorId !== actorId &&
+    !contentDirty &&
+    !article.frozen;
+  const canPublish =
+    role === "Admin" &&
+    !isAuthor &&
+    article.workflow === "APPROVED" &&
+    article.firstApproval?.version === article.version &&
+    (risk !== "high" || article.secondApproval?.version === article.version) &&
+    !contentDirty &&
+    !article.frozen;
   useEffect(() => {
     try {
       const pending = window.sessionStorage.getItem("ibb-studio-pending-v1");
@@ -1965,10 +1995,7 @@ function Studio({
         <div>
           <span className="kicker">EDITOR NASKAH · DEMO</span>
           <h1>Editor naskah</h1>
-          <p>
-            Naskah contoh untuk latihan menyunting, meminta pemeriksaan orang
-            lain, dan melihat hasilnya di portal demo.
-          </p>
+          <p>Isi berita, simpan sebagai draf, lalu minta Admin memeriksanya.</p>
         </div>
         <a className="secondary-button" href="/artikel/demo-studio">
           Lihat status di portal
@@ -2034,12 +2061,13 @@ function Studio({
             <div className="work-panel editor-panel">
               <div className="form-grid">
                 <label className="full-field">
-                  Judul
+                  Judul berita
                   <input
                     value={title}
                     onChange={(event) => setTitle(event.target.value)}
                     disabled={!canEdit}
                     maxLength={120}
+                    placeholder="Tulis judul berita"
                   />
                 </label>
                 <label className="full-field">
@@ -2049,6 +2077,7 @@ function Studio({
                     onChange={(event) => setDeck(event.target.value)}
                     disabled={!canEdit}
                     rows={2}
+                    placeholder="Jelaskan inti berita dalam satu atau dua kalimat"
                   />
                 </label>
                 <label>
@@ -2077,37 +2106,42 @@ function Studio({
                     ))}
                   </select>
                 </label>
-                <label className="full-field">
-                  Kata kunci, pisahkan dengan koma
-                  <input
-                    value={tags}
-                    onChange={(event) => setTags(event.target.value)}
-                    disabled={!canEdit}
-                  />
-                </label>
-                <label className="full-field">
-                  Ringkasan untuk hasil pencarian
-                  <textarea
-                    value={seo}
-                    onChange={(event) => setSeo(event.target.value)}
-                    disabled={!canEdit}
-                    rows={2}
-                  />
-                </label>
-                <label className="full-field">
-                  Sumber atau kredit gambar
-                  <input
-                    value={credit}
-                    onChange={(event) => setCredit(event.target.value)}
-                    disabled={!canEdit}
-                  />
-                </label>
               </div>
+              <details className="editor-extra">
+                <summary>Info lain (opsional)</summary>
+                <div className="form-grid">
+                  <label className="full-field">
+                    Kata kunci berita, pisahkan dengan koma
+                    <input
+                      value={tags}
+                      onChange={(event) => setTags(event.target.value)}
+                      disabled={!canEdit}
+                    />
+                  </label>
+                  <label className="full-field">
+                    Ringkasan di hasil pencarian
+                    <textarea
+                      value={seo}
+                      onChange={(event) => setSeo(event.target.value)}
+                      disabled={!canEdit}
+                      rows={2}
+                    />
+                  </label>
+                  <label className="full-field">
+                    Sumber gambar
+                    <input
+                      value={credit}
+                      onChange={(event) => setCredit(event.target.value)}
+                      disabled={!canEdit}
+                    />
+                  </label>
+                </div>
+              </details>
               <div className="editor-divider">
-                <strong>Isi naskah</strong>
+                <strong>Isi berita</strong>
                 <span>
-                  Tambahkan teks dan gambar lewat pilihan di bawah. Kode atau
-                  konten sematan tidak dapat ditambahkan.
+                  Tulis dengan paragraf. Tambahkan gambar atau kutipan bila
+                  perlu.
                 </span>
               </div>
               <div className="block-list">
@@ -2142,33 +2176,37 @@ function Studio({
                       />
                     ) : block.type === "image" ? (
                       <>
-                        <select
-                          aria-label={`Ilustrasi blok ${index + 1}`}
-                          value={block.fixture}
-                          onChange={(event) =>
-                            updateBlock(index, {
-                              ...block,
-                              fixture: event.target.value as
-                                "kintamani" | "bangli" | "susut",
-                            })
-                          }
-                          disabled={!canEdit}
-                        >
-                          <option value="kintamani">Kintamani</option>
-                          <option value="bangli">Bangli</option>
-                          <option value="susut">Susut</option>
-                        </select>
-                        <input
-                          aria-label={`Keterangan gambar blok ${index + 1}`}
-                          value={block.caption}
-                          onChange={(event) =>
-                            updateBlock(index, {
-                              ...block,
-                              caption: event.target.value,
-                            })
-                          }
-                          disabled={!canEdit}
-                        />
+                        <label>
+                          Pilih ilustrasi
+                          <select
+                            value={block.fixture}
+                            onChange={(event) =>
+                              updateBlock(index, {
+                                ...block,
+                                fixture: event.target.value as
+                                  "kintamani" | "bangli" | "susut",
+                              })
+                            }
+                            disabled={!canEdit}
+                          >
+                            <option value="kintamani">Kintamani</option>
+                            <option value="bangli">Bangli</option>
+                            <option value="susut">Susut</option>
+                          </select>
+                        </label>
+                        <label>
+                          Keterangan gambar
+                          <input
+                            value={block.caption}
+                            onChange={(event) =>
+                              updateBlock(index, {
+                                ...block,
+                                caption: event.target.value,
+                              })
+                            }
+                            disabled={!canEdit}
+                          />
+                        </label>
                       </>
                     ) : block.type === "related" ? (
                       <select
@@ -2235,94 +2273,99 @@ function Studio({
                   </div>
                 ))}
               </div>
-              <div className="block-toolbar">
-                <span>Tambah bagian</span>
-                {(
-                  [
-                    "paragraph",
-                    "heading",
-                    "list",
-                    "image",
-                    "quote",
-                    "link",
-                    "related",
-                  ] as const
-                ).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    disabled={!canEdit}
-                    onClick={() => addBlock(type)}
-                  >
-                    {blockLabels[type]}
-                  </button>
-                ))}
-              </div>
-              <div className="form-grid lower-form">
-                <label>
-                  Tingkat risiko
-                  <select
-                    value={risk}
-                    onChange={(event) =>
-                      setRisk(event.target.value as DemoArticle["risk"])
-                    }
-                    disabled={!canEdit}
-                  >
-                    <option value="standard">Biasa</option>
-                    <option value="high">
-                      Tinggi · perlu persetujuan Admin lain
-                    </option>
-                    <option value="breaking">
-                      Mendesak · perlu cek fakta awal
-                    </option>
-                  </select>
-                </label>
-                {risk === "breaking" && (
-                  <>
-                    <label className="check-field">
-                      <input
-                        type="checkbox"
-                        checked={breakingFactsChecked}
-                        onChange={(event) =>
-                          setBreakingFactsChecked(event.target.checked)
-                        }
-                        disabled={!canEdit}
-                      />
-                      Fakta awal sudah diperiksa
-                    </label>
-                    <label className="full-field">
-                      Rencana pembaruan berita
-                      <input
-                        value={breakingFollowUp}
-                        onChange={(event) =>
-                          setBreakingFollowUp(event.target.value)
-                        }
-                        disabled={!canEdit}
-                        placeholder="Kapan berita akan diperbarui"
-                      />
-                    </label>
-                  </>
-                )}
-                <label className="check-field">
-                  <input
-                    type="checkbox"
-                    checked={sponsored}
-                    onChange={(event) => setSponsored(event.target.checked)}
-                    disabled={!canEdit}
-                  />{" "}
-                  Konten sponsor · wajib diberi label
-                </label>
-                <label className="full-field">
-                  Catatan koreksi
-                  <textarea
-                    value={correction}
-                    onChange={(event) => setCorrection(event.target.value)}
-                    disabled={!canEdit}
-                    rows={2}
-                    placeholder="Isi jika ada koreksi yang perlu ditampilkan"
-                  />
-                </label>
-              </div>
+              <details className="editor-extra">
+                <summary>Tambah bagian (opsional)</summary>
+                <div className="block-toolbar">
+                  {(
+                    [
+                      "paragraph",
+                      "heading",
+                      "list",
+                      "image",
+                      "quote",
+                      "link",
+                      "related",
+                    ] as const
+                  ).map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => addBlock(type)}
+                    >
+                      {blockLabels[type]}
+                    </button>
+                  ))}
+                </div>
+              </details>
+              <details className="editor-extra">
+                <summary>Pengaturan lain (opsional)</summary>
+                <div className="form-grid lower-form">
+                  <label>
+                    Tingkat risiko
+                    <select
+                      value={risk}
+                      onChange={(event) =>
+                        setRisk(event.target.value as DemoArticle["risk"])
+                      }
+                      disabled={!canEdit}
+                    >
+                      <option value="standard">Biasa</option>
+                      <option value="high">
+                        Tinggi · perlu persetujuan Admin lain
+                      </option>
+                      <option value="breaking">
+                        Mendesak · perlu cek fakta awal
+                      </option>
+                    </select>
+                  </label>
+                  {risk === "breaking" && (
+                    <>
+                      <label className="check-field">
+                        <input
+                          type="checkbox"
+                          checked={breakingFactsChecked}
+                          onChange={(event) =>
+                            setBreakingFactsChecked(event.target.checked)
+                          }
+                          disabled={!canEdit}
+                        />
+                        Fakta awal sudah diperiksa
+                      </label>
+                      <label className="full-field">
+                        Rencana pembaruan berita
+                        <input
+                          value={breakingFollowUp}
+                          onChange={(event) =>
+                            setBreakingFollowUp(event.target.value)
+                          }
+                          disabled={!canEdit}
+                          placeholder="Kapan berita akan diperbarui"
+                        />
+                      </label>
+                    </>
+                  )}
+                  <label className="check-field">
+                    <input
+                      type="checkbox"
+                      checked={sponsored}
+                      onChange={(event) => setSponsored(event.target.checked)}
+                      disabled={!canEdit}
+                    />{" "}
+                    Konten sponsor · wajib diberi label
+                  </label>
+                  <label className="full-field">
+                    Catatan koreksi
+                    <textarea
+                      value={correction}
+                      onChange={(event) => setCorrection(event.target.value)}
+                      disabled={!canEdit}
+                      rows={2}
+                      placeholder="Isi jika ada koreksi yang perlu ditampilkan"
+                    />
+                  </label>
+                </div>
+              </details>
               <div className="editor-actions">
                 <button
                   type="button"
@@ -2335,7 +2378,7 @@ function Studio({
                   }
                   onClick={save}
                 >
-                  Simpan versi
+                  Simpan draf
                 </button>
                 <span role="status">
                   {contentDirty || conflict
@@ -2431,170 +2474,200 @@ function Studio({
           <div className="work-panel">
             <div className="panel-heading">
               <div>
-                <span className="kicker">PEMERIKSAAN</span>
-                <h2>Periksa sebelum dikirim</h2>
+                <h2>Alur naskah</h2>
+                <p>
+                  {workflowLabels[article.workflow]} ·{" "}
+                  {publicationLabels[article.publication]}
+                </p>
               </div>
             </div>
-            <ol className="checklist">
-              <li>Judul dan ringkasan mudah dipahami</li>
-              <li>Sumber berita dan gambar dicantumkan</li>
-              <li>Tautan aman, tanpa konten sematan</li>
-              <li>Penulis dan pemeriksa adalah orang yang berbeda</li>
-              {risk === "high" && <li>Dua Admin berbeda memeriksa naskah</li>}
-              {risk === "breaking" && (
-                <li>Fakta awal dan rencana pembaruan sudah dicatat</li>
-              )}
-              {sponsored && (
-                <li>Permintaan sponsor dan label sudah tersedia</li>
-              )}
-            </ol>
-            <div className="review-meta">
-              <span>Penulis naskah</span>
-              <strong>{actorName(article.contributorId)}</strong>
-              <span>Persetujuan pertama</span>
-              <strong>
-                {article.firstApproval
-                  ? actorName(article.firstApproval.actorId) +
-                    ` · v${article.firstApproval.version}`
-                  : "Belum ada"}
-              </strong>
-              <span>Persetujuan kedua</span>
-              <strong>
-                {article.secondApproval
-                  ? actorName(article.secondApproval.actorId) +
-                    ` · v${article.secondApproval.version}`
-                  : "Belum diperlukan"}
-              </strong>
-            </div>
-            <label>
-              Catatan untuk penulis
-              <textarea
-                value={feedback}
-                onChange={(event) => setFeedback(event.target.value)}
-                rows={3}
-                placeholder="Tulis bagian yang perlu diperbaiki"
-              />
-            </label>
-            <div className="review-actions">
-              <button
-                type="button"
-                disabled={
-                  !canEdit ||
-                  contentDirty ||
-                  article.workflow !== "DRAFT" ||
-                  article.frozen ||
-                  actorId !== article.contributorId
-                }
-                onClick={() => onAction("submit")}
-              >
-                Kirim untuk diperiksa
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={
-                  !canReview ||
-                  article.workflow !== "IN_REVIEW" ||
-                  article.frozen
-                }
-                onClick={() => onAction("requestChanges", feedback)}
-              >
-                Minta perbaikan
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={
-                  !canReview ||
-                  article.workflow !== "IN_REVIEW" ||
-                  article.frozen ||
-                  Boolean(article.firstApproval)
-                }
-                onClick={() => onAction("approve")}
-              >
-                Setujui sebagai Admin
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={
-                  role !== "Admin" ||
-                  article.risk !== "high" ||
-                  article.workflow !== "IN_REVIEW" ||
-                  !article.firstApproval ||
-                  actorId === article.firstApproval.actorId ||
-                  actorId === article.contributorId ||
-                  article.frozen
-                }
-                onClick={() => onAction("approveSecond")}
-              >
-                Setujui sebagai Admin kedua
-              </button>
-              <button
-                type="button"
-                disabled={
-                  role !== "Admin" ||
-                  actorId === article.contributorId ||
-                  article.workflow !== "APPROVED" ||
-                  contentDirty ||
-                  article.frozen
-                }
-                onClick={() => onAction("publish")}
-              >
-                Tampilkan di demo
-              </button>
-              {sponsored && (
+            <details className="editor-extra">
+              <summary>Checklist sebelum dikirim</summary>
+              <ol className="checklist">
+                <li>Judul dan ringkasan mudah dipahami</li>
+                <li>Sumber berita dan gambar dicantumkan</li>
+                <li>Tautan aman, tanpa konten sematan</li>
+                <li>Penulis dan pemeriksa adalah orang yang berbeda</li>
+                {risk === "high" && <li>Dua Admin berbeda memeriksa naskah</li>}
+                {risk === "breaking" && (
+                  <li>Fakta awal dan rencana pembaruan sudah dicatat</li>
+                )}
+                {sponsored && (
+                  <li>Permintaan sponsor dan label sudah tersedia</li>
+                )}
+              </ol>
+            </details>
+            <details className="editor-extra">
+              <summary>Riwayat persetujuan</summary>
+              <div className="review-meta">
+                <span>Penulis</span>
+                <strong>{actorName(article.contributorId)}</strong>
+                <span>Persetujuan pertama</span>
+                <strong>
+                  {article.firstApproval
+                    ? actorName(article.firstApproval.actorId) +
+                      ` · v${article.firstApproval.version}`
+                    : "Belum ada"}
+                </strong>
+                <span>Persetujuan kedua</span>
+                <strong>
+                  {article.secondApproval
+                    ? actorName(article.secondApproval.actorId) +
+                      ` · v${article.secondApproval.version}`
+                    : "Belum diperlukan"}
+                </strong>
+              </div>
+            </details>
+            {canSubmit && (
+              <div className="review-actions">
                 <button
                   type="button"
-                  className="secondary-button"
-                  disabled={role !== "Staff" || article.commercialBrief}
-                  onClick={() => onAction("commercialBrief")}
+                  disabled={
+                    contentDirty ||
+                    conflict ||
+                    !title.trim() ||
+                    !deck.trim() ||
+                    blocks.length === 0
+                  }
+                  onClick={() => onAction("submit")}
                 >
-                  Simpan permintaan sponsor
+                  Kirim untuk diperiksa
                 </button>
+                {contentDirty && (
+                  <span className="field-help">
+                    Simpan perubahan sebelum mengirim.
+                  </span>
+                )}
+              </div>
+            )}
+            {role === "Staff" &&
+              isAuthor &&
+              article.workflow === "IN_REVIEW" && (
+                <p className="field-help">Naskah sedang diperiksa Admin.</p>
               )}
-            </div>
+            {role === "Admin" &&
+              isAuthor &&
+              article.workflow === "IN_REVIEW" && (
+                <p className="field-help">
+                  Penulis tidak dapat menyetujui naskah sendiri. Gunakan Admin
+                  lain.
+                </p>
+              )}
+            {canReview && article.workflow === "IN_REVIEW" && (
+              <>
+                <label>
+                  Catatan perbaikan
+                  <textarea
+                    value={feedback}
+                    onChange={(event) => setFeedback(event.target.value)}
+                    rows={2}
+                    placeholder="Bagian yang perlu diperbaiki"
+                  />
+                </label>
+                <div className="review-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={!canRequestChanges}
+                    onClick={() => onAction("requestChanges", feedback)}
+                  >
+                    Minta perbaikan
+                  </button>
+                  {canApproveFirst && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => onAction("approve")}
+                    >
+                      {risk === "high"
+                        ? "Setujui sebagai Admin pertama"
+                        : "Setujui naskah"}
+                    </button>
+                  )}
+                  {canApproveSecond && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => onAction("approveSecond")}
+                    >
+                      Setujui sebagai Admin kedua
+                    </button>
+                  )}
+                </div>
+                {risk === "high" &&
+                  article.firstApproval?.actorId === actorId && (
+                    <p className="field-help">
+                      Minta Admin lain memberi persetujuan kedua.
+                    </p>
+                  )}
+              </>
+            )}
+            {role === "Admin" && article.workflow === "APPROVED" && (
+              <div className="review-actions">
+                <button
+                  type="button"
+                  disabled={!canPublish}
+                  onClick={() => onAction("publish")}
+                >
+                  Tampilkan di demo
+                </button>
+                {contentDirty && (
+                  <span className="field-help">
+                    Simpan atau buang perubahan sebelum menampilkan naskah.
+                  </span>
+                )}
+              </div>
+            )}
+            {role === "Staff" && sponsored && !article.commercialBrief && (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={article.frozen}
+                onClick={() => onAction("commercialBrief")}
+              >
+                Catat permintaan sponsor
+              </button>
+            )}
+            {article.frozen && (
+              <p className="field-help">Alur naskah sedang dijeda.</p>
+            )}
           </div>
-          <div className="work-panel safety-panel">
-            <span className="kicker">TINDAKAN SIMULASI</span>
-            <h2>Jeda atau tarik berita</h2>
-            <p>Perubahan hanya tersimpan di browser ini.</p>
-            <div className="review-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={!["Owner", "Admin"].includes(role) || article.frozen}
-                onClick={() => onAction("freeze")}
-              >
-                Jeda alur redaksi
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={
-                  !["Owner", "Admin"].includes(role) ||
-                  !article.frozen ||
-                  actorId === article.contributorId ||
-                  actorId === article.freezeActorId
-                }
-                onClick={() => onAction("unfreeze")}
-              >
-                Lanjutkan alur redaksi
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={
-                  !["Owner", "Admin"].includes(role) ||
-                  article.publication !== "PUBLISHED" ||
-                  article.frozen
-                }
-                onClick={() => onAction("withdraw")}
-              >
-                Tarik dari tampilan demo
-              </button>
-            </div>
-          </div>
+          {role === "Admin" && (
+            <details className="work-panel editor-extra safety-panel">
+              <summary>Tindakan lainnya</summary>
+              <div className="review-actions">
+                {!article.frozen && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => onAction("freeze")}
+                  >
+                    Jeda alur redaksi
+                  </button>
+                )}
+                {article.frozen &&
+                  actorId !== article.contributorId &&
+                  actorId !== article.freezeActorId && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => onAction("unfreeze")}
+                    >
+                      Lanjutkan alur redaksi
+                    </button>
+                  )}
+                {article.publication === "PUBLISHED" && !article.frozen && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => onAction("withdraw")}
+                  >
+                    Tarik dari tampilan demo
+                  </button>
+                )}
+              </div>
+            </details>
+          )}
         </aside>
       </div>
     </main>

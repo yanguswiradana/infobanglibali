@@ -1738,6 +1738,27 @@ label textarea {
 .editor-panel {
   border-top: 0;
 }
+.editor-extra {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.editor-extra > summary {
+  color: var(--forest);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 12px 0;
+}
+.editor-extra > summary:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+.editor-extra[open] > summary {
+  margin-bottom: 12px;
+}
+.editor-extra > .form-grid {
+  padding-bottom: 16px;
+}
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1810,10 +1831,9 @@ label textarea {
   gap: 7px;
   margin-top: 14px;
 }
-.block-toolbar span {
-  font-size: 0.7rem;
-  font-weight: 800;
-  margin-right: 4px;
+.editor-extra .block-toolbar {
+  margin-top: 0;
+  padding-bottom: 12px;
 }
 .block-toolbar button {
   background: #fff;
@@ -1824,9 +1844,7 @@ label textarea {
   padding: 7px 10px;
 }
 .lower-form {
-  border-top: 1px solid var(--line);
-  padding-top: 22px;
-  margin-top: 22px;
+  padding-top: 8px;
 }
 .check-field {
   display: flex;
@@ -1884,14 +1902,6 @@ label textarea {
 .review-actions button {
   font-size: 0.72rem;
   text-align: left;
-}
-.safety-panel h2 {
-  font-size: 1.05rem;
-  margin: 6px 0;
-}
-.safety-panel p {
-  font-size: 0.73rem;
-  color: var(--muted);
 }
 .preview-panel h2 {
   font-size: 2rem;

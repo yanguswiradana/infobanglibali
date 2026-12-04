@@ -86,3 +86,10 @@ The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft
 | File                                                     | State                                                | Viewport   |
 | -------------------------------------------------------- | ---------------------------------------------------- | ---------- |
 | [fe-r10-cms-berita-1440.png](fe-r10-cms-berita-1440.png) | CMS dashboard without the task page or task shortcut | 1440 × 900 |
+
+## UI/UX Revision 11 — simpler article editor
+
+| File                                                           | State                                               | Viewport    |
+| -------------------------------------------------------------- | --------------------------------------------------- | ----------- |
+| [fe-r11-studio-simple-1440.png](fe-r11-studio-simple-1440.png) | Article editor with optional fields collapsed       | 1440 × 1642 |
+| [fe-r11-studio-simple-390.png](fe-r11-studio-simple-390.png)   | Mobile article editor with the same simplified form | 390 × 2361  |
