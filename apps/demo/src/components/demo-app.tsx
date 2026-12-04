@@ -42,12 +42,14 @@ const queryValue = (query: Query, key: string) => {
 const actorName = (id: ActorId) =>
   actors.find((actor) => actor.id === id)?.name ?? id;
 const roleLabels: Record<Role, string> = {
-  Owner: "Pemilik",
+  Owner: "Owner",
   Admin: "Admin",
-  Chief: "Pemimpin redaksi",
-  Editor: "Penyunting",
-  Reporter: "Wartawan",
-  Marketing: "Tim pemasaran",
+  Staff: "Staff",
+};
+const roleDescriptions: Record<Role, string> = {
+  Owner: "Mengelola akun Admin dan pengaturan utama.",
+  Admin: "Memeriksa, meminta perbaikan, dan menyetujui naskah.",
+  Staff: "Menulis naskah dan mengirimnya untuk diperiksa.",
 };
 const workflowLabels: Record<DemoArticle["workflow"], string> = {
   DRAFT: "Draf",
@@ -1138,55 +1140,55 @@ const workspaceLinks = [
     href: "/cms",
     label: "Ringkasan",
     code: "01",
-    roles: ["Owner", "Admin", "Chief", "Editor", "Reporter", "Marketing"],
+    roles: ["Owner", "Admin", "Staff"],
   },
   {
     href: "/cms/artikel",
     label: "Daftar naskah",
     code: "02",
-    roles: ["Chief", "Editor", "Reporter"],
+    roles: ["Admin", "Staff"],
   },
   {
     href: "/cms/tugas",
     label: "Tugas redaksi",
     code: "03",
-    roles: ["Chief", "Editor", "Reporter"],
+    roles: ["Admin", "Staff"],
   },
   {
     href: "/cms/media",
     label: "Foto dan ilustrasi",
     code: "04",
-    roles: ["Owner", "Admin", "Chief", "Editor", "Reporter", "Marketing"],
+    roles: ["Owner", "Admin", "Staff"],
   },
   {
     href: "/cms/taksonomi",
     label: "Kategori dan wilayah",
     code: "05",
-    roles: ["Owner", "Admin", "Chief", "Editor", "Reporter"],
+    roles: ["Owner", "Admin", "Staff"],
   },
   {
     href: "/cms/beranda",
     label: "Tampilan halaman utama",
     code: "06",
-    roles: ["Owner", "Admin", "Chief", "Editor"],
+    roles: ["Owner", "Admin"],
   },
   {
     href: "/cms/pengaturan",
     label: "Pengaturan",
     code: "07",
-    roles: ["Owner", "Admin", "Chief"],
+    roles: ["Owner", "Admin"],
   },
   {
     href: "/cms/studio",
     label: "Editor naskah",
     code: "08",
-    roles: ["Chief", "Editor", "Reporter"],
+    roles: ["Admin", "Staff"],
   },
   {
     href: "/cms/brief",
     label: "Permintaan sponsor",
     code: "09",
-    roles: ["Marketing"],
+    roles: ["Staff"],
   },
 ] as const;
 
@@ -1323,6 +1325,8 @@ function WorkspaceShell({
             <div className="persona-note">
               Pengguna: <strong>{actor.name}</strong>
               <br />
+              {roleDescriptions[role]}
+              <br />
               Hanya peran ini yang digunakan.
             </div>
             <button className="reset-button" type="button" onClick={onReset}>
@@ -1337,7 +1341,7 @@ function WorkspaceShell({
 }
 
 function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
-  const editorial = ["Chief", "Editor", "Reporter"].includes(role);
+  const editorial = ["Admin", "Staff"].includes(role);
   const activeRole = roleLabels[role];
   return (
     <main id="main" className="workspace-main">
@@ -1381,11 +1385,13 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
             <div>
               <span className="kicker">TUGAS</span>
               <h2>
-                {role === "Marketing"
-                  ? "Permintaan sponsor"
-                  : editorial
-                    ? "Naskah yang perlu diperiksa"
-                    : "Aktivitas ruang redaksi"}
+                {role === "Owner"
+                  ? "Pengelolaan akun"
+                  : role === "Admin"
+                    ? "Naskah untuk diperiksa"
+                    : editorial
+                      ? "Naskah saya"
+                      : "Aktivitas ruang redaksi"}
               </h2>
             </div>
             {editorial && <a href="/cms/artikel">Lihat daftar</a>}
@@ -1404,10 +1410,15 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
             </div>
           ) : (
             <div className="empty-state">
-              <strong>Belum ada tugas untuk peran {activeRole}.</strong>
+              <strong>
+                {role === "Owner"
+                  ? "Owner mengelola akun dan pengaturan."
+                  : `Belum ada tugas untuk peran ${activeRole}.`}
+              </strong>
               <p>
-                Daftar tugas mengikuti peran yang dipilih. Peran lain tidak
-                menambah akses.
+                {role === "Owner"
+                  ? "Pengaturan di demo ini hanya contoh dan tidak mengubah sistem nyata."
+                  : "Daftar tugas mengikuti peran yang dipilih. Peran lain tidak menambah akses."}
               </p>
             </div>
           )}
@@ -1446,10 +1457,26 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
           <h2>Buka halaman</h2>
         </div>
         <div className="quick-actions">
-          <a href={editorial ? "/cms/studio" : "/cms/media"}>
-            {editorial ? "Buka editor naskah" : "Lihat foto dan ilustrasi"}
+          <a
+            href={
+              role === "Owner"
+                ? "/cms/pengaturan"
+                : editorial
+                  ? "/cms/studio"
+                  : "/cms/media"
+            }
+          >
+            {role === "Owner"
+              ? "Buka pengaturan"
+              : editorial
+                ? "Buka editor naskah"
+                : "Lihat foto dan ilustrasi"}
           </a>
-          <a href="/cms/tugas">Lihat tugas redaksi</a>
+          <a href={role === "Owner" ? "/cms/beranda" : "/cms/tugas"}>
+            {role === "Owner"
+              ? "Lihat tampilan halaman utama"
+              : "Lihat tugas redaksi"}
+          </a>
           <Link href="/">Lihat portal</Link>
         </div>
       </section>
@@ -1460,7 +1487,7 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
 function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState("semua");
-  const canEdit = ["Chief", "Editor", "Reporter"].includes(role);
+  const canEdit = ["Admin", "Staff"].includes(role);
   const entries = [
     {
       id: "studio",
@@ -1623,8 +1650,7 @@ function WorkspaceSection({ route, role }: { route: string; role: Role }) {
               <div>
                 <strong>{item}</strong>
                 <p>
-                  {index === 2 ? "Untuk Penyunting" : "Untuk Wartawan"} · 27 Nov
-                  2026
+                  {index === 2 ? "Untuk Admin" : "Untuk Staff"} · 27 Nov 2026
                 </p>
               </div>
               <Badge tone="warn">Simulasi</Badge>
@@ -1729,11 +1755,11 @@ function CommercialBrief({
     <main id="main" className="workspace-main">
       <div className="workspace-heading">
         <div>
-          <span className="kicker">PEMASARAN · DEMO</span>
+          <span className="kicker">SPONSOR · DEMO</span>
           <h1>Permintaan sponsor</h1>
           <p>
-            Contoh permintaan sponsor. Tim pemasaran tidak dapat menyunting atau
-            menyetujui naskah berita.
+            Staff dapat mengirim permintaan sponsor. Admin tetap memeriksa dan
+            menyetujui naskah secara terpisah.
           </p>
         </div>
       </div>
@@ -1802,9 +1828,8 @@ function Studio({
   const [compare, setCompare] = useState(0);
   const [autosaveStatus, setAutosaveStatus] = useState("Draf contoh siap.");
   const [conflict, setConflict] = useState(false);
-  const canEdit = ["Reporter", "Editor", "Chief"].includes(role);
-  const canReview =
-    ["Editor", "Chief"].includes(role) && actorId !== article.contributorId;
+  const canEdit = ["Staff", "Admin"].includes(role);
+  const canReview = role === "Admin" && actorId !== article.contributorId;
   const contentDirty =
     title !== article.title ||
     deck !== article.deck ||
@@ -2278,7 +2303,7 @@ function Studio({
                   >
                     <option value="standard">Biasa</option>
                     <option value="high">
-                      Tinggi · perlu persetujuan pemimpin redaksi
+                      Tinggi · perlu persetujuan Admin lain
                     </option>
                     <option value="breaking">
                       Mendesak · perlu cek fakta awal
@@ -2448,9 +2473,7 @@ function Studio({
               <li>Sumber berita dan gambar dicantumkan</li>
               <li>Tautan aman, tanpa konten sematan</li>
               <li>Penulis dan pemeriksa adalah orang yang berbeda</li>
-              {risk === "high" && (
-                <li>Pemimpin redaksi berbeda dari penyunting</li>
-              )}
+              {risk === "high" && <li>Dua Admin berbeda memeriksa naskah</li>}
               {risk === "breaking" && (
                 <li>Fakta awal dan rencana pembaruan sudah dicatat</li>
               )}
@@ -2461,18 +2484,18 @@ function Studio({
             <div className="review-meta">
               <span>Penulis naskah</span>
               <strong>{actorName(article.contributorId)}</strong>
-              <span>Penyunting</span>
+              <span>Persetujuan pertama</span>
               <strong>
-                {article.editorApproval
-                  ? actorName(article.editorApproval.actorId) +
-                    ` · v${article.editorApproval.version}`
+                {article.firstApproval
+                  ? actorName(article.firstApproval.actorId) +
+                    ` · v${article.firstApproval.version}`
                   : "Belum ada"}
               </strong>
-              <span>Pemimpin redaksi</span>
+              <span>Persetujuan kedua</span>
               <strong>
-                {article.chiefApproval
-                  ? actorName(article.chiefApproval.actorId) +
-                    ` · v${article.chiefApproval.version}`
+                {article.secondApproval
+                  ? actorName(article.secondApproval.actorId) +
+                    ` · v${article.secondApproval.version}`
                   : "Belum diperlukan"}
               </strong>
             </div>
@@ -2518,31 +2541,33 @@ function Studio({
                   !canReview ||
                   article.workflow !== "IN_REVIEW" ||
                   article.frozen ||
-                  Boolean(article.editorApproval)
+                  Boolean(article.firstApproval)
                 }
                 onClick={() => onAction("approve")}
               >
-                Setujui sebagai penyunting
+                Setujui sebagai Admin
               </button>
               <button
                 type="button"
                 className="secondary-button"
                 disabled={
-                  role !== "Chief" ||
+                  role !== "Admin" ||
                   article.risk !== "high" ||
-                  !article.editorApproval ||
-                  actorId === article.editorApproval.actorId ||
+                  article.workflow !== "IN_REVIEW" ||
+                  !article.firstApproval ||
+                  actorId === article.firstApproval.actorId ||
                   actorId === article.contributorId ||
                   article.frozen
                 }
-                onClick={() => onAction("approveHigh")}
+                onClick={() => onAction("approveSecond")}
               >
-                Setujui sebagai pemimpin redaksi
+                Setujui sebagai Admin kedua
               </button>
               <button
                 type="button"
                 disabled={
-                  !canReview ||
+                  role !== "Admin" ||
+                  actorId === article.contributorId ||
                   article.workflow !== "APPROVED" ||
                   contentDirty ||
                   article.frozen
@@ -2555,7 +2580,7 @@ function Studio({
                 <button
                   type="button"
                   className="secondary-button"
-                  disabled={role !== "Marketing" || article.commercialBrief}
+                  disabled={role !== "Staff" || article.commercialBrief}
                   onClick={() => onAction("commercialBrief")}
                 >
                   Simpan permintaan sponsor
@@ -2571,9 +2596,7 @@ function Studio({
               <button
                 type="button"
                 className="secondary-button"
-                disabled={
-                  !["Chief", "Owner", "Admin"].includes(role) || article.frozen
-                }
+                disabled={!["Owner", "Admin"].includes(role) || article.frozen}
                 onClick={() => onAction("freeze")}
               >
                 Jeda alur redaksi
@@ -2582,7 +2605,7 @@ function Studio({
                 type="button"
                 className="secondary-button"
                 disabled={
-                  role !== "Chief" ||
+                  !["Owner", "Admin"].includes(role) ||
                   !article.frozen ||
                   actorId === article.contributorId ||
                   actorId === article.freezeActorId
@@ -2595,7 +2618,7 @@ function Studio({
                 type="button"
                 className="secondary-button"
                 disabled={
-                  role !== "Chief" ||
+                  !["Owner", "Admin"].includes(role) ||
                   article.publication !== "PUBLISHED" ||
                   article.frozen
                 }
@@ -2614,7 +2637,7 @@ function Studio({
 export function DemoApp({ route, query }: Props) {
   const [article, setArticle] = useState<DemoArticle>(initialArticle);
   const [actorId, setActorId] = useState<ActorId>("maya");
-  const [role, setRole] = useState<Role>("Reporter");
+  const [role, setRole] = useState<Role>("Staff");
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -2669,7 +2692,7 @@ export function DemoApp({ route, query }: Props) {
     window.sessionStorage.removeItem("ibb-studio-pending-v1");
     setArticle(initialArticle);
     setActorId("maya");
-    setRole("Reporter");
+    setRole("Staff");
     setMessage("Demo kembali ke kondisi awal.");
   };
   const onAction = (action: WorkflowAction, feedback?: string) => {

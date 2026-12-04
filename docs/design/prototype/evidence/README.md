@@ -72,3 +72,11 @@ The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft
 | [fe-r08-cms-dashboard-1440.png](fe-r08-cms-dashboard-1440.png)   | Newsroom dashboard with Admin selected             | 1440 × 1000 |
 | [fe-r08-editor-naskah-1440.png](fe-r08-editor-naskah-1440.png)   | Editor naskah form, checks, and simulated controls | 1440 × 2062 |
 | [fe-r08-cms-mobile-menu-390.png](fe-r08-cms-mobile-menu-390.png) | Newsroom menu open on a phone-sized viewport       | 390 × 844   |
+
+## UI/UX Revision 09 — Owner, Admin, and Staff roles
+
+| File                                                                       | State                                              | Viewport    |
+| -------------------------------------------------------------------------- | -------------------------------------------------- | ----------- |
+| [fe-r09-staff-dashboard-1440.png](fe-r09-staff-dashboard-1440.png)         | Staff dashboard with writing and submission role   | 1440 × 1000 |
+| [fe-r09-admin-editor-naskah-1440.png](fe-r09-admin-editor-naskah-1440.png) | Admin reviewing and approving a Staff draft        | 1440 × 2062 |
+| [fe-r09-owner-dashboard-1440.png](fe-r09-owner-dashboard-1440.png)         | Owner dashboard with account and settings guidance | 1440 × 1000 |

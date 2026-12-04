@@ -7,21 +7,79 @@ import {
 } from "../src/lib/workflow";
 
 describe("synthetic editorial workflow", () => {
-  it("requires a distinct actor for approval even after role switching", () => {
+  it("allows Admin to approve a Staff submission", () => {
     const submitted = applyWorkflow(
       initialArticle,
       "maya",
-      "Reporter",
+      "Staff",
       "submit",
     ).article;
-    expect(applyWorkflow(submitted, "maya", "Editor", "approve").ok).toBe(
+    expect(applyWorkflow(submitted, "maya", "Staff", "approve").ok).toBe(false);
+    expect(applyWorkflow(submitted, "ayu", "Staff", "approve").ok).toBe(false);
+    expect(applyWorkflow(submitted, "surya", "Admin", "approve").ok).toBe(true);
+  });
+
+  it("prevents self-approval after switching an assigned role", () => {
+    const adminDraft = saveDraft(initialArticle, "surya", "Admin", {
+      title: "Naskah dari Admin",
+    }).article;
+    const submitted = applyWorkflow(
+      adminDraft,
+      "surya",
+      "Staff",
+      "submit",
+    ).article;
+    expect(applyWorkflow(submitted, "surya", "Admin", "approve").ok).toBe(
       false,
     );
-    expect(applyWorkflow(submitted, "maya", "Reporter", "approve").ok).toBe(
+    expect(applyWorkflow(submitted, "wira", "Admin", "approve").ok).toBe(true);
+  });
+
+  it("reserves article review and approval for Admin", () => {
+    expect(
+      saveDraft(initialArticle, "darma", "Owner", {
+        title: "Owner tidak menyunting berita",
+      }).ok,
+    ).toBe(false);
+    const adminDraft = saveDraft(initialArticle, "surya", "Admin", {
+      title: "Naskah dari Admin",
+    }).article;
+    const adminSubmission = applyWorkflow(
+      adminDraft,
+      "surya",
+      "Admin",
+      "submit",
+    ).article;
+    expect(applyWorkflow(adminSubmission, "surya", "Admin", "approve").ok).toBe(
       false,
     );
-    expect(applyWorkflow(submitted, "surya", "Editor", "approve").ok).toBe(
+    expect(applyWorkflow(adminSubmission, "darma", "Owner", "approve").ok).toBe(
+      false,
+    );
+    expect(
+      applyWorkflow(adminSubmission, "darma", "Owner", "requestChanges").ok,
+    ).toBe(false);
+    const adminApproved = applyWorkflow(
+      adminSubmission,
+      "wira",
+      "Admin",
+      "approve",
+    ).article;
+    expect(applyWorkflow(adminApproved, "surya", "Admin", "publish").ok).toBe(
+      false,
+    );
+    expect(applyWorkflow(adminApproved, "wira", "Admin", "publish").ok).toBe(
       true,
+    );
+
+    const staffSubmission = applyWorkflow(
+      initialArticle,
+      "maya",
+      "Staff",
+      "submit",
+    ).article;
+    expect(applyWorkflow(staffSubmission, "darma", "Owner", "approve").ok).toBe(
+      false,
     );
   });
 
@@ -29,34 +87,28 @@ describe("synthetic editorial workflow", () => {
     const submitted = applyWorkflow(
       initialArticle,
       "maya",
-      "Reporter",
+      "Staff",
       "submit",
     ).article;
     const approved = applyWorkflow(
       submitted,
       "surya",
-      "Editor",
+      "Admin",
       "approve",
     ).article;
-    const edited = saveDraft(approved, "maya", "Reporter", {
+    const edited = saveDraft(approved, "maya", "Staff", {
       title: "Judul revisi",
     }).article;
     expect(edited.version).toBe(2);
-    expect(edited.editorApproval).toBeNull();
-    expect(applyWorkflow(edited, "surya", "Editor", "publish").ok).toBe(false);
+    expect(edited.firstApproval).toBeNull();
+    expect(applyWorkflow(edited, "surya", "Admin", "publish").ok).toBe(false);
   });
 
   it("rejects a stale editor version", () => {
-    const newer = saveDraft(initialArticle, "maya", "Reporter", {
+    const newer = saveDraft(initialArticle, "maya", "Staff", {
       title: "Versi baru",
     }).article;
-    const stale = saveDraft(
-      newer,
-      "maya",
-      "Reporter",
-      { title: "Tertinggal" },
-      1,
-    );
+    const stale = saveDraft(newer, "maya", "Staff", { title: "Tertinggal" }, 1);
     expect(stale.ok).toBe(false);
     expect(stale.article.title).toBe("Versi baru");
     expect(stale.message).toContain("Versi naskah sudah berubah");
@@ -66,13 +118,13 @@ describe("synthetic editorial workflow", () => {
     const submitted = applyWorkflow(
       initialArticle,
       "maya",
-      "Reporter",
+      "Staff",
       "submit",
     ).article;
     const approved = applyWorkflow(
       submitted,
       "surya",
-      "Editor",
+      "Admin",
       "approve",
     ).article;
     expect(approved.workflow).toBe("APPROVED");
@@ -80,28 +132,35 @@ describe("synthetic editorial workflow", () => {
     const published = applyWorkflow(
       approved,
       "surya",
-      "Editor",
+      "Admin",
       "publish",
     ).article;
     expect(published.publication).toBe("PUBLISHED");
     expect(published.publishedVersion).toBe(approved.version);
   });
 
-  it("requires a distinct Chief for high-risk approval", () => {
-    const high = saveDraft(initialArticle, "maya", "Reporter", {
+  it("requires two distinct Admins for high-risk approval", () => {
+    const high = saveDraft(initialArticle, "maya", "Staff", {
       risk: "high",
     }).article;
-    const submitted = applyWorkflow(high, "maya", "Reporter", "submit").article;
+    const submitted = applyWorkflow(high, "maya", "Staff", "submit").article;
+    expect(applyWorkflow(submitted, "darma", "Owner", "approve").ok).toBe(
+      false,
+    );
     const reviewed = applyWorkflow(
       submitted,
       "surya",
-      "Editor",
+      "Admin",
       "approve",
     ).article;
-    expect(applyWorkflow(reviewed, "surya", "Editor", "approveHigh").ok).toBe(
+    expect(applyWorkflow(reviewed, "wira", "Admin", "publish").ok).toBe(false);
+    expect(applyWorkflow(reviewed, "darma", "Owner", "approveSecond").ok).toBe(
       false,
     );
-    expect(applyWorkflow(reviewed, "wira", "Chief", "approveHigh").ok).toBe(
+    expect(applyWorkflow(reviewed, "surya", "Admin", "approveSecond").ok).toBe(
+      false,
+    );
+    expect(applyWorkflow(reviewed, "wira", "Admin", "approveSecond").ok).toBe(
       true,
     );
   });
@@ -110,40 +169,35 @@ describe("synthetic editorial workflow", () => {
     const submitted = applyWorkflow(
       initialArticle,
       "maya",
-      "Reporter",
+      "Staff",
       "submit",
     ).article;
     const changes = applyWorkflow(
       submitted,
       "surya",
-      "Editor",
+      "Admin",
       "requestChanges",
     ).article;
-    expect(applyWorkflow(changes, "maya", "Reporter", "submit").ok).toBe(false);
-    const revised = saveDraft(changes, "maya", "Reporter", {
+    expect(applyWorkflow(changes, "maya", "Staff", "submit").ok).toBe(false);
+    const revised = saveDraft(changes, "maya", "Staff", {
       deck: "Ringkasan revisi",
     }).article;
     expect(revised.workflow).toBe("DRAFT");
-    expect(applyWorkflow(revised, "maya", "Reporter", "submit").ok).toBe(true);
+    expect(applyWorkflow(revised, "maya", "Staff", "submit").ok).toBe(true);
   });
 
   it("holds breaking review until facts and follow-up are recorded", () => {
-    const urgent = saveDraft(initialArticle, "maya", "Reporter", {
+    const urgent = saveDraft(initialArticle, "maya", "Staff", {
       risk: "breaking",
     }).article;
-    const submitted = applyWorkflow(
-      urgent,
-      "maya",
-      "Reporter",
-      "submit",
-    ).article;
-    expect(applyWorkflow(submitted, "surya", "Editor", "approve").ok).toBe(
+    const submitted = applyWorkflow(urgent, "maya", "Staff", "submit").article;
+    expect(applyWorkflow(submitted, "surya", "Admin", "approve").ok).toBe(
       false,
     );
     const revised = saveDraft(
-      applyWorkflow(submitted, "surya", "Editor", "requestChanges").article,
+      applyWorkflow(submitted, "surya", "Admin", "requestChanges").article,
       "maya",
-      "Reporter",
+      "Staff",
       {
         breakingFactsChecked: true,
         breakingFollowUp: "Periksa sumber lanjutan pukul 13.00 WITA",
@@ -152,22 +206,22 @@ describe("synthetic editorial workflow", () => {
     const resubmitted = applyWorkflow(
       revised,
       "maya",
-      "Reporter",
+      "Staff",
       "submit",
     ).article;
-    expect(applyWorkflow(resubmitted, "surya", "Editor", "approve").ok).toBe(
+    expect(applyWorkflow(resubmitted, "surya", "Admin", "approve").ok).toBe(
       true,
     );
   });
 
   it("does not allow a silent high-risk downgrade", () => {
-    const high = saveDraft(initialArticle, "maya", "Reporter", {
+    const high = saveDraft(initialArticle, "maya", "Staff", {
       risk: "high",
     }).article;
-    expect(saveDraft(high, "maya", "Reporter", { risk: "standard" }).ok).toBe(
+    expect(saveDraft(high, "maya", "Staff", { risk: "standard" }).ok).toBe(
       false,
     );
-    expect(saveDraft(high, "maya", "Reporter", { risk: "breaking" }).ok).toBe(
+    expect(saveDraft(high, "maya", "Staff", { risk: "breaking" }).ok).toBe(
       false,
     );
   });
@@ -176,50 +230,49 @@ describe("synthetic editorial workflow", () => {
     const frozen = applyWorkflow(
       initialArticle,
       "wira",
-      "Chief",
+      "Admin",
       "freeze",
     ).article;
-    expect(applyWorkflow(frozen, "maya", "Reporter", "submit").ok).toBe(false);
+    expect(applyWorkflow(frozen, "maya", "Staff", "submit").ok).toBe(false);
     expect(
-      saveDraft(frozen, "maya", "Reporter", { title: "Tidak boleh" }).ok,
+      saveDraft(frozen, "maya", "Staff", { title: "Tidak boleh" }).ok,
     ).toBe(false);
     expect(frozen.freezeActorId).toBe("wira");
-    expect(applyWorkflow(frozen, "wira", "Chief", "unfreeze").ok).toBe(false);
-    expect(applyWorkflow(frozen, "darma", "Owner", "unfreeze").ok).toBe(false);
-    const unfrozen = applyWorkflow(frozen, "darma", "Chief", "unfreeze");
+    expect(applyWorkflow(frozen, "wira", "Admin", "unfreeze").ok).toBe(false);
+    const unfrozen = applyWorkflow(frozen, "darma", "Owner", "unfreeze");
     expect(unfrozen.ok).toBe(true);
     expect(unfrozen.article.freezeActorId).toBeNull();
   });
 
-  it("keeps Marketing out of editorial editing", () => {
+  it("keeps Staff from editing another Staff member’s draft", () => {
     expect(
-      saveDraft(initialArticle, "ayu", "Marketing", { title: "Iklan" }).ok,
+      saveDraft(initialArticle, "ayu", "Staff", { title: "Iklan" }).ok,
     ).toBe(false);
-    expect(
-      applyWorkflow(initialArticle, "ayu", "Marketing", "approve").ok,
-    ).toBe(false);
+    expect(applyWorkflow(initialArticle, "ayu", "Staff", "approve").ok).toBe(
+      false,
+    );
   });
 
   it("requires a commercial brief for sponsored review", () => {
-    const sponsored = saveDraft(initialArticle, "maya", "Reporter", {
+    const sponsored = saveDraft(initialArticle, "maya", "Staff", {
       sponsored: true,
     }).article;
     const submitted = applyWorkflow(
       sponsored,
       "maya",
-      "Reporter",
+      "Staff",
       "submit",
     ).article;
-    expect(applyWorkflow(submitted, "surya", "Editor", "approve").ok).toBe(
+    expect(applyWorkflow(submitted, "surya", "Admin", "approve").ok).toBe(
       false,
     );
     const briefed = applyWorkflow(
       submitted,
       "ayu",
-      "Marketing",
+      "Staff",
       "commercialBrief",
     ).article;
-    expect(applyWorkflow(briefed, "surya", "Editor", "approve").ok).toBe(true);
+    expect(applyWorkflow(briefed, "surya", "Admin", "approve").ok).toBe(true);
   });
 
   it("allows only http and https links", () => {
@@ -229,7 +282,7 @@ describe("synthetic editorial workflow", () => {
     expect(isSafeUrl("javascript:alert(1)")).toBe(false);
     expect(isSafeUrl("data:text/html,evil")).toBe(false);
     expect(
-      saveDraft(initialArticle, "maya", "Reporter", {
+      saveDraft(initialArticle, "maya", "Staff", {
         blocks: [{ type: "link", label: "bad", url: "javascript:alert(1)" }],
       }).ok,
     ).toBe(false);

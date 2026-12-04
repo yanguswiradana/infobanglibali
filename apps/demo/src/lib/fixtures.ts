@@ -135,22 +135,26 @@ export const categories = [
 ];
 export const regions = ["Bangli", "Kintamani", "Susut", "Tembuku"];
 export const actors = [
-  { id: "maya", name: "Maya Arinata", tier: "Reporter", grants: ["Reporter"] },
-  { id: "surya", name: "Surya Adi", tier: "Editor", grants: ["Editor"] },
+  { id: "maya", name: "Maya Arinata", tier: "Staff", grants: ["Staff"] },
+  {
+    id: "surya",
+    name: "Surya Adi",
+    tier: "Admin",
+    grants: ["Admin", "Staff"],
+  },
   {
     id: "wira",
     name: "Wira Pradana",
-    tier: "Chief",
-    grants: ["Chief", "Editor", "Reporter"],
+    tier: "Admin",
+    grants: ["Admin"],
   },
-  { id: "ayu", name: "Ayu Wangi", tier: "Marketing", grants: ["Marketing"] },
+  { id: "ayu", name: "Ayu Wangi", tier: "Staff", grants: ["Staff"] },
   {
     id: "darma",
     name: "Darma Putra",
     tier: "Owner",
-    grants: ["Owner", "Admin", "Chief", "Editor", "Reporter", "Marketing"],
+    grants: ["Owner"],
   },
 ] as const;
-export type Role =
-  "Owner" | "Admin" | "Chief" | "Editor" | "Reporter" | "Marketing";
+export type Role = "Owner" | "Admin" | "Staff";
 export type ActorId = (typeof actors)[number]["id"];
