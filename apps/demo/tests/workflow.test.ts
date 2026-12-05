@@ -21,7 +21,7 @@ describe("synthetic editorial workflow", () => {
 
   it("prevents self-approval after switching an assigned role", () => {
     const adminDraft = saveDraft(initialArticle, "surya", "Admin", {
-      title: "Naskah dari Admin",
+      title: "Berita dari Admin",
     }).article;
     const submitted = applyWorkflow(
       adminDraft,
@@ -42,7 +42,7 @@ describe("synthetic editorial workflow", () => {
       }).ok,
     ).toBe(false);
     const adminDraft = saveDraft(initialArticle, "surya", "Admin", {
-      title: "Naskah dari Admin",
+      title: "Berita dari Admin",
     }).article;
     const adminSubmission = applyWorkflow(
       adminDraft,
@@ -111,7 +111,7 @@ describe("synthetic editorial workflow", () => {
     const stale = saveDraft(newer, "maya", "Staff", { title: "Tertinggal" }, 1);
     expect(stale.ok).toBe(false);
     expect(stale.article.title).toBe("Versi baru");
-    expect(stale.message).toContain("Versi naskah sudah berubah");
+    expect(stale.message).toContain("Versi berita sudah berubah");
   });
 
   it("keeps approval and publication as separate states", () => {

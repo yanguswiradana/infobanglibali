@@ -48,8 +48,8 @@ const roleLabels: Record<Role, string> = {
 };
 const roleDescriptions: Record<Role, string> = {
   Owner: "Mengelola akun Admin dan pengaturan utama.",
-  Admin: "Memeriksa, meminta perbaikan, dan menyetujui naskah.",
-  Staff: "Menulis naskah dan mengirimnya untuk diperiksa.",
+  Admin: "Memeriksa, meminta perbaikan, dan menyetujui berita.",
+  Staff: "Menulis berita dan mengirimnya untuk diperiksa.",
 };
 const workflowLabels: Record<DemoArticle["workflow"], string> = {
   DRAFT: "Draf",
@@ -1144,7 +1144,7 @@ const workspaceLinks = [
   },
   {
     href: "/cms/artikel",
-    label: "Daftar naskah",
+    label: "Daftar berita",
     code: "02",
     roles: ["Admin", "Staff"],
   },
@@ -1174,7 +1174,7 @@ const workspaceLinks = [
   },
   {
     href: "/cms/studio",
-    label: "Editor naskah",
+    label: "Editor berita",
     code: "08",
     roles: ["Admin", "Staff"],
   },
@@ -1344,7 +1344,7 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
           <span className="kicker">RUANG REDAKSI · DEMO</span>
           <h1>Ringkasan ruang redaksi</h1>
           <p>
-            Ringkasan naskah untuk peran {activeRole}. Semua data di halaman ini
+            Ringkasan berita untuk peran {activeRole}. Semua data di halaman ini
             hanya simulasi.
           </p>
         </div>
@@ -1352,11 +1352,11 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
       </div>
       <div className="stat-grid">
         <div>
-          <span>Naskah</span>
+          <span>Berita</span>
           <strong>{editorial ? "06" : "—"}</strong>
           <small>
             {editorial
-              ? "Termasuk 1 naskah latihan"
+              ? "Termasuk 1 berita latihan"
               : "Tidak tersedia untuk peran ini"}
           </small>
         </div>
@@ -1365,7 +1365,7 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
           <strong>
             {editorial ? (article.workflow === "IN_REVIEW" ? "01" : "00") : "—"}
           </strong>
-          <small>Versi naskah yang sedang dibuka</small>
+          <small>Versi berita saat ini</small>
         </div>
         <div>
           <span>Pemberitahuan</span>
@@ -1378,15 +1378,15 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
           <div className="panel-heading">
             <div>
               <span className="kicker">
-                {role === "Owner" ? "AKUN" : "NASKAH"}
+                {role === "Owner" ? "AKUN" : "BERITA"}
               </span>
               <h2>
                 {role === "Owner"
                   ? "Pengelolaan akun"
                   : role === "Admin"
-                    ? "Naskah untuk diperiksa"
+                    ? "Berita untuk diperiksa"
                     : editorial
-                      ? "Naskah saya"
+                      ? "Berita saya"
                       : "Aktivitas ruang redaksi"}
               </h2>
             </div>
@@ -1402,7 +1402,7 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
                   {article.region}
                 </p>
               </div>
-              <a href="/cms/studio">Buka editor naskah</a>
+              <a href="/cms/studio">Buka editor berita</a>
             </div>
           ) : (
             <div className="empty-state">
@@ -1460,13 +1460,13 @@ function Dashboard({ article, role }: { article: DemoArticle; role: Role }) {
             {role === "Owner"
               ? "Buka pengaturan"
               : editorial
-                ? "Buka editor naskah"
+                ? "Buka editor berita"
                 : "Lihat foto dan ilustrasi"}
           </a>
           <a href={role === "Owner" ? "/cms/beranda" : "/cms/artikel"}>
             {role === "Owner"
               ? "Lihat tampilan halaman utama"
-              : "Lihat daftar naskah"}
+              : "Lihat daftar berita"}
           </a>
           <Link href="/">Lihat portal</Link>
         </div>
@@ -1511,15 +1511,15 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
       <div className="workspace-heading">
         <div>
           <span className="kicker">KONTEN · DEMO</span>
-          <h1>Daftar naskah</h1>
+          <h1>Daftar berita</h1>
           <p>
-            Cari naskah contoh atau pilih statusnya. Pemeriksaan dan persetujuan
-            tersedia di halaman Editor naskah.
+            Cari berita contoh atau pilih statusnya. Pemeriksaan dan persetujuan
+            tersedia di halaman Editor berita.
           </p>
         </div>
         {canEdit && (
           <a className="primary-button" href="/cms/studio">
-            Buka editor naskah
+            Buka editor berita
           </a>
         )}
       </div>
@@ -1531,7 +1531,7 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
               type="search"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder="Masukkan judul naskah"
+              placeholder="Masukkan judul berita"
             />
           </label>
           <label>
@@ -1550,7 +1550,7 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
           <div
             className="article-table"
             role="table"
-            aria-label="Daftar naskah contoh"
+            aria-label="Daftar berita contoh"
           >
             <div className="table-head" role="row">
               <span>Judul</span>
@@ -1585,7 +1585,7 @@ function ArticleList({ article, role }: { article: DemoArticle; role: Role }) {
           </div>
         ) : (
           <div className="empty-state">
-            <strong>Tidak ada naskah yang cocok.</strong>
+            <strong>Tidak ada berita yang cocok.</strong>
             <p>Ubah kata kunci atau status untuk melihat hasil lain.</p>
           </div>
         )}
@@ -1599,11 +1599,11 @@ function WorkspaceSection({ route, role }: { route: string; role: Role }) {
   const section = {
     media: [
       "Foto dan ilustrasi",
-      "Gambar tampil di kartu berita dan di dalam artikel. Yang tersedia hanya ilustrasi contoh; unggah foto belum aktif.",
+      "Gambar membantu pembaca mengenali berita dan muncul di kartu atau isi artikel. Di demo ini, semua gambar hanya ilustrasi contoh; unggah foto belum aktif.",
     ],
     taksonomi: [
       "Kategori dan wilayah",
-      "Daftar kategori dan wilayah yang dipakai pada naskah contoh.",
+      "Daftar kategori dan wilayah yang dipakai pada berita contoh.",
     ],
     beranda: [
       "Tampilan halaman utama",
@@ -1726,12 +1726,12 @@ function CommercialBrief({
           <h1>Permintaan sponsor</h1>
           <p>
             Staff dapat mengirim permintaan sponsor. Admin tetap memeriksa dan
-            menyetujui naskah secara terpisah.
+            menyetujui berita secara terpisah.
           </p>
         </div>
       </div>
       <div className="work-panel">
-        <h2>Permintaan untuk naskah contoh</h2>
+        <h2>Permintaan untuk berita contoh</h2>
         <p>{article.title}</p>
         <p>
           Status permintaan:{" "}
@@ -1748,7 +1748,7 @@ function CommercialBrief({
         </button>
         {!article.sponsored && (
           <p className="fine-line">
-            Tandai naskah sebagai sponsor di Editor naskah sebelum permintaan
+            Tandai berita sebagai sponsor di Editor berita sebelum permintaan
             dapat disimpan.
           </p>
         )}
@@ -1864,7 +1864,7 @@ function Studio({
       if (draft.baseVersion !== article.version) {
         setConflict(true);
         setAutosaveStatus(
-          "Versi naskah berubah. Buang draf lama untuk memuat versi terbaru.",
+          "Versi berita berubah. Buang draf lama untuk memuat versi terbaru.",
         );
         return;
       }
@@ -1993,8 +1993,8 @@ function Studio({
     <main id="main" className="workspace-main studio">
       <div className="workspace-heading">
         <div>
-          <span className="kicker">EDITOR NASKAH · DEMO</span>
-          <h1>Editor naskah</h1>
+          <span className="kicker">EDITOR BERITA · DEMO</span>
+          <h1>Editor berita</h1>
           <p>Isi berita, simpan sebagai draf, lalu minta Admin memeriksanya.</p>
         </div>
         <a className="secondary-button" href="/artikel/demo-studio">
@@ -2007,7 +2007,7 @@ function Studio({
           <strong>v{article.version}</strong>
         </div>
         <div>
-          <span>STATUS NASKAH</span>
+          <span>STATUS BERITA</span>
           <Badge tone={article.workflow === "APPROVED" ? "green" : "warn"}>
             {workflowLabels[article.workflow]}
           </Badge>
@@ -2030,7 +2030,7 @@ function Studio({
           <div
             className="studio-tabs"
             role="tablist"
-            aria-label="Bagian editor naskah"
+            aria-label="Bagian editor berita"
           >
             <button
               type="button"
@@ -2416,7 +2416,7 @@ function Studio({
             <div className="work-panel history-panel">
               <h2>Riwayat revisi</h2>
               <p>
-                Persetujuan berlaku untuk versi tertentu. Jika naskah diubah,
+                Persetujuan berlaku untuk versi tertentu. Jika berita diubah,
                 versi baru dibuat dan persetujuan sebelumnya tidak berlaku.
               </p>
               <label>
@@ -2474,7 +2474,7 @@ function Studio({
           <div className="work-panel">
             <div className="panel-heading">
               <div>
-                <h2>Alur naskah</h2>
+                <h2>Alur berita</h2>
                 <p>
                   {workflowLabels[article.workflow]} ·{" "}
                   {publicationLabels[article.publication]}
@@ -2488,7 +2488,7 @@ function Studio({
                 <li>Sumber berita dan gambar dicantumkan</li>
                 <li>Tautan aman, tanpa konten sematan</li>
                 <li>Penulis dan pemeriksa adalah orang yang berbeda</li>
-                {risk === "high" && <li>Dua Admin berbeda memeriksa naskah</li>}
+                {risk === "high" && <li>Dua Admin berbeda memeriksa berita</li>}
                 {risk === "breaking" && (
                   <li>Fakta awal dan rencana pembaruan sudah dicatat</li>
                 )}
@@ -2543,14 +2543,13 @@ function Studio({
             {role === "Staff" &&
               isAuthor &&
               article.workflow === "IN_REVIEW" && (
-                <p className="field-help">Naskah sedang diperiksa Admin.</p>
+                <p className="field-help">Admin sedang memeriksa berita ini.</p>
               )}
             {role === "Admin" &&
               isAuthor &&
               article.workflow === "IN_REVIEW" && (
                 <p className="field-help">
-                  Penulis tidak dapat menyetujui naskah sendiri. Gunakan Admin
-                  lain.
+                  Berita yang Anda buat harus disetujui Admin lain.
                 </p>
               )}
             {canReview && article.workflow === "IN_REVIEW" && (
@@ -2581,7 +2580,7 @@ function Studio({
                     >
                       {risk === "high"
                         ? "Setujui sebagai Admin pertama"
-                        : "Setujui naskah"}
+                        : "Setujui berita"}
                     </button>
                   )}
                   {canApproveSecond && (
@@ -2613,7 +2612,7 @@ function Studio({
                 </button>
                 {contentDirty && (
                   <span className="field-help">
-                    Simpan atau buang perubahan sebelum menampilkan naskah.
+                    Simpan atau buang perubahan sebelum menampilkan berita.
                   </span>
                 )}
               </div>
@@ -2629,7 +2628,7 @@ function Studio({
               </button>
             )}
             {article.frozen && (
-              <p className="field-help">Alur naskah sedang dijeda.</p>
+              <p className="field-help">Alur berita sedang dijeda.</p>
             )}
           </div>
           {role === "Admin" && (
@@ -2811,10 +2810,10 @@ export function DemoApp({ route, query }: Props) {
             <span className="kicker">PRATINJAU DRAF</span>
             <h1>Draf ini belum ditampilkan di demo.</h1>
             <p>
-              Buka Editor naskah untuk memeriksa versi saat ini. Draf ini belum
+              Buka Editor berita untuk memeriksa versi saat ini. Draf ini belum
               tampil di portal demo.
             </p>
-            <a href="/cms/studio">Buka Editor naskah</a>
+            <a href="/cms/studio">Buka Editor berita</a>
           </main>
         );
     else if (story) content = <ArticlePage story={story} />;
