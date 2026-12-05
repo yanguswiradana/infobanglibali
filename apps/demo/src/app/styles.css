@@ -305,6 +305,15 @@ label textarea {
 .brand strong {
   font-size: clamp(1.45rem, 2vw, 2.2rem);
   color: var(--blue);
+  transition: color 0.16s ease;
+}
+.brand:hover,
+.brand:focus-visible {
+  text-decoration: none;
+}
+.brand:hover strong,
+.brand:focus-visible strong {
+  color: var(--forest);
 }
 .brand small {
   font-size: 1rem;
@@ -480,9 +489,12 @@ label textarea {
   font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.025em;
+  transition: color 0.16s ease;
 }
-.nav-inner a:hover {
-  color: #45671e;
+.nav-inner a:hover,
+.nav-inner a:focus-visible {
+  color: var(--forest);
+  text-decoration: none;
 }
 .nav-inner > a[aria-current="page"],
 .nav-dropdown.is-current > .nav-trigger {
@@ -605,6 +617,12 @@ label textarea {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  transition: color 0.16s ease;
+}
+.ticker a:hover,
+.ticker a:focus-visible {
+  color: var(--forest);
+  text-decoration: none;
 }
 .portal-main {
   padding-bottom: 80px;
