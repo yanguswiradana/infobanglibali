@@ -172,4 +172,4 @@ Production-build browser QA completed the local flow: Staff edited and saved a d
 
 Replaced the CMS's visible “naskah” wording with “berita” in navigation, dashboard, lists, editor, review guidance, and workflow feedback. Updated the synthetic editor description and corresponding test expectations. Routes, data fields, roles, and workflow transitions did not change. The photo and illustration page now explains that images help readers recognize a story and appear on news cards or inside an article; demo art is synthetic and photo upload remains unavailable.
 
-The source scan `rg -n -i 'naskah' apps/demo/src apps/demo/tests` returned no matches. `git diff --check` passed, and `NEXT_TELEMETRY_DISABLED=1 pnpm demo:build` passed. No automated tests were run for this copy-only change.
+The source scan `rg -n -i 'naskah' apps/demo/src apps/demo/tests` returned no matches. `git diff --check` passed, and `NEXT_TELEMETRY_DISABLED=1 pnpm demo:build` passed. No local test suite was run for this copy-only change; hosted PR CI is responsible for the automated checks.
