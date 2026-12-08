@@ -292,6 +292,7 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       authService,
       allowedOrigins: [CMS_ORIGIN],
       baseURL: CMS_ORIGIN,
+      trustProxyHeaders: false,
     };
   });
 
@@ -327,9 +328,8 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     );
     expect(signUpRes.status).toBeGreaterThanOrEqual(400);
 
-    // 2. Out-of-band bootstrap Owners (Owner 1 and Owner 2 for independent approvals)
+    // 2. Out-of-band bootstrap Owner (strictly one-time); Owner 2 is invited and onboarded
     const owner1Secret = generateBase32Secret();
-    const owner2Secret = generateBase32Secret();
     const owner1 = await authService.bootstrapOwner({
       email: "owner1@infobanglibali.test",
       name: "Wayan Owner",
@@ -337,12 +337,20 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       totpSecret: owner1Secret,
       backupCodes: ["BACKUP-11111", "BACKUP-22222"],
     });
-    const owner2 = await authService.bootstrapOwner({
-      email: "owner2@infobanglibali.test",
-      name: "Made Owner",
-      password: "Owner2StrongPassword!99",
-      totpSecret: owner2Secret,
-      backupCodes: ["BACKUP-33333", "BACKUP-44444"],
+    expect(owner1.userId).toBeTruthy();
+
+    // Repeat bootstrap with a different email must be rejected
+    await expect(
+      authService.bootstrapOwner({
+        email: "owner2@infobanglibali.test",
+        name: "Made Owner",
+        password: "Owner2StrongPassword!99",
+        totpSecret: generateBase32Secret(),
+        backupCodes: ["BACKUP-33333", "BACKUP-44444"],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "BOOTSTRAP_ALREADY_INITIALIZED",
     });
 
     const owner1Auth = await signInWithMfa(
@@ -350,6 +358,72 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       "Owner1StrongPassword!99",
       owner1Secret,
     );
+
+    const owner2Inv = await authService.createInvitation(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: owner1Auth.cookie }),
+        "req-inv-owner2",
+      ),
+      {
+        email: "owner2@infobanglibali.test",
+        name: "Made Owner",
+        accountTier: "owner",
+        switchEligible: true,
+        grants: [{ role: "owner", scopeType: "org", scopeKey: "org" }],
+        homeGrantIndex: 0,
+        expiresInHours: 72,
+      },
+    );
+    const owner2 = await authService.acceptInvitation({
+      token: owner2Inv.token,
+      password: "Owner2StrongPassword!99",
+      requestId: "req-acc-owner2",
+    });
+    const owner2PreSignIn = await auth.handler(
+      new Request(`${CMS_ORIGIN}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: CMS_ORIGIN },
+        body: JSON.stringify({
+          email: "owner2@infobanglibali.test",
+          password: "Owner2StrongPassword!99",
+        }),
+      }),
+    );
+    const owner2PreCookie = extractCookiePair(
+      owner2PreSignIn.headers.getSetCookie(),
+      "better-auth.session_token",
+    )!;
+    const owner2Enable = await auth.handler(
+      new Request(`${CMS_ORIGIN}/api/auth/two-factor/enable`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: CMS_ORIGIN,
+          cookie: owner2PreCookie,
+        },
+        body: JSON.stringify({ password: "Owner2StrongPassword!99" }),
+      }),
+    );
+    const owner2Secret = `base32:${new URL(((await owner2Enable.json()) as { totpURI: string }).totpURI).searchParams.get("secret")!}`;
+    const owner2VerifyEnroll = await auth.handler(
+      new Request(`${CMS_ORIGIN}/api/auth/two-factor/verify-totp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: CMS_ORIGIN,
+          cookie: owner2PreCookie,
+        },
+        body: JSON.stringify({
+          code: generateTotpCode(owner2Secret, currentTime.getTime()),
+          trustDevice: false,
+        }),
+      }),
+    );
+    expect(owner2VerifyEnroll.status).toBe(200);
+    const owner2Cookie = extractCookiePair(
+      owner2VerifyEnroll.headers.getSetCookie(),
+      "better-auth.session_token",
+    )!;
 
     // SEC-04: Forged CSRF / untrusted Origin & cross-site Sec-Fetch-Site must be denied
     expect(() =>
@@ -710,12 +784,13 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       }),
     ).rejects.toMatchObject({ status: 403, code: "SELF_ACTION_DENIED" });
 
-    // Owner 2 signs in and approves independently
-    const owner2Auth = await signInWithMfa(
-      "owner2@infobanglibali.test",
-      "Owner2StrongPassword!99",
-      owner2Secret,
+    // Owner 2 completes step-up MFA and approves independently
+    await authService.verifyStepUpMfa(
+      new Headers({ cookie: owner2Cookie }),
+      { code: generateTotpCode(owner2Secret) },
+      "req-o2-stepup",
     );
+    const owner2Auth = { cookie: owner2Cookie, userId: owner2.userId };
     const owner2Ctx = await authService.requireAuthenticatedSession(
       new Headers({ cookie: owner2Auth.cookie }),
       "req-o2-ctx",
@@ -834,20 +909,12 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     currentTime = new Date(baseTimeMs);
 
     const owner1Secret = generateBase32Secret();
-    const owner2Secret = generateBase32Secret();
     await authService.bootstrapOwner({
       email: "owner1b@infobanglibali.test",
       name: "Owner One",
       password: "Owner1StrongPassword!99",
       totpSecret: owner1Secret,
       backupCodes: ["B1-11111"],
-    });
-    await authService.bootstrapOwner({
-      email: "owner2b@infobanglibali.test",
-      name: "Owner Two",
-      password: "Owner2StrongPassword!99",
-      totpSecret: owner2Secret,
-      backupCodes: ["B2-11111"],
     });
 
     const owner1Auth = await signInWithMfa(

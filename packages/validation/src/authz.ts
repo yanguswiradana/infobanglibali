@@ -41,6 +41,33 @@ export const grantSpecSchema = z
     }
   });
 
+function hasUniqueGrants(
+  grants: ReadonlyArray<{ role: string; scopeKey: string }>,
+): boolean {
+  const seen = new Set<string>();
+  for (const g of grants) {
+    const k = `${g.role}::${g.scopeKey}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+  }
+  return true;
+}
+
+export const bootstrapOwnerSchema = z
+  .object({
+    email: z
+      .string()
+      .trim()
+      .email()
+      .max(254)
+      .transform((v) => v.toLowerCase()),
+    name: z.string().trim().min(2).max(120),
+    password: z.string().min(12).max(128),
+    totpSecret: z.string().trim().min(16).max(256),
+    backupCodes: z.array(z.string().trim().min(6).max(32)).min(1).max(20),
+  })
+  .strict();
+
 export const createInvitationSchema = z
   .object({
     email: z
@@ -52,7 +79,11 @@ export const createInvitationSchema = z
     name: z.string().trim().min(2).max(120),
     accountTier: accountTierSchema,
     switchEligible: z.boolean().default(false),
-    grants: z.array(grantSpecSchema).min(1).max(12),
+    grants: z
+      .array(grantSpecSchema)
+      .min(1)
+      .max(12)
+      .refine(hasUniqueGrants, "Duplicate role and scopeKey in grants."),
     homeGrantIndex: z.number().int().min(0).max(11).default(0),
     expiresInHours: z.number().int().min(1).max(168).default(72),
   })
@@ -100,7 +131,10 @@ export const switchActiveRoleSchema = z
 
 export const putUserGrantsSchema = z
   .object({
-    grants: z.array(grantSpecSchema).max(16),
+    grants: z
+      .array(grantSpecSchema)
+      .max(16)
+      .refine(hasUniqueGrants, "Duplicate role and scopeKey in grants."),
     reason: z.string().trim().min(4).max(500),
   })
   .strict();

@@ -3,6 +3,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies, toNextJsHandler } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
 
@@ -19,7 +20,11 @@ import {
   authorizationChanges,
   type CmsDatabase,
 } from "@ibb/db";
-import { SESSION_ABSOLUTE_LIFETIME_MS } from "@ibb/domain";
+import {
+  SESSION_ABSOLUTE_LIFETIME_MS,
+  SESSION_IDLE_TIMEOUT_MS,
+} from "@ibb/domain";
+import { validateCmsAuthConfig } from "./security.js";
 
 export interface CmsAuthConfig {
   db: CmsDatabase;
@@ -28,15 +33,55 @@ export interface CmsAuthConfig {
   trustedOrigins?: readonly string[];
   secureCookies?: boolean;
   enableNextCookies?: boolean;
+  isProduction?: boolean;
+  trustProxyHeaders?: boolean;
+  trustedProxies?: readonly string[];
   clock?: () => Date;
 }
 
+const SESSION_PROTECTED_BA_PATHS = new Set([
+  "/update-session",
+  "/change-password",
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/two-factor/enable",
+  "/two-factor/get-totp-uri",
+  "/two-factor/generate-backup-codes",
+]);
+
+function stripCookieFromHeader(
+  cookieHeader: string,
+  targetName: string,
+): string {
+  return cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => {
+      if (!part) return false;
+      const eqIdx = part.indexOf("=");
+      if (eqIdx <= 0) return false;
+      return part.slice(0, eqIdx).trim() !== targetName;
+    })
+    .join("; ");
+}
+
 export function createCmsAuth(config: CmsAuthConfig) {
-  const trustedOrigins = Array.from(
-    new Set([config.baseURL, ...(config.trustedOrigins ?? [])]),
-  );
-  const useSecureCookies =
-    config.secureCookies ?? config.baseURL.startsWith("https://");
+  const isProduction =
+    config.isProduction ?? process.env.NODE_ENV === "production";
+  const validated = validateCmsAuthConfig({
+    secret: config.secret,
+    baseURL: config.baseURL,
+    ...(config.trustedOrigins ? { trustedOrigins: config.trustedOrigins } : {}),
+    ...(config.secureCookies !== undefined
+      ? { secureCookies: config.secureCookies }
+      : {}),
+    isProduction,
+  });
+
+  const nowFn = config.clock ?? (() => new Date());
+  const trustProxyHeaders = Boolean(config.trustProxyHeaders);
 
   const plugins = [
     twoFactor({
@@ -44,6 +89,7 @@ export function createCmsAuth(config: CmsAuthConfig) {
       skipVerificationOnEnable: false,
       allowPasswordless: false,
       twoFactorCookieMaxAge: 300,
+      trustDeviceMaxAge: 0,
       accountLockout: {
         enabled: true,
         maxFailedAttempts: 5,
@@ -53,11 +99,51 @@ export function createCmsAuth(config: CmsAuthConfig) {
     ...(config.enableNextCookies ? [nextCookies()] : []),
   ];
 
+  async function getStoredSessionStatus(sessionToken: string, now: Date) {
+    const [sessionRow] = await config.db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.token, sessionToken))
+      .limit(1);
+    if (!sessionRow) return { live: false as const };
+    if (sessionRow.revokedAt !== null) return { live: false as const };
+    if (
+      sessionRow.absoluteExpiresAt.getTime() <= now.getTime() ||
+      sessionRow.expiresAt.getTime() <= now.getTime()
+    ) {
+      return { live: false as const };
+    }
+    if (
+      now.getTime() - sessionRow.lastActivityAt.getTime() >
+      SESSION_IDLE_TIMEOUT_MS
+    ) {
+      return { live: false as const };
+    }
+    const [userRow] = await config.db
+      .select({
+        status: users.status,
+        authzEpoch: users.authzEpoch,
+        twoFactorEnabled: users.twoFactorEnabled,
+      })
+      .from(users)
+      .where(eq(users.id, sessionRow.userId))
+      .limit(1);
+    if (!userRow || userRow.status !== "active")
+      return { live: false as const };
+    if (sessionRow.authzEpoch !== userRow.authzEpoch) {
+      return { live: false as const };
+    }
+    return {
+      live: true as const,
+      twoFactorEnabled: userRow.twoFactorEnabled,
+    };
+  }
+
   return betterAuth({
     appName: "Info Bangli Bali CMS",
-    baseURL: config.baseURL,
-    secret: config.secret,
-    trustedOrigins,
+    baseURL: validated.normalizedBaseURL,
+    secret: config.secret.trim(),
+    trustedOrigins: validated.normalizedTrustedOrigins,
     database: drizzleAdapter(config.db, {
       provider: "pg",
       schema: {
@@ -133,7 +219,13 @@ export function createCmsAuth(config: CmsAuthConfig) {
     session: {
       expiresIn: Math.floor(SESSION_ABSOLUTE_LIFETIME_MS / 1000),
       updateAge: 300,
+      disableSessionRefresh: true,
       additionalFields: {
+        absoluteExpiresAt: {
+          type: "date",
+          required: false,
+          input: false,
+        },
         activeGrantId: {
           type: "string",
           required: false,
@@ -166,18 +258,162 @@ export function createCmsAuth(config: CmsAuthConfig) {
       database: {
         generateId: "uuid",
       },
-      useSecureCookies,
+      useSecureCookies: validated.useSecureCookies,
       disableCSRFCheck: false,
+      trustedProxyHeaders: trustProxyHeaders,
+      ipAddress: trustProxyHeaders
+        ? {
+            ipAddressHeaders: ["x-forwarded-for"],
+            ...(config.trustedProxies?.length
+              ? { trustedProxies: [...config.trustedProxies] }
+              : {}),
+          }
+        : {
+            ipAddressHeaders: [],
+          },
       defaultCookieAttributes: {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
       },
     },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        const reqPath = ctx.path ?? "";
+        if (
+          reqPath === "/two-factor/disable" ||
+          reqPath === "/two-factor/send-otp" ||
+          reqPath === "/two-factor/verify-otp"
+        ) {
+          throw APIError.from("FORBIDDEN", {
+            code: "OPERATION_FORBIDDEN",
+            message: "Operation is disabled by CMS MFA policy.",
+          });
+        }
+        if (
+          reqPath === "/two-factor/enable" &&
+          (ctx.body as { method?: unknown } | undefined)?.method === "otp"
+        ) {
+          throw APIError.from("FORBIDDEN", {
+            code: "OPERATION_FORBIDDEN",
+            message: "OTP MFA method is disabled; use TOTP.",
+          });
+        }
+        if (
+          (reqPath === "/two-factor/verify-totp" ||
+            reqPath === "/two-factor/verify-backup-code") &&
+          (ctx.body as { trustDevice?: unknown } | undefined)?.trustDevice ===
+            true
+        ) {
+          throw APIError.from("FORBIDDEN", {
+            code: "TRUST_DEVICE_FORBIDDEN",
+            message: "Trusted-device MFA bypass is disabled.",
+          });
+        }
+
+        if (reqPath === "/sign-in/email" && ctx.headers) {
+          const cookieHeader = ctx.headers.get("cookie");
+          if (cookieHeader && cookieHeader.includes("trust_device")) {
+            const trustCookie = ctx.context.createAuthCookie("trust_device");
+            const cleaned = stripCookieFromHeader(
+              cookieHeader,
+              trustCookie.name,
+            );
+            const nextHeaders = new Headers(ctx.headers);
+            if (cleaned) {
+              nextHeaders.set("cookie", cleaned);
+            } else {
+              nextHeaders.delete("cookie");
+            }
+            return { context: { headers: nextHeaders } };
+          }
+        }
+
+        const isTwoFactorVerifyPath =
+          reqPath === "/two-factor/verify-totp" ||
+          reqPath === "/two-factor/verify-backup-code";
+        const isSessionProtected =
+          SESSION_PROTECTED_BA_PATHS.has(reqPath) || isTwoFactorVerifyPath;
+        if (isSessionProtected && ctx.headers) {
+          const sessionToken = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          if (sessionToken) {
+            const status = await getStoredSessionStatus(sessionToken, nowFn());
+            if (!status.live) {
+              throw APIError.from("UNAUTHORIZED", {
+                code: "SESSION_INVALID",
+                message: "Session is invalid, expired, idle, or revoked.",
+              });
+            }
+            if (
+              ctx.request &&
+              isTwoFactorVerifyPath &&
+              status.twoFactorEnabled
+            ) {
+              throw APIError.from("FORBIDDEN", {
+                code: "USE_STEP_UP_ENDPOINT",
+                message:
+                  "Use /api/v1/session/step-up for step-up MFA verification.",
+              });
+            }
+          } else if (isTwoFactorVerifyPath) {
+            const twoFactorCookie = ctx.context.createAuthCookie("two_factor");
+            const twoFactorToken = await ctx.getSignedCookie(
+              twoFactorCookie.name,
+              ctx.context.secret,
+            );
+            if (twoFactorToken) {
+              const [verificationRow] = await config.db
+                .select({
+                  value: authVerifications.value,
+                  expiresAt: authVerifications.expiresAt,
+                })
+                .from(authVerifications)
+                .where(eq(authVerifications.identifier, twoFactorToken))
+                .limit(1);
+              if (verificationRow) {
+                const [tfRow] = await config.db
+                  .select({ lockedUntil: authTwoFactors.lockedUntil })
+                  .from(authTwoFactors)
+                  .where(eq(authTwoFactors.userId, verificationRow.value))
+                  .limit(1);
+                if (
+                  tfRow?.lockedUntil &&
+                  tfRow.lockedUntil.getTime() > nowFn().getTime()
+                ) {
+                  throw APIError.from("TOO_MANY_REQUESTS", {
+                    code: "ACCOUNT_TEMPORARILY_LOCKED",
+                    message:
+                      "Too many failed verification attempts. Your account is temporarily locked.",
+                  });
+                }
+              }
+            }
+          }
+        }
+        return undefined;
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/get-session" || !ctx.request) return undefined;
+        const returned = ctx.context.returned as
+          { session?: { token?: string } } | null | undefined;
+        if (!returned?.session?.token) return undefined;
+        const status = await getStoredSessionStatus(
+          returned.session.token,
+          nowFn(),
+        );
+        if (!status.live) {
+          return null;
+        }
+        return undefined;
+      }),
+    },
     databaseHooks: {
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, context) => {
             const [user] = await config.db
               .select({
                 id: users.id,
@@ -194,18 +430,43 @@ export function createCmsAuth(config: CmsAuthConfig) {
               return false;
             }
 
-            const now = (config.clock ?? (() => new Date()))();
+            const now = nowFn();
+            const existingAbsolute = (session as { absoluteExpiresAt?: Date })
+              .absoluteExpiresAt;
+            const absoluteExpiresAt =
+              existingAbsolute instanceof Date
+                ? existingAbsolute
+                : new Date(now.getTime() + SESSION_ABSOLUTE_LIFETIME_MS);
+            if (absoluteExpiresAt.getTime() <= now.getTime()) {
+              return false;
+            }
+
+            const hasExplicitMfa = Object.prototype.hasOwnProperty.call(
+              session,
+              "mfaVerifiedAt",
+            );
+            const path = context?.path ?? "";
+            const mfaVerifiedDuringChallenge =
+              path === "/two-factor/verify-totp" ||
+              path === "/two-factor/verify-backup-code";
+            const resolvedMfaVerifiedAt = mfaVerifiedDuringChallenge
+              ? now
+              : hasExplicitMfa
+                ? ((session as { mfaVerifiedAt?: Date | null }).mfaVerifiedAt ??
+                  null)
+                : null;
+
             return {
               data: {
                 ...session,
+                expiresAt: absoluteExpiresAt,
+                absoluteExpiresAt,
                 activeGrantId:
                   (session as { activeGrantId?: string }).activeGrantId ??
                   user.homeGrantId,
                 authzEpoch: user.authzEpoch,
                 lastActivityAt: now,
-                mfaVerifiedAt:
-                  (session as { mfaVerifiedAt?: Date | null }).mfaVerifiedAt ??
-                  (user.twoFactorEnabled ? now : null),
+                mfaVerifiedAt: resolvedMfaVerifiedAt,
                 revokedAt: null,
               },
             };

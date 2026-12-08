@@ -73,6 +73,9 @@ export const sessions = privateCoreSchema.table(
       .references(() => users.id, { onDelete: "restrict" }),
     token: text("token").notNull().unique(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    absoluteExpiresAt: timestamp("absolute_expires_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
     activeGrantId: uuid("active_grant_id").references(() => roleGrants.id, {

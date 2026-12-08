@@ -1,3 +1,4 @@
+import { resolveTrustedClientIp } from "@ibb/auth";
 import { switchActiveRoleSchema } from "@ibb/validation";
 import { jsonSuccess, parseJsonBody, withCmsRoute } from "@/lib/http";
 
@@ -7,7 +8,10 @@ export async function POST(request: Request) {
     const body = await parseJsonBody(request, switchActiveRoleSchema);
     const result = await runtime.authService.switchActiveRole(ctx, {
       grantId: body.grantId,
-      ipAddress: request.headers.get("x-forwarded-for"),
+      ipAddress: resolveTrustedClientIp(
+        request.headers,
+        runtime.trustProxyHeaders,
+      ),
       userAgent: request.headers.get("user-agent"),
     });
     return jsonSuccess(

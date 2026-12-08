@@ -40,12 +40,14 @@ function makeActor(overrides: Partial<AuthActor> = {}): AuthActor {
 function makeSession(
   overrides: Partial<AuthSessionState> = {},
 ): AuthSessionState {
+  const defaultExpiry = new Date(now.getTime() + SESSION_ABSOLUTE_LIFETIME_MS);
   return {
     id: "session-1",
     userId: "user-1",
     activeGrantId: "grant-chief",
     authzEpoch: 1,
-    expiresAt: new Date(now.getTime() + SESSION_ABSOLUTE_LIFETIME_MS),
+    expiresAt: defaultExpiry,
+    absoluteExpiresAt: defaultExpiry,
     lastActivityAt: now,
     mfaVerifiedAt: now,
     revokedAt: null,
@@ -352,6 +354,80 @@ describe("M01 pure RBAC and tier policy", () => {
       ),
     ).toBe(false);
     expect(canonicalProposalJson({ b: 2, a: 1 })).toBe('{"a":1,"b":2}');
+  });
+
+  it("enforces immutable absoluteExpiresAt even when expiresAt is extended, and blocks delegated Admin removals of equal/higher or out-of-scope grants", () => {
+    const actor = makeActor({
+      accountTier: "chief",
+      homeGrantId: "grant-chief",
+    });
+    const chiefGrant = makeGrant();
+    expect(
+      authorizeAction({
+        actor,
+        session: makeSession({
+          absoluteExpiresAt: new Date(now.getTime() - 1000),
+          expiresAt: new Date(now.getTime() + 60_000),
+        }),
+        activeGrant: chiefGrant,
+        permission: "article.read",
+        now,
+      }),
+    ).toMatchObject({ allowed: false, code: "SESSION_EXPIRED" });
+
+    const deskAdminGrant = makeGrant({
+      id: "grant-admin",
+      userId: "admin-1",
+      role: "admin",
+      scopeType: "desk",
+      scopeKey: "desk:bangli",
+    });
+    const ownerTarget = makeActor({
+      id: "owner-1",
+      accountTier: "owner",
+      homeGrantId: "grant-owner",
+    });
+    expect(
+      validateDelegatedGrantChange({
+        actorId: "admin-1",
+        actorGrant: deskAdminGrant,
+        targetUser: ownerTarget,
+        currentGrants: [
+          makeGrant({
+            id: "grant-owner",
+            userId: "owner-1",
+            role: "owner",
+            scopeType: "org",
+            scopeKey: "org",
+          }),
+        ],
+        proposedGrants: [],
+      }),
+    ).toMatchObject({ allowed: false, code: "DELEGATION_DENIED" });
+
+    const editorTarget = makeActor({
+      id: "editor-other",
+      accountTier: "editor",
+      switchEligible: false,
+      homeGrantId: "grant-ed-kintamani",
+    });
+    expect(
+      validateDelegatedGrantChange({
+        actorId: "admin-1",
+        actorGrant: deskAdminGrant,
+        targetUser: editorTarget,
+        currentGrants: [
+          makeGrant({
+            id: "grant-ed-kintamani",
+            userId: "editor-other",
+            role: "editor",
+            scopeType: "desk",
+            scopeKey: "desk:kintamani",
+          }),
+        ],
+        proposedGrants: [],
+      }),
+    ).toMatchObject({ allowed: false, code: "DELEGATION_DENIED" });
   });
 });
 

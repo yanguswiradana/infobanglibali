@@ -308,6 +308,7 @@ export interface AuthSessionState {
   activeGrantId: string | null;
   authzEpoch: number;
   expiresAt: Date;
+  absoluteExpiresAt: Date;
   lastActivityAt: Date;
   mfaVerifiedAt: Date | null;
   revokedAt: Date | null;
@@ -405,7 +406,10 @@ export function validateSessionState(
       reason: "Session has been revoked.",
     };
   }
-  if (session.expiresAt.getTime() <= now.getTime()) {
+  if (
+    session.absoluteExpiresAt.getTime() <= now.getTime() ||
+    session.expiresAt.getTime() <= now.getTime()
+  ) {
     return {
       allowed: false,
       code: "SESSION_EXPIRED",
@@ -651,6 +655,7 @@ export function validateDelegatedGrantChange(params: {
   actorId: string;
   actorGrant: GrantRecord;
   targetUser: AuthActor;
+  currentGrants?: readonly GrantRecord[];
   proposedGrants: readonly ProposedGrantSpec[];
 }): AuthzDecision {
   if (params.actorId === params.targetUser.id) {
@@ -683,6 +688,38 @@ export function validateDelegatedGrantChange(params: {
   }
 
   if (params.actorGrant.role === "admin") {
+    if (ROLE_RANK[params.targetUser.accountTier] >= ROLE_RANK.admin) {
+      return {
+        allowed: false,
+        code: "DELEGATION_DENIED",
+        reason: "Admin cannot manage equal or higher tier accounts.",
+      };
+    }
+
+    const currentGrants = (params.currentGrants ?? []).filter(
+      (g) => g.revokedAt === null,
+    );
+    for (const grant of currentGrants) {
+      if (ROLE_RANK[grant.role] >= ROLE_RANK.chief) {
+        return {
+          allowed: false,
+          code: "DELEGATION_DENIED",
+          reason: "Admin cannot manage Owner, Chief, or Admin grants.",
+        };
+      }
+      if (
+        params.actorGrant.scopeType !== "org" &&
+        grant.scopeKey !== params.actorGrant.scopeKey
+      ) {
+        return {
+          allowed: false,
+          code: "DELEGATION_DENIED",
+          reason:
+            "Admin cannot modify or revoke grants outside delegated scope.",
+        };
+      }
+    }
+
     for (const grant of params.proposedGrants) {
       if (ROLE_RANK[grant.role] >= ROLE_RANK.chief) {
         return {

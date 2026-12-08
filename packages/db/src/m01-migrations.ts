@@ -21,8 +21,12 @@ export async function applyM01AuthMigration(
   const sqlText = readM01MigrationSql(workspaceRoot);
   const client = await migratorPool.connect();
   try {
+    await client.query("SELECT pg_advisory_lock(72819402)");
     await client.query(sqlText);
   } finally {
+    await client
+      .query("SELECT pg_advisory_unlock(72819402)")
+      .catch(() => undefined);
     await client.query("RESET ROLE").catch(() => undefined);
     client.release();
   }

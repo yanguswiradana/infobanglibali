@@ -1,0 +1,176 @@
+# M01 security verification and targeted remediation report
+
+**Review target baseline:** `f036c37533ed3ea46805a7c5850fdee9ea532577` (branch `feature/m01-auth-rbac`, Draft PR #9)  
+**Approved `main` baseline:** `5bec9d7eda3b61d0893fc2223011f50851db5c39`  
+**Node / pnpm:** `26.14.0` / `12.25.1` (`better-auth@1.7.29`, `zod@4.6.7`, `drizzle-orm@0.45.4`, PostgreSQL `18.7`)  
+**Review boundary:** Evidence-driven security review and minimal M01-scoped remediation only. Does not merge PR #9, authorize M02, alter production or prototype role models, or constitute independent external acceptance.
+
+---
+
+## 1. Finding matrix
+
+| Finding ID | Category / Title | Severity | Disposition |
+|---|---|---|---|
+| `M01-R01` | Rolling session `expiresAt` extended 12h absolute lifetime (`rememberMe: false` allowed 24h) | High | Confirmed defect — remediated & regression tested |
+| `M01-R02` | `mfaVerifiedAt` inferred from `twoFactorEnabled`; Better Auth allowed `trustDevice`, self-disable, OTP fallback, and session-cookie direct step-up | High | Confirmed defect — remediated & regression tested |
+| `M01-R03` | Pre-transaction authorization without inside-tx lock/revalidation; opposite lock order between grant/policy reduction and proposal approval | High | Confirmed defect — remediated & regression tested |
+| `M01-R04` | Non-atomic `verifyStepUpMfa` failure counter lost concurrent updates and converted infrastructure errors into `INVALID_MFA_CODE` | High | Confirmed defect — remediated & regression tested |
+| `M01-R05` | Denied security audit events written inside rolled-back transactions; expired proposal update rolled back on throw | High | Confirmed defect — remediated & regression tested |
+| `M01-R06` | `bootstrapOwner` lacked one-time enforcement across emails, advisory concurrency lock, and strict password/MFA input validation | High (ops/code-path; not HTTP-exposed) | Confirmed defect — remediated & regression tested |
+| `M01-R07` | Runtime env config defaulted production to HTTP loopback, lacked secret/origin validation, and trusted raw `X-Forwarded-For` headers | Medium–High | Confirmed defect — remediated & regression tested |
+| `M01-R08` | Frontend prototype (`Owner`/`Admin`/`Staff`) vs M01 6-role production matrix (`owner`/`admin`/`chief`/`editor`/`reporter`/`marketing`) | Product-contract alignment | Preserved untouched per scope; owner decision required before M02 |
+| `M01-A01` | Delegated `Admin` could send `grants: []` (or partial lower grants) to wipe/suspend `Owner`/`Chief`/`Admin` or cross-desk grants | High | Confirmed additional defect — remediated & regression tested |
+| `M01-A02` | `listAuditEvents` allowed `editor` (`own`), `chief` (`editorial`), and desk `admin` (`scoped`) to read global org audit history | High | Confirmed additional defect — remediated & regression tested |
+| `M01-A03` | Better Auth `/get-session` and session endpoints accepted `revokedAt != null`, idle-expired, stale-epoch, or suspended sessions; direct `/two-factor/verify-*` HTTP calls skipped step-up lockout | High | Confirmed additional defect — remediated & regression tested |
+| `M01-A04` | `createInvitation` and `putUserGrants` lacked duplicate `(role, scopeKey)` check; `grant_set` reduction hardcoded `version: 2` instead of `version + 1` | Low | Confirmed minor defect — remediated & regression tested |
+
+---
+
+## 2. Preliminary findings analysis (`M01-R01` – `M01-R08`)
+
+### M01-R01 — Absolute session lifetime
+- **Severity:** High
+- **Requirement reference:** `docs/security/SECURITY_BLUEPRINT.md`, `docs/architecture/RBAC_MATRIX.md` ("Idle 30 min/absolute 12h proposed"), `SESSION_ABSOLUTE_LIFETIME_MS` (`43_200_000` ms).
+- **Exact file and line references:**
+  - `packages/auth/src/better-auth.ts` (`session` config & `databaseHooks.session.create.before`: updated at lines 215–252, 412–474; `getStoredSessionStatus`: lines 99–134)
+  - `packages/auth/node_modules/better-auth/dist/api/routes/session.mjs:180-223` & `dist/db/internal-adapter.mjs:341`
+  - `packages/db/src/schema/auth.ts:76` & `infra/postgres/migrations/002-m01-auth-rbac.sql:46,62`
+  - `packages/domain/src/authz.ts:311,409-416`
+  - `packages/auth/src/service.ts:116,1273-1274,1323-1335`
+- **Reproduction evidence:** Verified in Better Auth `1.7.29` `session.mjs:180-223` that `getSession()` slides `sessions.expiresAt` forward to `Date.now() + expiresIn` whenever `now >= expiresAt - expiresIn + updateAge` (`300s`), and `internal-adapter.mjs:341` sets `expiresAt = 86400s` (24h) when `rememberMe: false` is sent to `/api/auth/sign-in/email`.
+- **Root cause:** `private_core.sessions` had only mutable `expires_at`, Better Auth `disableSessionRefresh` was unset, `databaseHooks.session.create.before` did not anchor `expiresAt` to 12h when `dontRememberMe` was passed, and `switchActiveRole` reused mutable `expiresAt`.
+- **Exploitability:** Any staff session hitting `/api/v1/me` or `/api/auth/get-session` at least once every 30 minutes could keep an authenticated session alive indefinitely beyond 12 hours, or obtain a 24-hour cookie via `rememberMe: false`.
+- **Remediation:** Added immutable `absolute_expires_at` (`timestamptz NOT NULL`) to `private_core.sessions` (`002-m01-auth-rbac.sql`, `schema/auth.ts`), enabled `disableSessionRefresh: true` in `createCmsAuth`, anchored and clamped both `expiresAt` and `absoluteExpiresAt` to `now + 12h` on session creation (and rejected `replaceSession` if past `absoluteExpiresAt`), enforced `absoluteExpiresAt <= now` in `validateSessionState` and `getStoredSessionStatus`, and preserved immutable `absoluteExpiresAt` while clamping `Max-Age` in `switchActiveRole`.
+- **Regression test evidence:** `tests/m01-domain-authz.test.ts` and `tests/m01-security-audit.test.ts` (`M01-R01`).
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-R02 — MFA verification assurance
+- **Severity:** High
+- **Requirement reference:** `SECURITY.md`, `docs/architecture/RBAC_MATRIX.md`, `docs/security/SECURITY_TEST_PLAN.md` (`SEC-01`, `SEC-02`), `STEP_UP_FRESHNESS_WINDOW_MS`.
+- **Exact file and line references:**
+  - `packages/auth/src/better-auth.ts` (`twoFactor` options lines 79–91, `hooks.before` lines 277–393, `databaseHooks.session.create.before` lines 412–474)
+  - `packages/auth/node_modules/better-auth/dist/plugins/two-factor/index.mjs:241-312` & `verify-two-factor.mjs:43-61`
+- **Reproduction evidence:** Previously `databaseHooks.session.create.before` set `mfaVerifiedAt: session.mfaVerifiedAt ?? (user.twoFactorEnabled ? now : null)`. Additionally, Better Auth's `twoFactor` plugin allowed `trustDevice: true` (30-day bypass cookie), `/two-factor/disable`, and `/two-factor/verify-*` directly with an active session (skipping `verifyStepUpMfa`).
+- **Root cause:** Inference of step-up verification timestamp from enrollment status (`twoFactorEnabled`), combined with unblocked Better Auth `twoFactor` endpoints (`/two-factor/disable`, `trustDevice`, OTP endpoints).
+- **Exploitability:** Re-creation (`replaceSession`) of a session whose `mfaVerifiedAt` was `null`, or password sign-in via `trust_device`, automatically minted a fresh 5-minute `mfaVerifiedAt = now` without an MFA verification event; any user could also call `POST /api/auth/two-factor/disable` with password to drop mandatory MFA.
+- **Remediation:** Replaced inference in `databaseHooks.session.create.before` so `mfaVerifiedAt` is set to `now` **only** when `context.path` is `/two-factor/verify-totp` or `/two-factor/verify-backup-code`; otherwise explicit `mfaVerifiedAt` (`null` or expired `Date`) is preserved without reset, defaulting to `null`. Blocked `/two-factor/disable`, OTP methods, `trustDevice: true`, `trust_device` cookie handling on `/sign-in/email`, and external HTTP `/two-factor/verify-*` calls when `twoFactorEnabled === true`.
+- **Regression test evidence:** `tests/m01-security-audit.test.ts` (`M01-R02`).
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-R03 — Transactional authorization and concurrency
+- **Severity:** High
+- **Requirement reference:** `docs/architecture/RBAC_MATRIX.md` ("Every action verifies session, grant, authz epoch and object scope; transaction rechecks critical authorization", "Transaction locks account and affected grants...").
+- **Exact file and line references:**
+  - `packages/auth/src/service.ts` (`lockAndAuthorizeInTx`: lines 243–363; `createInvitation`: lines 625–767; `verifyStepUpMfa` commit tx: lines 1122–1168; `switchActiveRole`: lines 1211–1339; `proposeOrApplyGrantChange`: lines 1348–1607; `proposeOrApplyAccountPolicyChange`: lines 1609–1897; `approveAuthorizationChange`: lines 1899–2332)
+- **Reproduction evidence:** Verified via two-connection PostgreSQL lock test in `tests/m01-security-audit.test.ts` (`M01-R03`): previously `createInvitation`, `proposeOrApplyGrantChange`, `proposeOrApplyAccountPolicyChange`, and `approveAuthorizationChange` ran `authorizeCmsOperation` before opening `db.transaction` and never locked/re-read actor `users`, `sessions`, or `activeGrant` inside `tx`. Additionally, `approveAuthorizationChange` locked `authorization_changes` before `users`, the opposite lock order from grant/policy reductions (`users` -> `authorization_changes`).
+- **Root cause:** TOCTOU separation between pre-transaction context load and transaction commit, plus inconsistent table lock acquisition order.
+- **Exploitability:** An actor whose account was suspended, grant revoked, epoch bumped, or session rotated between `requireAuthenticatedSession` and mutation commit could still create invitations, propose grants/policies, or approve escalations; concurrent reduction and approval risked PostgreSQL `40P01` deadlocks.
+- **Remediation:** Added `lockAndAuthorizeInTx` enforcing a strict global lock hierarchy (`users` ordered by ascending UUID -> `sessions` -> `role_grants` ordered by ascending UUID -> `authorization_changes`), re-evaluating `authorizeAction` against locked live rows inside the transaction for every privileged mutation.
+- **Regression test evidence:** `tests/m01-security-audit.test.ts` (`M01-R03`).
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-R04 — Atomic MFA lockout
+- **Severity:** High
+- **Requirement reference:** `docs/security/SECURITY_TEST_PLAN.md` (`SEC-01`), NIST SP 800-63B consecutive failed MFA throttling.
+- **Exact file and line references:**
+  - `packages/auth/src/service.ts` (`verifyStepUpMfa`: lines 934–1176)
+  - `packages/auth/node_modules/@better-auth/drizzle-adapter/dist/index.mjs:499-539` & `better-auth/dist/plugins/two-factor/backup-codes/index.mjs:222-235`
+- **Reproduction evidence:** Confirmed `verifyStepUpMfa` read `twoFactorRow.failedVerificationCount` before calling Better Auth and later executed non-atomic `set({ failedVerificationCount: twoFactorRow.failedVerificationCount + 1 })`, while catching all non-`AuthHttpError` exceptions (including DB errors) as `INVALID_MFA_CODE`. Also verified Better Auth's sign-in `incrementOne` IS atomic in PostgreSQL and backup-code consumption uses compare-and-swap on `backupCodes`, whereas Better Auth skips its own lockout when `isSignIn === false` (active session).
+- **Root cause:** JS read-modify-write race on `auth_two_factors.failed_verification_count` and indiscriminate catch block.
+- **Exploitability:** Concurrent wrong step-up attempts overwrote each other's increments (bypassing the 5-attempt lockout); infrastructure faults falsely incremented lock counters and misreported 5xx failures as `401 INVALID_MFA_CODE`.
+- **Remediation:** Lazily cleared expired locks atomically (`locked_until <= now`), distinguished Better Auth invalid-code `APIError` (`INVALID_CODE` / `INVALID_BACKUP_CODE` / 401), backup-code `409` conflict, `429` rate limits, and unexpected infrastructure faults (`503 MFA_UNAVAILABLE` without counter increment), and used a single atomic PostgreSQL `UPDATE ... SET failed_verification_count = CASE ... + 1, locked_until = CASE ... RETURNING` expression. Re-verified session state inside the reset/stamp transaction.
+- **Regression test evidence:** `tests/m01-security-audit.test.ts` (`M01-R04 & M01-R05`) — 5 concurrent failed attempts hit count=5 and `lockedUntil`, expired lock resets, concurrent backup-code consumption yields 1 success + 1 failure, simulated infra error throws `503 MFA_UNAVAILABLE` with 0 failure increment.
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-R05 — Denied-operation audit durability
+- **Severity:** High
+- **Requirement reference:** `docs/architecture/RBAC_MATRIX.md` ("Audit requester/approver/target... outcome, epoch and request ID, without secret values"), `M01` `AUTH-05`.
+- **Exact file and line references:**
+  - `packages/auth/src/service.ts` (`recordAuditFailClosed`: lines 229–241; sentinel return + post-tx `recordAuditFailClosed(deps.db, ...)` across lines 521–524, 756–760, 919–922, 1165–1168, 1317–1321, 1598–1603, 1888–1893, 2323–2327)
+- **Reproduction evidence:** Previously `switchActiveRole`, `proposeOrApplyGrantChange`, `proposeOrApplyAccountPolicyChange`, and `approveAuthorizationChange` called `recordAuthAuditEvent(tx, { outcome: "denied" })` immediately before throwing inside `deps.db.transaction`, causing PostgreSQL to roll back the denial audit row. Additionally, `approveAuthorizationChange` wrote `decision: 'expired'` inside `tx` before throwing `PROPOSAL_EXPIRED`, rolling back the expiry update.
+- **Root cause:** Writing denial telemetry inside the aborted business transaction rather than an independent transaction boundary.
+- **Exploitability:** Security-relevant denials (self-approval, fixed-role switch attempts, unauthorized delegation) left zero persisted forensic record in `audit.audit_events`.
+- **Remediation:** Refactored transactional rejections to return a non-mutating sentinel so the business transaction makes zero unauthorized changes, while committing denied audit rows via independent `recordAuditFailClosed(deps.db, ...)` before throwing. Committed `decision: 'expired'` + audit on expired proposals prior to throwing `409 PROPOSAL_EXPIRED`. Preserved atomic `tx` audit coupling for allowed state changes so audit unavailability rolls back business mutations (`503 AUDIT_UNAVAILABLE`). Zero secrets or codes appear in errors or audit payloads.
+- **Regression test evidence:** `tests/m01-security-audit.test.ts` (`M01-R04 & M01-R05`) — verifies persisted `denied` audit row after rejected `switchActiveRole` and full transaction rollback on simulated audit outage.
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-R06 — Owner bootstrap lifecycle
+- **Severity:** High (code-path provisioning invariant; not exposed on any HTTP route)
+- **Requirement reference:** `docs/architecture/RBAC_MATRIX.md` ("First Owner bootstrap out-of-band audited; if independent Owner unavailable, elevation waits for separately authorized recovery procedure, never hidden bypass").
+- **Exact file and line references:**
+  - `packages/auth/src/service.ts:402-529`, `packages/validation/src/authz.ts:20-35`, `apps/cms/src/app/api/**`
+- **Reproduction evidence:** Inspected `bootstrapOwner` and all routes under `apps/cms/src/app/api/**`. No public/HTTP route exposes `bootstrapOwner`. However, `bootstrapOwner` previously only checked `eq(users.email, normalizedEmail)` without checking if an owner/user already existed, had no concurrency lock, and lacked input validation (`password >= 12`, valid email, non-empty `totpSecret` and `backupCodes`).
+- **Root cause:** Email-only uniqueness check instead of global one-time initialization lock + Zod input schema.
+- **Exploitability:** Any internal caller or script with access to `bootstrapOwner` could repeatedly provision additional switch-eligible `owner` accounts with arbitrary emails or weak passwords, bypassing dual-owner controls.
+- **Remediation:** Enforced strict `bootstrapOwnerSchema` (`422 VALIDATION_ERROR`), acquired transaction-scoped PostgreSQL advisory lock `pg_advisory_xact_lock(72819401)`, checked for any existing row in `private_core.users`, rejected subsequent/concurrent calls with `409 BOOTSTRAP_ALREADY_INITIALIZED`, and recorded durable `denied` audit events.
+- **Regression test evidence:** `tests/m01-auth-rbac.test.ts` and `tests/m01-security-audit.test.ts` (`M01-R06`) verify invalid inputs, sequential repeat rejection, and concurrent race serialization (`1` success, `1` `409`).
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-R07 — Runtime configuration and secure cookies
+- **Severity:** Medium–High
+- **Requirement reference:** `docs/security/SECURITY_BLUEPRINT.md`, `SECURITY.md`, HTTP transport security & deployment isolation.
+- **Exact file and line references:**
+  - `apps/cms/src/lib/runtime.ts:24-92`, `packages/auth/src/security.ts:40-189`, `packages/auth/src/better-auth.ts:70-80,253-275`, `apps/cms/src/app/api/v1/session/active-role/route.ts:11-15`
+- **Reproduction evidence:** Previously `createCmsRuntimeFromEnv` defaulted `CMS_BASE_URL` to `http://127.0.0.1:3002` even when `NODE_ENV=production`, accepted `http://` for non-loopback hosts, accepted single-character secrets, passed wildcard `CMS_TRUSTED_ORIGINS` unchecked into Better Auth, left Better Auth's default `x-forwarded-for` rate-limit extraction enabled, and read raw `x-forwarded-for` directly in `/api/v1/session/active-role`.
+- **Root cause:** Missing runtime/startup configuration validation and implicit proxy header trust.
+- **Exploitability:** Misconfigured deployments could serve unencrypted HTTP CMS cookies without `Secure`, accept weak HMAC secrets or wildcard `Origin` headers, or allow attackers to bypass IP rate-limiting via spoofed `X-Forwarded-For` headers.
+- **Remediation:** Implemented `validateCmsAuthConfig` (enforced in both `createCmsRuntimeFromEnv` and `createCmsAuth`) requiring `>= 32` high-entropy secrets, strict wildcard-free origins, HTTPS on all non-loopback hosts, explicit HTTPS `CMS_BASE_URL` + `Secure` cookies in production (preserving loopback HTTP for local development), explicit `CMS_TRUST_PROXY_HEADERS === "true"` opt-in (default `false`) disabling Better Auth's `x-forwarded-for` lookup unless explicitly enabled, and `resolveTrustedClientIp` in `active-role/route.ts`.
+- **Regression test evidence:** `tests/m01-security-audit.test.ts` (`M01-R07`) and `grep` verification of zero CMS secret/auth/DB imports in `apps/portal` and `apps/worker`.
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-R08 — Production role contract discrepancy
+- **Severity:** Product-contract alignment (informational blocker before M02)
+- **Requirement reference:** `docs/design/FRONTEND_PROTOTYPE_PLAN.md` (`FE-02` R09), `docs/architecture/RBAC_MATRIX.md`.
+- **Exact file and line references:** `apps/demo` (`Owner`/`Admin`/`Staff` role representation) vs `packages/domain/src/authz.ts:1-8` (`owner`, `admin`, `chief`, `editor`, `reporter`, `marketing`).
+- **Evidence:** Confirmed both role models coexist separately: `apps/demo` remains isolated from production `@ibb/*` auth/DB packages per `check:demo-isolation`.
+- **Remediation:** Neither model altered per M01 review scope; documented as an explicit owner product-contract decision required before M02 (`CMS Workspace`) integration.
+- **Final disposition:** Preserved untouched — documented alignment item for owner decision before M02.
+
+---
+
+## 3. Additional security findings beyond preliminary list (`M01-A01` – `M01-A04`)
+
+### M01-A01 — Delegated `Admin` grant wipe / upward revocation (`validateDelegatedGrantChange`)
+- **Severity:** High
+- **Requirement reference:** `docs/architecture/RBAC_MATRIX.md` lines 6 & 45 ("Admin grant management limited to explicitly delegated scopes and allowed lower roles... No self-grant or equal/higher grant management by A").
+- **Exact file and line references:** `packages/domain/src/authz.ts:654-738`, `packages/auth/src/service.ts:1415-1421,2144-2150`.
+- **Reproduction evidence:** Submitting `grants: []` (or omitting higher-role/cross-desk grants) in `PUT /api/v1/users/:id/grants` caused `validateDelegatedGrantChange` to loop zero times over `proposedGrants` and return `{ allowed: true }`, allowing a desk `Admin` to trigger `isGrantSetReductionOnly` and suspend `Owner`/`Chief`/`Admin` accounts or strip cross-desk grants.
+- **Remediation:** Passed live `currentGrants` into `validateDelegatedGrantChange` and blocked `admin` actors from managing `owner`/`admin` tiers or adding/removing any grant with `ROLE_RANK >= chief` or outside `actorGrant.scopeKey`.
+- **Regression test evidence:** `tests/m01-domain-authz.test.ts` and `tests/m01-security-audit.test.ts` (`Section 4`, exercising real `putGrantsRoute`).
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-A02 — Over-broad audit visibility for `editor`, `chief`, and desk `admin`
+- **Severity:** High
+- **Requirement reference:** `docs/architecture/RBAC_MATRIX.md` line 37 (`system.health/audit.read`: `O scoped`, `A scoped`, `C editorial`, `E own`, `R own`, `M own`).
+- **Exact file and line references:** `packages/auth/src/service.ts:2334-2401`.
+- **Reproduction evidence:** Previously `isOwnOnly` listed only `reporter` and `marketing`, returning every org-wide audit row (including `user.bootstrap_owner` and Owner account-policy approvals) to `editor`, `chief`, and desk-scoped `admin`.
+- **Remediation:** Restricted `editor` alongside `reporter`/`marketing` to `own` (`actorUserId = ctx.actor.id`), restricted `chief` to own + editorial target types (`article`, `media`, `taxonomy`, `layout`, `complaint`, `legal`, `editorial_profile`), and restricted desk-scoped `admin` to own + matching `scopeKey` metadata.
+- **Regression test evidence:** `tests/m01-security-audit.test.ts` (`Section 4`).
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-A03 — Better Auth session lifecycle parity & direct HTTP step-up bypass
+- **Severity:** High
+- **Requirement reference:** `docs/architecture/RBAC_MATRIX.md`, `SECURITY_TEST_PLAN.md` (`SEC-01`, `SEC-02`).
+- **Exact file and line references:** `packages/auth/src/better-auth.ts:99-134,277-409`.
+- **Reproduction evidence:** Better Auth's built-in `/get-session`, `/update-session`, `/change-password`, `/two-factor/*`, and session management endpoints only check `sessions.expiresAt` and skip `revokedAt`, idle timeout, `authzEpoch`, and `user.status`; furthermore, Better Auth's `totp` & `backup-code` plugins skip lockout when `session` already exists.
+- **Remediation:** Added `hooks.before` and `hooks.after` (for HTTP requests) enforcing `getStoredSessionStatus` (`revokedAt === null`, `absoluteExpiresAt > now`, `lastActivityAt` within 30m idle window, `authzEpoch` match, `user.status === 'active'`), enforced clock-aware pre-check of `lockedUntil` during sign-in challenges, and blocked external HTTP `/two-factor/verify-*` when `twoFactorEnabled === true` (requiring `/api/v1/session/step-up`).
+- **Regression test evidence:** `tests/m01-security-audit.test.ts` (`M01-R01`, `M01-R02`, `Section 4` via `betterAuthGetRoute` / `betterAuthPostRoute`).
+- **Final disposition:** Confirmed defect — remediated and verified locally.
+
+### M01-A04 — Duplicate grant entries & hardcoded grant version on reduction
+- **Severity:** Low
+- **Requirement reference:** `infra/postgres/migrations/002-m01-auth-rbac.sql:34-36`, optimistic concurrency versioning.
+- **Exact file and line references:** `packages/validation/src/authz.ts:20-29,57-76,120-126`, `packages/auth/src/service.ts:606-618,1356-1368,1445`.
+- **Remediation:** Rejected duplicate `(role, scopeKey)` entries with clean `422` validation/domain errors instead of PostgreSQL unique index `500` errors, and replaced hardcoded `version: 2` in `proposeOrApplyGrantChange` reduction with `existingRow.version + 1`.
+- **Final disposition:** Confirmed minor defect — remediated and verified locally.
+
+---
+
+## 4. Controls verified sound without material defect
+
+- **Public signup disablement:** `disableSignUp: true` in `createCmsAuth` verified returning `>= 400` on `/api/auth/sign-up/email`.
+- **Invitation secrecy & replay lock:** Invitations store SHA-256 `token_hash` only (`private_core.user_invitations`) and lock with `FOR UPDATE`; expired, revoked, or re-accepted tokens fail cleanly and are now audited.
+- **Request validation & mass assignment:** Strict Zod schemas (`@ibb/validation`) reject unknown keys (`422`) across CMS v1 API routes; Better Auth `additionalFields` mark `status`, `accountTier`, `switchEligible`, `homeGrantId`, `authzEpoch`, `version`, `activeGrantId`, `mfaVerifiedAt`, `absoluteExpiresAt`, `revokedAt` as `input: false`.
+- **CSRF / Origin / Cache & Security headers:** `assertSameOriginAndCsrf` validates `Sec-Fetch-Site` and `Origin`/`Referer` against concrete allowlist origins on all mutating HTTP verbs; `http.ts`, `[...all]/route.ts`, and `apps/cms/next.config.ts` enforce `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+- **PostgreSQL privilege isolation & `SECURITY DEFINER` safety:** `002-m01-auth-rbac.sql` assigns ownership to non-login roles (`core_owner`, `audit_owner`), locks `audit.record_auth_event` `search_path = pg_catalog, audit`, denies `UPDATE`/`DELETE`/`TRUNCATE` on `audit.audit_events` to `cms_runtime`, denies `SELECT` on `audit.audit_events` to `audit_writer`, and denies all M01 private/audit schema access (`SQLSTATE 42501`) to `portal_reader` and `worker_publisher`.
+- **Application & demo isolation:** Verified zero references to `@ibb/auth`, `CMS_AUTH_SECRET`, `BETTER_AUTH_SECRET`, or `CMS_RUNTIME_DATABASE_URL` in `apps/portal` and `apps/worker`; `check:demo-isolation` passes.

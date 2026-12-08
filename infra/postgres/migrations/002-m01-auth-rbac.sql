@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS private_core.sessions (
   user_id uuid NOT NULL REFERENCES private_core.users(id) ON DELETE RESTRICT,
   token text NOT NULL UNIQUE,
   expires_at timestamptz NOT NULL,
+  absolute_expires_at timestamptz NOT NULL DEFAULT (now() + interval '12 hours'),
   ip_address text,
   user_agent text,
   active_grant_id uuid REFERENCES private_core.role_grants(id) ON DELETE RESTRICT,
@@ -56,6 +57,9 @@ CREATE TABLE IF NOT EXISTS private_core.sessions (
 
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx
   ON private_core.sessions (user_id);
+
+ALTER TABLE private_core.sessions
+  ADD COLUMN IF NOT EXISTS absolute_expires_at timestamptz NOT NULL DEFAULT (now() + interval '12 hours');
 
 CREATE TABLE IF NOT EXISTS private_core.auth_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
