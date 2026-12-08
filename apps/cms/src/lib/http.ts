@@ -1,0 +1,119 @@
+import "server-only";
+
+import { NextResponse } from "next/server";
+import {
+  AuthHttpError,
+  assertSameOriginAndCsrf,
+  createRequestId,
+  type AuthenticatedContext,
+} from "@ibb/auth";
+import type { ZodType } from "@ibb/validation";
+import { getCmsRuntime, type CmsRuntime } from "./runtime";
+
+function jsonHeaders(extra?: HeadersInit): Headers {
+  const headers = new Headers(extra);
+  headers.set("Cache-Control", "private, no-store");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return headers;
+}
+
+export function jsonSuccess<T>(
+  data: T,
+  requestId: string,
+  status: number = 200,
+  extraHeaders?: HeadersInit,
+): NextResponse {
+  return NextResponse.json(
+    { data, meta: { requestId } },
+    { status, headers: jsonHeaders(extraHeaders) },
+  );
+}
+
+export function jsonError(
+  status: number,
+  code: string,
+  message: string,
+  requestId: string,
+  fieldErrors?: Record<string, string[]>,
+): NextResponse {
+  return NextResponse.json(
+    {
+      error: {
+        code,
+        message,
+        ...(fieldErrors ? { fieldErrors } : {}),
+      },
+      meta: { requestId },
+    },
+    { status, headers: jsonHeaders() },
+  );
+}
+
+export async function parseJsonBody<T>(
+  request: Request,
+  schema: ZodType<T>,
+): Promise<T> {
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    throw new AuthHttpError(400, "MALFORMED_JSON", "Invalid JSON body.");
+  }
+
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of parsed.error.issues) {
+      const key = issue.path.length > 0 ? issue.path.join(".") : "_root";
+      fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+    }
+    throw new AuthHttpError(
+      422,
+      "VALIDATION_ERROR",
+      "Request validation failed.",
+      fieldErrors,
+    );
+  }
+  return parsed.data;
+}
+
+export async function withCmsRoute(
+  request: Request,
+  handler: (context: {
+    runtime: CmsRuntime;
+    requestId: string;
+    requireAuth: () => Promise<AuthenticatedContext>;
+  }) => Promise<NextResponse>,
+  runtimeOverride?: CmsRuntime,
+): Promise<NextResponse> {
+  const requestId = createRequestId(request.headers);
+  try {
+    const runtime = runtimeOverride ?? getCmsRuntime();
+    assertSameOriginAndCsrf(request, runtime.allowedOrigins);
+    return await handler({
+      runtime,
+      requestId,
+      requireAuth: () =>
+        runtime.authService.requireAuthenticatedSession(
+          request.headers,
+          requestId,
+        ),
+    });
+  } catch (error) {
+    if (error instanceof AuthHttpError) {
+      return jsonError(
+        error.status,
+        error.code,
+        error.message,
+        requestId,
+        error.fieldErrors,
+      );
+    }
+    return jsonError(
+      500,
+      "INTERNAL_ERROR",
+      "An internal error occurred.",
+      requestId,
+    );
+  }
+}

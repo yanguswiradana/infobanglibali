@@ -1,7 +1,18 @@
 import "server-only";
 
-import { drizzle } from "drizzle-orm/node-postgres";
+import { sql } from "drizzle-orm";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import * as authSchema from "./schema/auth.js";
+
+export * from "./schema/auth.js";
+export * from "./m01-migrations.js";
+
+export const cmsSchema = {
+  ...authSchema,
+};
+
+export type CmsDatabase = NodePgDatabase<typeof cmsSchema>;
 
 export function createServerDatabasePool(connectionString: string) {
   const pool = new Pool({
@@ -10,5 +21,37 @@ export function createServerDatabasePool(connectionString: string) {
     application_name: "ibb-foundation",
   });
 
-  return { db: drizzle(pool), pool };
+  return { db: drizzle(pool, { schema: cmsSchema }), pool };
+}
+
+export interface AuditEventInput {
+  actorUserId: string | null;
+  actorActiveGrantId: string | null;
+  actorActiveRole: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  outcome: "allowed" | "denied" | "error";
+  traceId: string;
+  redactedDiff: Record<string, unknown>;
+}
+
+export async function recordAuthAuditEvent(
+  executor: Pick<CmsDatabase, "execute">,
+  event: AuditEventInput,
+): Promise<void> {
+  const diffJson = JSON.stringify(event.redactedDiff);
+  await executor.execute(
+    sql`SELECT audit.record_auth_event(
+      ${event.actorUserId}::uuid,
+      ${event.actorActiveGrantId}::uuid,
+      ${event.actorActiveRole}::text,
+      ${event.action}::text,
+      ${event.targetType}::text,
+      ${event.targetId}::text,
+      ${event.outcome}::text,
+      ${event.traceId}::text,
+      ${diffJson}::jsonb
+    )`,
+  );
 }
