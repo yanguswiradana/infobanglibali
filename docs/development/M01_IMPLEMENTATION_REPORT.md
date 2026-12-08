@@ -29,6 +29,30 @@
   - `apps/cms/src/app/api/v1/audit/route.ts`
   - All routes return `{ data, meta: { requestId } }` / `{ error: { code, message, fieldErrors? }, meta: { requestId } }` with `Cache-Control: private, no-store` and CSRF/origin enforcement.
 
+## Clean CI remediation — 2026-12-09
+
+### Original hosted CI failures (`76e63f32ac7ca81a0bbbe4c5358c240adbab920d`)
+- **Frontend Prototype (`demo`):** [run 48084958529](https://github.com/yanguswiradana/infobanglibali/actions/runs/48084958529/job/147542854867) — failed at `pnpm typecheck` (`packages/validation typecheck: src/authz.ts(2,51): error TS2307: Cannot find module '@ibb/domain' or its corresponding type declarations.`)
+- **M00 Foundation (`foundation`):** [run 48084958609](https://github.com/yanguswiradana/infobanglibali/actions/runs/48084958609/job/147542851744) — failed with the same `TS2307` error.
+- **M01 Auth and RBAC (`m01-auth-rbac`):** [run 48084959163](https://github.com/yanguswiradana/infobanglibali/actions/runs/48084959163/job/147542851423) — failed with the same `TS2307` error.
+
+### Confirmed root cause and clean-checkout reproduction
+- All workspace packages (`packages/*`) declare compiled `./dist/*.d.ts` and `./dist/*.js` entry points in `package.json` `exports`. Prior to M01, no `packages/*` depended on another `@ibb/*` workspace package, so `pnpm --recursive --if-present typecheck` (`tsc -p tsconfig.json --noEmit`) succeeded without emitted declarations. Once `@ibb/validation` imported `@ibb/domain` and `@ibb/auth` imported `@ibb/db`, `@ibb/domain`, `@ibb/observability`, and `@ibb/validation`, running `--noEmit` in a clean checkout left `packages/*/dist/` absent, breaking downstream declaration resolution.
+- **Reproduced locally:** In a clean `git clone` of `76e63f32ac7ca81a0bbbe4c5358c240adbab920d` (zero `dist/`, `.next/`, `.tsbuildinfo`, or cached `node_modules`) using Node `v26.14.0` and pnpm `12.25.1`, `pnpm install --frozen-lockfile --strict-peer-dependencies && pnpm typecheck` reproduced the exact `packages/validation` `TS2307` failure (`Cannot find module '@ibb/domain'`).
+
+### Selected correction and rationale
+- Updated root `package.json` `"typecheck"` script to:
+  `pnpm --filter "./packages/*" build && pnpm --recursive --if-present typecheck`
+- **Rationale:** Building `./packages/*` via `pnpm` runs `tsc -p tsconfig.json` across all internal workspace packages in topological dependency order, enforcing full strict type checking while emitting `./dist/*.d.ts` declarations required by package `"exports"` before recursive `typecheck` checks all packages and apps (`apps/portal`, `apps/cms`, `apps/worker`, `apps/demo`). Compared to converting the entire repository to TypeScript project references (`composite: true`), this preserves `tsconfig.base.json`, Next.js app configs, `apps/demo` isolation, and strict compiler flags with a minimal single-line script change.
+
+### Regression coverage and local verification
+- Added `tests/workspace-typecheck.test.ts` (wired into root `pnpm test`) to verify root `typecheck` build ordering, strict `tsconfig.base.json` flags, zero tracked `dist`/`.next`/`.tsbuildinfo` artifacts, acyclic workspace dependency graph, and clean topological `tsc` declaration emission across all `packages/*`.
+- Verified locally after remediation (`Node v26.14.0`, `pnpm 12.25.1`): `pnpm install --frozen-lockfile --strict-peer-dependencies`, `pnpm format:check`, `git diff --check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (`86/86` across `boundaries`, `local-env-scope`, `workspace-typecheck`), `pnpm test:m01` (`6` unit + `2` PostgreSQL integration suites), `pnpm test:database` (`12/12` on fresh disposable M00 PostgreSQL 18.7), `pnpm test:demo` (`25/25`), `pnpm check:demo-isolation`, `NEXT_TELEMETRY_DISABLED=1 pnpm demo:build`, `pnpm test:demo-headers` (`8` routes, `5` assets), `pnpm test:demo-artifact` (`6` traces, `1,501` references, `9` assets), independent builds of `@ibb/portal...`, `@ibb/cms...`, and `@ibb/worker...`, `pnpm audit --audit-level high` (`0` high/critical; `1` low dev-only `minimatch`), Gitleaks (`207` commits, `0` leaks), and Semgrep CE `p/default` (`204` files, `252` rules, `0` findings).
+
+## Product-contract alignment note (required before M02)
+
+- **Role model discrepancy:** The isolated frontend prototype (`apps/demo`, FE R09) displays three roles (**Owner**, **Admin**, **Staff**), whereas M01 production auth/RBAC implements the six-role contract in `docs/architecture/RBAC_MATRIX.md` (**`owner`**, **`admin`**, **`chief`**, **`editor`**, **`reporter`**, **`marketing`**). Neither role model was altered during this CI remediation; this product-contract alignment question must be resolved explicitly before M02 (`CMS Workspace`) integration.
+
 ## Risks, limitations, and rollback
 
 - **Local synthetic scope:** Tested against disposable PostgreSQL 18.7 (`compose.yaml`) with synthetic users and secrets. No production deployment, hosted email delivery, or client staffing roster is configured (`CLIENT_OPEN_ITEMS.md` C04 remains open).
