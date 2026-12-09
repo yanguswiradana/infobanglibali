@@ -28,3 +28,6 @@
 - [x] M01 (`AUTH-01`–`AUTH-05`) initial security review (`M01-R01`–`R07`, `A01`–`A04`), final security closeout (`F01`–`F04`), UI/UX mobile right-side drawer revision (`2171e3f9`), and **M01-RA three-role (`owner`, `admin`, `staff`) & single-Owner governance alignment** (`D024`, `RA-01`–`RA-07`) implemented and locally verified in `docs/development/M01_IMPLEMENTATION_REPORT.md` and `docs/development/M01_SECURITY_REVIEW.md`
 - [ ] Independent final acceptance review and owner merge decision of PR #9 (`M01-RA`; M02–M14 NOT STARTED)
 M00 PR #6 merged and verified. No production product features implemented. The FE demo is isolated and synthetic. Product browser E2E, provider production contracts, production performance testing, deployed-service DAST and full product ASVS verification remain deferred to the milestones that add those surfaces. No production deployment, paid service activation or real client data is involved. No verified visual benchmark for Kabar Bali Terkini; prior retrieval returned 403. Targets are unvalidated. See client open items.
+
+- [x] M01 merged via PR #9; see [closeout](../decisions/M01_CLOSEOUT.md).
+- [ ] M02 implementation and independent acceptance; see [authorization](../decisions/M02_AUTHORIZATION.md).

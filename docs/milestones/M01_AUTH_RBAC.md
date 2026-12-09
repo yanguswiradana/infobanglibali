@@ -1,5 +1,5 @@
 # M01 — Auth/RBAC (Aligned to Three-Role Single-Owner Contract D024 / M01-RA)
-Status: IN PROGRESS (feature/m01-auth-rbac; Draft PR #9). P0. Owner: development team. Dependencies: M00.
+Status: MERGED (PR #9; see ../decisions/M01_CLOSEOUT.md). P0. Owner: development team. Dependencies: M00.
 ## Tasks
 AUTH-01 invitation, first-Admin initial ceremony, and session lifecycle; AUTH-02 MFA/recovery and secure sessions; AUTH-03 explicit grant registry, single-Owner DB invariants, and object scope; AUTH-04 Owner-only active role switch (fixed Admin/Staff), step-up, rotation and epoch; AUTH-05 server DAL guards, single-Owner + distinct eligible Admin confirmation governance, and durable audit.
 ## Exit and acceptance
