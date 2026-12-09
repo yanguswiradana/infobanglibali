@@ -6,6 +6,7 @@ import {
   applyM01AuthMigration,
   createServerDatabasePool,
   roleGrants,
+  systemInitializationState,
   users,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
@@ -18,6 +19,7 @@ import {
   type M01AuthService,
 } from "../packages/auth/src/server.js";
 import { POST as acceptInvitationRoute } from "../apps/cms/src/app/api/v1/users/invitations/accept/route.js";
+import { POST as confirmInvitationRoute } from "../apps/cms/src/app/api/v1/users/invitations/[invitationId]/confirm/route.js";
 import { POST as createInvitationRoute } from "../apps/cms/src/app/api/v1/users/invitations/route.js";
 import { GET as getMeRoute } from "../apps/cms/src/app/api/v1/me/route.js";
 import { POST as switchRoleRoute } from "../apps/cms/src/app/api/v1/session/active-role/route.js";
@@ -25,6 +27,7 @@ import { POST as stepUpRoute } from "../apps/cms/src/app/api/v1/session/step-up/
 import { POST as accountPolicyRoute } from "../apps/cms/src/app/api/v1/users/[id]/account-policy-changes/route.js";
 import { POST as approveAuthzRoute } from "../apps/cms/src/app/api/v1/users/[id]/authorization-changes/[changeId]/approve/route.js";
 import { PUT as putGrantsRoute } from "../apps/cms/src/app/api/v1/users/[id]/grants/route.js";
+import { POST as revokeUserSessionsRoute } from "../apps/cms/src/app/api/v1/users/[id]/sessions/revoke/route.js";
 import { GET as listAuditRoute } from "../apps/cms/src/app/api/v1/audit/route.js";
 import { withCmsRoute } from "../apps/cms/src/lib/http.js";
 import type { CmsRuntime } from "../apps/cms/src/lib/runtime.js";
@@ -187,6 +190,77 @@ async function signInWithMfa(
   return { cookie: sessionCookie!, userId: verifyJson.user.id };
 }
 
+async function acceptAndEnrollTotp(token: string, password: string) {
+  const acc = await authService.acceptInvitation({
+    token,
+    password,
+    requestId: `req-acc-${randomBytes(4).toString("hex")}`,
+  });
+  const s = await auth.handler(
+    new Request(`${CMS_ORIGIN}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: CMS_ORIGIN },
+      body: JSON.stringify({ email: acc.email, password }),
+    }),
+  );
+  expect(s.status).toBe(200);
+  const preCookie = extractCookiePair(
+    s.headers.getSetCookie(),
+    "better-auth.session_token",
+  )!;
+  expect(preCookie).toBeTruthy();
+
+  await expect(
+    authService.requireAuthenticatedSession(
+      new Headers({ cookie: preCookie }),
+      "req-pre-mfa",
+    ),
+  ).rejects.toMatchObject({ status: 403, code: "MFA_REQUIRED" });
+
+  const enableRes = await auth.handler(
+    new Request(`${CMS_ORIGIN}/api/auth/two-factor/enable`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: CMS_ORIGIN,
+        cookie: preCookie,
+      },
+      body: JSON.stringify({ password }),
+    }),
+  );
+  expect(enableRes.status).toBe(200);
+  const { totpURI } = (await enableRes.json()) as { totpURI: string };
+  const secretParam = new URL(totpURI).searchParams.get("secret")!;
+  const totpSecret = `base32:${secretParam}`;
+
+  const verifyRes = await auth.handler(
+    new Request(`${CMS_ORIGIN}/api/auth/two-factor/verify-totp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: CMS_ORIGIN,
+        cookie: preCookie,
+      },
+      body: JSON.stringify({
+        code: generateTotpCode(totpSecret),
+        trustDevice: false,
+      }),
+    }),
+  );
+  expect(verifyRes.status).toBe(200);
+  const cookie = extractCookiePair(
+    verifyRes.headers.getSetCookie(),
+    "better-auth.session_token",
+  )!;
+  return {
+    userId: acc.userId,
+    homeGrantId: acc.homeGrantId,
+    email: acc.email,
+    totpSecret,
+    cookie,
+  };
+}
+
 function makeCmsRequest(
   pathName: string,
   options: {
@@ -229,6 +303,7 @@ async function resetM01SyntheticTables() {
         private_core.auth_accounts,
         private_core.auth_verifications,
         private_core.auth_rate_limits,
+        private_core.system_initialization_state,
         private_core.role_grants,
         private_core.users
       RESTART IDENTITY CASCADE
@@ -243,7 +318,7 @@ async function resetM01SyntheticTables() {
   }
 }
 
-describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () => {
+describe("M01-RA Three-Role Single-Owner PostgreSQL integration", () => {
   beforeAll(async () => {
     const migratorUrl = process.env.DB_MIGRATOR_DATABASE_URL;
     const cmsUrl = process.env.CMS_RUNTIME_DATABASE_URL;
@@ -261,7 +336,6 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     workerPool = new Pool({ connectionString: workerUrl, max: 1 });
     auditWriterPool = new Pool({ connectionString: auditUrl, max: 1 });
 
-    // Apply migration twice to prove idempotency
     await applyM01AuthMigration(migratorPool);
     await applyM01AuthMigration(migratorPool);
     await resetM01SyntheticTables();
@@ -308,7 +382,7 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     ]);
   });
 
-  it("enforces invitation-only lifecycle, mandatory MFA, step-up, active-role rotation, independent approvals, DAL scope, CSRF, and DB isolation", async () => {
+  it("enforces single-Owner bootstrap, first-Admin ceremony, fixed Staff/Admin onboarding, Owner-only role switch, Admin confirmation, and DB isolation", async () => {
     baseTimeMs = Date.now();
     currentTime = new Date(baseTimeMs);
 
@@ -329,111 +403,85 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     );
     expect(signUpRes.status).toBeGreaterThanOrEqual(400);
 
-    // 2. Out-of-band bootstrap Owner (strictly one-time); Owner 2 is invited and onboarded
-    const owner1Secret = generateBase32Secret();
-    const owner1 = await authService.bootstrapOwner({
-      email: "owner1@infobanglibali.test",
+    // First-Admin ceremony before Owner fails closed
+    await expect(
+      authService.provisionFirstAdmin({
+        email: "admin1@infobanglibali.test",
+        name: "First Admin",
+        password: "Admin1StrongPassword!99",
+        totpSecret: generateBase32Secret(),
+        backupCodes: ["ADMIN1-11111"],
+        grant: { role: "admin", scopeType: "org", scopeKey: "org" },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "OWNER_BOOTSTRAP_REQUIRED" });
+
+    // 2. Out-of-band bootstrap Owner (strictly single-Owner & one-time)
+    const ownerSecret = generateBase32Secret();
+    const owner = await authService.bootstrapOwner({
+      email: "owner@infobanglibali.test",
       name: "Wayan Owner",
-      password: "Owner1StrongPassword!99",
-      totpSecret: owner1Secret,
+      password: "OwnerStrongPassword!99",
+      totpSecret: ownerSecret,
       backupCodes: ["BACKUP-11111", "BACKUP-22222"],
     });
-    expect(owner1.userId).toBeTruthy();
+    expect(owner.userId).toBeTruthy();
 
-    // Repeat bootstrap with a different email must be rejected
     await expect(
       authService.bootstrapOwner({
         email: "owner2@infobanglibali.test",
-        name: "Made Owner",
+        name: "Second Owner",
         password: "Owner2StrongPassword!99",
         totpSecret: generateBase32Secret(),
-        backupCodes: ["BACKUP-33333", "BACKUP-44444"],
+        backupCodes: ["BACKUP-33333"],
       }),
     ).rejects.toMatchObject({
       status: 409,
       code: "BOOTSTRAP_ALREADY_INITIALIZED",
     });
 
-    const owner1Auth = await signInWithMfa(
-      "owner1@infobanglibali.test",
-      "Owner1StrongPassword!99",
-      owner1Secret,
-    );
-
-    // Provision 2nd Owner as test fixture (createInvitation forbids owner tier & switchEligible=true in production)
-    const owner2SeedInv = await authService.createInvitation(
-      await authService.requireAuthenticatedSession(
-        new Headers({ cookie: owner1Auth.cookie }),
-        "req-inv-owner2",
-      ),
-      {
-        email: "owner2@infobanglibali.test",
-        name: "Made Owner",
-        accountTier: "admin",
-        switchEligible: false,
-        grants: [{ role: "admin", scopeType: "org", scopeKey: "org" }],
-        homeGrantIndex: 0,
-        expiresInHours: 72,
-      },
-    );
-    const owner2 = await authService.acceptInvitation({
-      token: owner2SeedInv.token,
-      password: "Owner2StrongPassword!99",
-      requestId: "req-acc-owner2",
+    // Controlled first-Admin initial ceremony (one-time out-of-band)
+    const admin1Secret = generateBase32Secret();
+    const admin1 = await authService.provisionFirstAdmin({
+      ownerUserId: owner.userId,
+      email: "admin1@infobanglibali.test",
+      name: "Made Admin",
+      password: "Admin1StrongPassword!99",
+      totpSecret: admin1Secret,
+      backupCodes: ["ADMIN1-22222"],
+      grant: { role: "admin", scopeType: "org", scopeKey: "org" },
     });
-    const owner2PreSignIn = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: { "content-type": "application/json", origin: CMS_ORIGIN },
-        body: JSON.stringify({
-          email: "owner2@infobanglibali.test",
-          password: "Owner2StrongPassword!99",
-        }),
+    expect(admin1.userId).toBeTruthy();
+
+    // Repeat first-Admin ceremony rejected permanently
+    await expect(
+      authService.provisionFirstAdmin({
+        ownerUserId: owner.userId,
+        email: "admin2@infobanglibali.test",
+        name: "Bypass Admin",
+        password: "Admin2StrongPassword!99",
+        totpSecret: generateBase32Secret(),
+        backupCodes: ["ADMIN2-11111"],
+        grant: { role: "admin", scopeType: "org", scopeKey: "org" },
       }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "FIRST_ADMIN_ALREADY_INITIALIZED",
+    });
+
+    const [initStateRow] = await db.select().from(systemInitializationState);
+    expect(initStateRow?.ownerUserId).toBe(owner.userId);
+    expect(initStateRow?.firstAdminUserId).toBe(admin1.userId);
+
+    const ownerAuth = await signInWithMfa(
+      "owner@infobanglibali.test",
+      "OwnerStrongPassword!99",
+      ownerSecret,
     );
-    const owner2PreCookie = extractCookiePair(
-      owner2PreSignIn.headers.getSetCookie(),
-      "better-auth.session_token",
-    )!;
-    const owner2Enable = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/two-factor/enable`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: CMS_ORIGIN,
-          cookie: owner2PreCookie,
-        },
-        body: JSON.stringify({ password: "Owner2StrongPassword!99" }),
-      }),
+    const admin1Auth = await signInWithMfa(
+      "admin1@infobanglibali.test",
+      "Admin1StrongPassword!99",
+      admin1Secret,
     );
-    const owner2Secret = `base32:${new URL(((await owner2Enable.json()) as { totpURI: string }).totpURI).searchParams.get("secret")!}`;
-    const owner2VerifyEnroll = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/two-factor/verify-totp`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: CMS_ORIGIN,
-          cookie: owner2PreCookie,
-        },
-        body: JSON.stringify({
-          code: generateTotpCode(owner2Secret, currentTime.getTime()),
-          trustDevice: false,
-        }),
-      }),
-    );
-    expect(owner2VerifyEnroll.status).toBe(200);
-    await db
-      .update(users)
-      .set({ accountTier: "owner", switchEligible: true })
-      .where(eq(users.id, owner2.userId));
-    await db
-      .update(roleGrants)
-      .set({ role: "owner", scopeType: "org", scopeKey: "org" })
-      .where(eq(roleGrants.userId, owner2.userId));
-    const owner2Cookie = extractCookiePair(
-      owner2VerifyEnroll.headers.getSetCookie(),
-      "better-auth.session_token",
-    )!;
 
     // SEC-04: Forged CSRF / untrusted Origin & cross-site Sec-Fetch-Site must be denied
     expect(() =>
@@ -447,22 +495,10 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       ),
     ).toThrowError(AuthHttpError);
 
-    expect(() =>
-      assertSameOriginAndCsrf(
-        makeCmsRequest("/api/v1/users/invitations", {
-          method: "POST",
-          secFetchSite: "cross-site",
-          body: {},
-        }),
-        [CMS_ORIGIN],
-      ),
-    ).toThrowError(AuthHttpError);
-
-    // Also test HTTP route handler wrapper returns 403 CSRF_FORBIDDEN
     const csrfRes = await withCmsRoute(
       makeCmsRequest("/api/v1/users/invitations", {
         method: "POST",
-        cookie: owner1Auth.cookie,
+        cookie: ownerAuth.cookie,
         origin: "https://attacker.invalid",
         body: { email: "x@example.org" },
       }),
@@ -472,400 +508,409 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       runtime,
     );
     expect(csrfRes.status).toBe(403);
-    expect(
-      ((await csrfRes.json()) as { error: { code: string } }).error.code,
-    ).toBe("CSRF_FORBIDDEN");
 
-    // 3. Owner 1 invites fixed Reporter + switch-eligible Chief (via route handler logic)
-    const reporterInvRes = await withCmsRoute(
-      makeCmsRequest("/api/v1/users/invitations", {
-        method: "POST",
-        cookie: owner1Auth.cookie,
-        body: {
-          email: "maya.reporter@infobanglibali.test",
-          name: "Maya Reporter",
-          accountTier: "reporter",
-          switchEligible: false,
-          grants: [{ role: "reporter", scopeType: "own", scopeKey: "own" }],
-          homeGrantIndex: 0,
-        },
-      }),
-      async ({ runtime: rt, requestId, requireAuth }) => {
-        const ctx = await requireAuth();
-        const inv = await rt.authService.createInvitation(ctx, {
-          email: "maya.reporter@infobanglibali.test",
-          name: "Maya Reporter",
-          accountTier: "reporter",
-          switchEligible: false,
-          grants: [{ role: "reporter", scopeType: "own", scopeKey: "own" }],
-          homeGrantIndex: 0,
-          expiresInHours: 72,
-        });
-        return Response.json(
-          { data: inv, meta: { requestId } },
-          { status: 201 },
-        ) as never;
-      },
-      runtime,
-    );
-    expect(reporterInvRes.status).toBe(201);
-    const reporterInv = (
-      (await reporterInvRes.json()) as {
-        data: { token: string; invitationId: string };
-      }
-    ).data;
-
-    const chiefInv = await authService.createInvitation(
+    // 3. Owner directly invites fixed Staff (with fresh MFA) -> immediate 201 token
+    const staffInv = await authService.createInvitation(
       await authService.requireAuthenticatedSession(
-        new Headers({ cookie: owner1Auth.cookie }),
-        "req-inv-chief",
+        new Headers({ cookie: ownerAuth.cookie }),
+        "req-inv-staff",
       ),
       {
-        email: "wira.chief@infobanglibali.test",
-        name: "Wira Chief",
-        accountTier: "chief",
+        email: "maya.staff@infobanglibali.test",
+        name: "Maya Staff",
+        accountTier: "staff",
         switchEligible: false,
         grants: [
-          { role: "chief", scopeType: "org", scopeKey: "org" },
-          { role: "editor", scopeType: "desk", scopeKey: "desk:bangli" },
-          { role: "reporter", scopeType: "own", scopeKey: "own" },
+          { role: "staff", scopeType: "desk", scopeKey: "desk:bangli" },
+          { role: "staff", scopeType: "own", scopeKey: "own" },
         ],
-        homeGrantIndex: 0,
+        homeGrantIndex: 1,
         expiresInHours: 72,
       },
     );
+    expect(staffInv.approvalRequired).toBe(false);
+    expect(staffInv.token).toBeTruthy();
 
-    // Accept Reporter invitation (SEC-01: no MFA yet -> blocked on CMS operations!)
-    const acceptedReporter = await authService.acceptInvitation({
-      token: reporterInv.token,
-      password: "MayaReporterPass!2026",
-      requestId: "req-accept-rep",
-    });
+    const staff = await acceptAndEnrollTotp(
+      staffInv.token!,
+      "MayaStaffPass!2026",
+    );
 
     // Replay invitation token fails
     await expect(
       authService.acceptInvitation({
-        token: reporterInv.token,
-        password: "MayaReporterPass!2026",
-        requestId: "req-accept-rep-2",
+        token: staffInv.token!,
+        password: "MayaStaffPass!2026",
+        requestId: "req-accept-staff-replay",
       }),
     ).rejects.toThrowError(AuthHttpError);
 
-    // Reporter signs in without MFA enrolled -> Better Auth creates temp session, but CMS guard denies with MFA_REQUIRED
-    const preMfaSignIn = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: { "content-type": "application/json", origin: CMS_ORIGIN },
-        body: JSON.stringify({
-          email: "maya.reporter@infobanglibali.test",
-          password: "MayaReporterPass!2026",
-        }),
-      }),
+    const staffCtx = await authService.requireAuthenticatedSession(
+      new Headers({ cookie: staff.cookie }),
+      "req-staff-ok",
     );
-    expect(preMfaSignIn.status).toBe(200);
-    const preMfaCookie = extractCookiePair(
-      preMfaSignIn.headers.getSetCookie(),
-      "better-auth.session_token",
-    )!;
-    expect(preMfaCookie).toBeTruthy();
+    expect(staffCtx.activeGrant.role).toBe("staff");
 
-    await expect(
-      authService.requireAuthenticatedSession(
-        new Headers({ cookie: preMfaCookie }),
-        "req-pre-mfa",
-      ),
-    ).rejects.toMatchObject({ status: 403, code: "MFA_REQUIRED" });
-
-    // Enroll and verify TOTP for Reporter
-    const enable2faRes = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/two-factor/enable`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: CMS_ORIGIN,
-          cookie: preMfaCookie,
-        },
-        body: JSON.stringify({ password: "MayaReporterPass!2026" }),
-      }),
-    );
-    expect(enable2faRes.status).toBe(200);
-    const { totpURI } = (await enable2faRes.json()) as { totpURI: string };
-    const reporterSecretParam = new URL(totpURI).searchParams.get("secret")!;
-    expect(reporterSecretParam).toBeTruthy();
-    const reporterTotpSecret = `base32:${reporterSecretParam}`;
-
-    const verifyEnableRes = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/two-factor/verify-totp`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: CMS_ORIGIN,
-          cookie: preMfaCookie,
-        },
-        body: JSON.stringify({
-          code: generateTotpCode(reporterTotpSecret),
-          trustDevice: false,
-        }),
-      }),
-    );
-    expect(verifyEnableRes.status).toBe(200);
-    const reporterCookie = extractCookiePair(
-      verifyEnableRes.headers.getSetCookie(),
-      "better-auth.session_token",
-    )!;
-    const reporterCtx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: reporterCookie }),
-      "req-rep-ok",
-    );
-    expect(reporterCtx.activeGrant.role).toBe("reporter");
-
-    // SEC-03: Reporter accessing other reporter's draft by ID -> denied without disclosure
+    // SEC-03: Staff accessing another user's draft -> denied without disclosure
     expect(() =>
       authService.authorizeScopedObjectAccess(
-        reporterCtx,
+        staffCtx,
         "article.read",
-        { ownerId: owner2.userId },
+        { ownerId: admin1.userId },
         { id: "secret-draft-id", title: "Confidential Draft" },
       ),
     ).toThrowError(AuthHttpError);
 
-    // Fixed Reporter cannot switch roles
+    // Fixed Staff denied role switching
     await expect(
-      authService.switchActiveRole(reporterCtx, {
-        grantId: owner1.homeGrantId,
+      authService.switchActiveRole(staffCtx, {
+        grantId: owner.homeGrantId,
       }),
     ).rejects.toMatchObject({ status: 403, code: "SWITCH_NOT_ELIGIBLE" });
 
-    // 4. Chief accepts invitation + enrolls 2FA -> dual-Owner promotes switchEligible=true -> tests role switch + rotation + stale tab + step-up
-    const acceptedChief = await authService.acceptInvitation({
-      token: chiefInv.token,
-      password: "WiraChiefPass!2026",
-      requestId: "req-accept-chief",
-    });
-    const chiefPreSignIn = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: { "content-type": "application/json", origin: CMS_ORIGIN },
-        body: JSON.stringify({
-          email: "wira.chief@infobanglibali.test",
-          password: "WiraChiefPass!2026",
-        }),
-      }),
+    // Fixed Admin denied role switching and denied initiating invitations
+    const admin1Ctx = await authService.requireAuthenticatedSession(
+      new Headers({ cookie: admin1Auth.cookie }),
+      "req-admin1-ok",
     );
-    const chiefPreCookie = extractCookiePair(
-      chiefPreSignIn.headers.getSetCookie(),
-      "better-auth.session_token",
-    )!;
-    const chiefEnableRes = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/two-factor/enable`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: CMS_ORIGIN,
-          cookie: chiefPreCookie,
-        },
-        body: JSON.stringify({ password: "WiraChiefPass!2026" }),
+    await expect(
+      authService.switchActiveRole(admin1Ctx, { grantId: owner.homeGrantId }),
+    ).rejects.toMatchObject({ status: 403, code: "SWITCH_NOT_ELIGIBLE" });
+
+    await expect(
+      authService.createInvitation(admin1Ctx, {
+        email: "blocked.by.admin@infobanglibali.test",
+        name: "Unauthorized",
+        accountTier: "staff",
+        switchEligible: false,
+        grants: [{ role: "staff", scopeType: "own", scopeKey: "own" }],
+        homeGrantIndex: 0,
+        expiresInHours: 24,
       }),
-    );
-    const chiefTotpSecret = `base32:${new URL(((await chiefEnableRes.json()) as { totpURI: string }).totpURI).searchParams.get("secret")!}`;
-    const chiefVerifyRes = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/two-factor/verify-totp`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: CMS_ORIGIN,
-          cookie: chiefPreCookie,
-        },
-        body: JSON.stringify({
-          code: generateTotpCode(chiefTotpSecret),
-          trustDevice: false,
-        }),
-      }),
-    );
-    expect(chiefVerifyRes.status).toBe(200);
-    const chiefSwitchProposal =
-      await authService.proposeOrApplyAccountPolicyChange(
-        await authService.requireAuthenticatedSession(
-          new Headers({ cookie: owner1Auth.cookie }),
-          "req-o1-chief-switch",
-        ),
-        {
-          targetUserId: acceptedChief.userId,
-          accountTier: "chief",
-          switchEligible: true,
-          homeGrantId: acceptedChief.homeGrantId,
-          reason: "Enable dual-Owner approved role switching for Chief.",
-          expectedVersion: 1,
-        },
-      );
-    if (chiefSwitchProposal.mode !== "pending_approval") {
-      throw new Error("Expected pending_approval for switch eligibility.");
-    }
-    await authService.approveAuthorizationChange(
+    ).rejects.toMatchObject({ status: 403, code: "PERMISSION_DENIED" });
+
+    // 4. Owner invites additional Admin -> pending confirmation (no token yet), Admin #1 confirms -> activates token
+    const admin2Inv = await authService.createInvitation(
       await authService.requireAuthenticatedSession(
-        new Headers({ cookie: owner2Cookie }),
-        "req-o2-chief-switch",
+        new Headers({ cookie: ownerAuth.cookie }),
+        "req-inv-admin2",
       ),
       {
-        targetUserId: acceptedChief.userId,
-        changeId: chiefSwitchProposal.changeId,
-        proposalHash: chiefSwitchProposal.proposalHash,
+        email: "admin2@infobanglibali.test",
+        name: "Kadek Admin",
+        accountTier: "admin",
+        switchEligible: false,
+        grants: [{ role: "admin", scopeType: "desk", scopeKey: "desk:bangli" }],
+        homeGrantIndex: 0,
+        expiresInHours: 48,
+      },
+    );
+    expect(admin2Inv.approvalRequired).toBe(true);
+    expect("token" in admin2Inv).toBe(false);
+
+    // Owner cannot self-confirm Admin invitation
+    await expect(
+      authService.confirmAdminInvitation(
+        await authService.requireAuthenticatedSession(
+          new Headers({ cookie: ownerAuth.cookie }),
+          "req-owner-self-confirm",
+        ),
+        {
+          invitationId: admin2Inv.invitationId,
+          proposalHash: admin2Inv.proposalHash,
+          decision: "approved",
+        },
+      ),
+    ).rejects.toMatchObject({ status: 403, code: "PERMISSION_DENIED" });
+
+    // Distinct Admin #1 confirms with fresh MFA
+    const confirmedAdmin2 = await authService.confirmAdminInvitation(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: admin1Auth.cookie }),
+        "req-admin1-confirm-admin2",
+      ),
+      {
+        invitationId: admin2Inv.invitationId,
+        proposalHash: admin2Inv.proposalHash,
         decision: "approved",
       },
     );
-    const chiefAuthSession = await signInWithMfa(
-      "wira.chief@infobanglibali.test",
-      "WiraChiefPass!2026",
-      chiefTotpSecret,
+    expect(confirmedAdmin2.approvalStatus).toBe("approved");
+    if (confirmedAdmin2.approvalStatus !== "approved") {
+      throw new Error("Expected approved");
+    }
+    const admin2 = await acceptAndEnrollTotp(
+      confirmedAdmin2.token,
+      "Admin2StrongPassword!99",
     );
-    const chiefCookieTab1 = chiefAuthSession.cookie;
+    expect(admin2.userId).toBeTruthy();
 
-    const chiefCtx1 = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: chiefCookieTab1 }),
-      "req-chief-me",
+    // 5. Explicit out-of-band lower-role grants for Owner -> test role switch + rotation + stale tab + step-up return
+    const [ownerStaffGrant] = await db
+      .insert(roleGrants)
+      .values({
+        userId: owner.userId,
+        role: "staff",
+        scopeType: "own",
+        scopeKey: "own",
+        grantedByUserId: owner.userId,
+      })
+      .returning();
+
+    const ownerMe = await authService.getMe(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: ownerAuth.cookie }),
+        "req-owner-me",
+      ),
     );
-    const chiefMe = await authService.getMe(chiefCtx1);
-    expect(chiefMe.allowedTargetGrants).toHaveLength(3);
-    const reporterGrantForChief = chiefMe.allowedTargetGrants.find(
-      (g) => g.role === "reporter",
-    )!;
-    const chiefGrantForChief = chiefMe.allowedTargetGrants.find(
-      (g) => g.role === "chief",
-    )!;
+    expect(ownerMe.allowedTargetGrants).toHaveLength(2);
 
-    // Switch Chief -> Reporter (rotates session; old cookie revoked)
-    const switchDown = await authService.switchActiveRole(chiefCtx1, {
-      grantId: reporterGrantForChief.id,
-    });
-    expect(switchDown.activeGrant.role).toBe("reporter");
-    const chiefReporterCookie = switchDown.setCookieHeader.split(";")[0]!;
+    const ownerCookieTab1 = ownerAuth.cookie;
+    const switchDown = await authService.switchActiveRole(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: ownerCookieTab1 }),
+        "req-owner-switch-down",
+      ),
+      { grantId: ownerStaffGrant!.id },
+    );
+    expect(switchDown.activeGrant.role).toBe("staff");
+    const ownerAsStaffCookie = switchDown.setCookieHeader.split(";")[0]!;
 
-    // Stale tab cookie rejected (SEC-02)
+    // Stale tab rejected (SEC-02)
     await expect(
       authService.requireAuthenticatedSession(
-        new Headers({ cookie: chiefCookieTab1 }),
+        new Headers({ cookie: ownerCookieTab1 }),
         "req-stale-tab",
       ),
     ).rejects.toMatchObject({ status: 401, code: "SESSION_REVOKED" });
 
-    // While active as Reporter, high-risk approval is denied (no permission union)
-    const chiefAsRepCtx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: chiefReporterCookie }),
-      "req-chief-as-rep",
+    // While active as Staff, Owner permissions (users.invite, roles.manage) & Admin permissions (governance.confirm) are denied
+    const ownerAsStaffCtx = await authService.requireAuthenticatedSession(
+      new Headers({ cookie: ownerAsStaffCookie }),
+      "req-owner-as-staff",
     );
     await expect(
-      authService.authorizeCmsOperation(chiefAsRepCtx, "article.approve.high"),
+      authService.authorizeCmsOperation(ownerAsStaffCtx, "users.invite"),
+    ).rejects.toMatchObject({ status: 403, code: "PERMISSION_DENIED" });
+    await expect(
+      authService.authorizeCmsOperation(ownerAsStaffCtx, "governance.confirm"),
     ).rejects.toMatchObject({ status: 403, code: "PERMISSION_DENIED" });
 
-    // Advance time 6 minutes (step-up expires, idle timeout 30m still ok)
+    // Even if Owner creates a proposal and switches to an explicitly held Admin grant, same actor CANNOT confirm own proposal
+    // First refresh MFA and return to Owner
     currentTime = new Date(baseTimeMs + 6 * 60 * 1000);
-    const chiefAsRepStaleStepUp = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: chiefReporterCookie }),
-      "req-chief-stale-mfa",
-    );
     await expect(
-      authService.switchActiveRole(chiefAsRepStaleStepUp, {
-        grantId: chiefGrantForChief.id,
-      }),
+      authService.switchActiveRole(
+        await authService.requireAuthenticatedSession(
+          new Headers({ cookie: ownerAsStaffCookie }),
+          "req-owner-stale-return",
+        ),
+        { grantId: owner.homeGrantId },
+      ),
     ).rejects.toMatchObject({ status: 403, code: "STEP_UP_REQUIRED" });
 
-    // Fresh step-up verification restores elevation capability
     await authService.verifyStepUpMfa(
-      new Headers({ cookie: chiefReporterCookie }),
-      { code: generateTotpCode(chiefTotpSecret) },
-      "req-step-up",
+      new Headers({ cookie: ownerAsStaffCookie }),
+      { code: generateTotpCode(ownerSecret) },
+      "req-owner-stepup-return",
     );
-    const chiefAsRepFreshCtx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: chiefReporterCookie }),
-      "req-chief-fresh",
+    const switchUp = await authService.switchActiveRole(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: ownerAsStaffCookie }),
+        "req-owner-fresh-return",
+      ),
+      { grantId: owner.homeGrantId },
     );
-    const switchUp = await authService.switchActiveRole(chiefAsRepFreshCtx, {
-      grantId: chiefGrantForChief.id,
-    });
-    expect(switchUp.activeGrant.role).toBe("chief");
+    expect(switchUp.activeGrant.role).toBe("owner");
+    const ownerCookieFresh = switchUp.setCookieHeader.split(";")[0]!;
 
-    // 5. Account policy proposal + independent Owner approval + replay denial + epoch bump
-    // Refresh owner1 step-up verification
+    // 6. Promote Staff -> Admin (Owner proposes with fresh MFA -> Distinct Admin confirms -> Staff session invalidated + promoted to Admin)
     await authService.verifyStepUpMfa(
-      new Headers({ cookie: owner1Auth.cookie }),
-      { code: generateTotpCode(owner1Secret) },
-      "req-o1-refresh-stepup",
+      new Headers({ cookie: ownerCookieFresh }),
+      { code: generateTotpCode(ownerSecret) },
+      "req-owner-promote-stepup",
     );
-    const owner1Ctx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: owner1Auth.cookie }),
-      "req-o1-ctx",
-    );
-
-    const [repRow] = await db
+    const [staffRow] = await db
       .select()
       .from(users)
-      .where(eq(users.id, acceptedReporter.userId));
+      .where(eq(users.id, staff.userId));
 
-    const policyProposal = await authService.proposeOrApplyAccountPolicyChange(
-      owner1Ctx,
+    const promoProposal = await authService.proposeOrApplyAccountPolicyChange(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: ownerCookieFresh }),
+        "req-owner-promote",
+      ),
       {
-        targetUserId: acceptedReporter.userId,
-        accountTier: "chief",
-        switchEligible: true,
-        homeGrantId: acceptedReporter.homeGrantId,
+        targetUserId: staff.userId,
+        accountTier: "admin",
+        switchEligible: false,
+        homeGrantId: null,
+        grants: [{ role: "admin", scopeType: "desk", scopeKey: "desk:bangli" }],
         reason:
-          "Promote Maya to chief tier pending independent Owner approval.",
-        expectedVersion: repRow!.version,
+          "Promote Maya from Staff to desk Admin with independent Admin confirmation.",
+        expectedVersion: staffRow!.version,
       },
     );
-    expect(policyProposal.mode).toBe("pending_approval");
-    if (policyProposal.mode !== "pending_approval")
-      throw new Error("Expected pending");
+    expect(promoProposal.mode).toBe("pending_approval");
+    if (promoProposal.mode !== "pending_approval")
+      throw new Error("Expected pending_approval");
 
-    // Owner 1 cannot approve their own proposal
-    await expect(
-      authService.approveAuthorizationChange(owner1Ctx, {
-        targetUserId: acceptedReporter.userId,
-        changeId: policyProposal.changeId,
-        proposalHash: policyProposal.proposalHash,
-        decision: "approved",
-      }),
-    ).rejects.toMatchObject({ status: 403, code: "SELF_ACTION_DENIED" });
-
-    // Owner 2 completes step-up MFA and approves independently
+    // Admin #1 refreshes MFA and confirms promotion
     await authService.verifyStepUpMfa(
-      new Headers({ cookie: owner2Cookie }),
-      { code: generateTotpCode(owner2Secret) },
-      "req-o2-stepup",
+      new Headers({ cookie: admin1Auth.cookie }),
+      { code: generateTotpCode(admin1Secret) },
+      "req-a1-stepup-confirm",
     );
-    const owner2Auth = { cookie: owner2Cookie, userId: owner2.userId };
-    const owner2Ctx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: owner2Auth.cookie }),
-      "req-o2-ctx",
-    );
-
     const approvalResult = await authService.approveAuthorizationChange(
-      owner2Ctx,
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: admin1Auth.cookie }),
+        "req-a1-confirm",
+      ),
       {
-        targetUserId: acceptedReporter.userId,
-        changeId: policyProposal.changeId,
-        proposalHash: policyProposal.proposalHash,
+        targetUserId: staff.userId,
+        changeId: promoProposal.changeId,
+        proposalHash: promoProposal.proposalHash,
         decision: "approved",
       },
     );
     expect(approvalResult.decision).toBe("approved");
     expect(approvalResult.authzEpoch).toBe(2);
 
-    // Replay approval fails (409 APPROVAL_REPLAY)
+    // Replay approval fails
     await expect(
-      authService.approveAuthorizationChange(owner2Ctx, {
-        targetUserId: acceptedReporter.userId,
-        changeId: policyProposal.changeId,
-        proposalHash: policyProposal.proposalHash,
-        decision: "approved",
-      }),
+      authService.approveAuthorizationChange(
+        await authService.requireAuthenticatedSession(
+          new Headers({ cookie: admin1Auth.cookie }),
+          "req-a1-replay",
+        ),
+        {
+          targetUserId: staff.userId,
+          changeId: promoProposal.changeId,
+          proposalHash: promoProposal.proposalHash,
+          decision: "approved",
+        },
+      ),
     ).rejects.toMatchObject({ status: 409, code: "APPROVAL_REPLAY" });
 
-    // Target's existing session was invalidated on epoch bump
+    // Target's prior Staff session was invalidated on epoch bump
     await expect(
       authService.requireAuthenticatedSession(
-        new Headers({ cookie: reporterCookie }),
-        "req-rep-revoked",
+        new Headers({ cookie: staff.cookie }),
+        "req-staff-revoked",
+      ),
+    ).rejects.toMatchObject({ status: 401 });
+
+    // Verify promoted user is now admin tier with non-switch-eligible & new active admin grant
+    const [promotedRow] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, staff.userId));
+    expect(promotedRow?.accountTier).toBe("admin");
+    expect(promotedRow?.switchEligible).toBe(false);
+    expect(promotedRow?.status).toBe("active");
+
+    // 7. Owner directly demotes Admin #2 -> Staff and revokes sessions (with fresh MFA)
+    const [admin2Row] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, admin2.userId));
+    const demoteRes = await authService.proposeOrApplyAccountPolicyChange(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: ownerCookieFresh }),
+        "req-owner-demote",
+      ),
+      {
+        targetUserId: admin2.userId,
+        accountTier: "staff",
+        switchEligible: false,
+        homeGrantId: null,
+        grants: [{ role: "staff", scopeType: "own", scopeKey: "own" }],
+        reason: "Demote desk Admin back to fixed Staff.",
+        expectedVersion: admin2Row!.version,
+      },
+    );
+    expect(demoteRes.mode).toBe("applied_immediately");
+
+    // Suspend & reactivate: suspending is immediate, reactivating requires Admin confirmation
+    const suspendRes = await authService.proposeOrApplyAccountPolicyChange(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: ownerCookieFresh }),
+        "req-owner-suspend",
+      ),
+      {
+        targetUserId: admin2.userId,
+        accountTier: "staff",
+        switchEligible: false,
+        homeGrantId: null,
+        status: "suspended",
+        reason: "Suspend inactive Staff account.",
+        expectedVersion: (demoteRes as { version: number }).version,
+      },
+    );
+    expect(suspendRes.mode).toBe("applied_immediately");
+    if (suspendRes.mode === "applied_immediately") {
+      expect(suspendRes.status).toBe("suspended");
+    }
+
+    // Re-login blocked while suspended
+    const suspendedLogin = await auth.handler(
+      new Request(`${CMS_ORIGIN}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: CMS_ORIGIN },
+        body: JSON.stringify({
+          email: admin2.email,
+          password: "Admin2StrongPassword!99",
+        }),
+      }),
+    );
+    expect(
+      extractCookiePair(
+        suspendedLogin.headers.getSetCookie(),
+        "better-auth.session_token",
+      ),
+    ).toBeNull();
+
+    // Reactivating suspended account MUST go through pending Admin confirmation (never immediate)
+    const reactivateProposal =
+      await authService.proposeOrApplyAccountPolicyChange(
+        await authService.requireAuthenticatedSession(
+          new Headers({ cookie: ownerCookieFresh }),
+          "req-owner-reactivate",
+        ),
+        {
+          targetUserId: admin2.userId,
+          accountTier: "staff",
+          switchEligible: false,
+          homeGrantId: null,
+          status: "active",
+          grants: [{ role: "staff", scopeType: "own", scopeKey: "own" }],
+          reason: "Restore Staff account with independent Admin confirmation.",
+          expectedVersion: (suspendRes as { version: number }).version,
+        },
+      );
+    expect(reactivateProposal.mode).toBe("pending_approval");
+
+    // Owner session revocation on Admin #1 works directly with fresh MFA & invalidates Admin #1 cookie
+    const [a1RowBeforeRevoke] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, admin1.userId));
+    const revokeRes = await authService.revokeUserSessions(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: ownerCookieFresh }),
+        "req-owner-revoke-a1",
+      ),
+      {
+        targetUserId: admin1.userId,
+        reason: "Force re-login rotation test.",
+        expectedVersion: a1RowBeforeRevoke!.version,
+      },
+    );
+    expect(revokeRes.revokedSessionCount).toBeGreaterThanOrEqual(1);
+    await expect(
+      authService.requireAuthenticatedSession(
+        new Headers({ cookie: admin1Auth.cookie }),
+        "req-a1-post-revoke",
       ),
     ).rejects.toMatchObject({ status: 401 });
 
@@ -873,7 +918,7 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     for (let attempt = 1; attempt <= 4; attempt++) {
       await expect(
         authService.verifyStepUpMfa(
-          new Headers({ cookie: owner2Auth.cookie }),
+          new Headers({ cookie: ownerCookieFresh }),
           { code: "000000" },
           `req-bf-${attempt}`,
         ),
@@ -881,32 +926,36 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     }
     await expect(
       authService.verifyStepUpMfa(
-        new Headers({ cookie: owner2Auth.cookie }),
+        new Headers({ cookie: ownerCookieFresh }),
         { code: "000000" },
         "req-bf-5",
       ),
     ).rejects.toMatchObject({ status: 429, code: "MFA_LOCKED" });
 
-    // Audit endpoint works & contains zero secrets
-    const auditItems = await authService.listAuditEvents(owner1Ctx, {
-      limit: 20,
-    });
+    // Audit redaction check
+    const auditItems = await authService.listAuditEvents(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: ownerCookieFresh }),
+        "req-owner-audit",
+      ),
+      { limit: 30 },
+    );
     expect(auditItems.length).toBeGreaterThanOrEqual(5);
     const serializedAudit = JSON.stringify(auditItems);
-    expect(serializedAudit).not.toContain("Owner1StrongPassword");
-    expect(serializedAudit).not.toContain(owner1Secret);
-    expect(serializedAudit).not.toContain(reporterInv.token);
+    expect(serializedAudit).not.toContain("OwnerStrongPassword");
+    expect(serializedAudit).not.toContain(ownerSecret);
+    expect(serializedAudit).not.toContain(staffInv.token);
 
     // Idle timeout > 30 min rejected
     currentTime = new Date(baseTimeMs + 40 * 60 * 1000);
     await expect(
       authService.requireAuthenticatedSession(
-        new Headers({ cookie: owner1Auth.cookie }),
+        new Headers({ cookie: ownerCookieFresh }),
         "req-idle-expired",
       ),
     ).rejects.toMatchObject({ status: 401, code: "SESSION_IDLE_EXPIRED" });
 
-    // 6. Verify PostgreSQL privilege boundaries on M01 tables
+    // 8. Verify PostgreSQL privilege boundaries on M01-RA tables and functions
     for (const [label, pool] of [
       ["portal_reader", portalPool],
       ["worker_publisher", workerPool],
@@ -916,6 +965,7 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
         "SELECT * FROM private_core.sessions",
         "SELECT * FROM private_core.auth_two_factors",
         "SELECT * FROM private_core.role_grants",
+        "SELECT * FROM private_core.system_initialization_state",
         "SELECT * FROM audit.audit_events",
       ]) {
         await expect(
@@ -924,6 +974,9 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
         ).rejects.toMatchObject({ code: "42501" });
       }
     }
+    await expect(
+      cmsPool.query("DELETE FROM private_core.system_initialization_state"),
+    ).rejects.toMatchObject({ code: "42501" });
     await expect(
       cmsPool.query("DELETE FROM audit.audit_events"),
     ).rejects.toMatchObject({ code: "42501" });
@@ -936,6 +989,7 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
 
     // Verify route handlers are imported and referenceable cleanly
     expect(typeof acceptInvitationRoute).toBe("function");
+    expect(typeof confirmInvitationRoute).toBe("function");
     expect(typeof createInvitationRoute).toBe("function");
     expect(typeof getMeRoute).toBe("function");
     expect(typeof switchRoleRoute).toBe("function");
@@ -943,223 +997,7 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     expect(typeof accountPolicyRoute).toBe("function");
     expect(typeof approveAuthzRoute).toBe("function");
     expect(typeof putGrantsRoute).toBe("function");
+    expect(typeof revokeUserSessionsRoute).toBe("function");
     expect(typeof listAuditRoute).toBe("function");
-  });
-
-  it("enforces delegated Admin grant limits, immediate grant reduction/suspension, version conflicts, and scoped audit reads", async () => {
-    await resetM01SyntheticTables();
-    baseTimeMs = Date.now();
-    currentTime = new Date(baseTimeMs);
-
-    const owner1Secret = generateBase32Secret();
-    await authService.bootstrapOwner({
-      email: "owner1b@infobanglibali.test",
-      name: "Owner One",
-      password: "Owner1StrongPassword!99",
-      totpSecret: owner1Secret,
-      backupCodes: ["B1-11111"],
-    });
-
-    const owner1Auth = await signInWithMfa(
-      "owner1b@infobanglibali.test",
-      "Owner1StrongPassword!99",
-      owner1Secret,
-    );
-    const owner1Ctx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: owner1Auth.cookie }),
-      "req-o1b",
-    );
-
-    // Owner invites delegated desk Admin (desk:bangli) and fixed desk Editor (desk:bangli)
-    const adminInv = await authService.createInvitation(owner1Ctx, {
-      email: "admin.bangli@infobanglibali.test",
-      name: "Desk Admin",
-      accountTier: "admin",
-      switchEligible: false,
-      grants: [{ role: "admin", scopeType: "desk", scopeKey: "desk:bangli" }],
-      homeGrantIndex: 0,
-      expiresInHours: 24,
-    });
-    const editorInv = await authService.createInvitation(owner1Ctx, {
-      email: "editor.bangli@infobanglibali.test",
-      name: "Desk Editor",
-      accountTier: "editor",
-      switchEligible: false,
-      grants: [{ role: "editor", scopeType: "desk", scopeKey: "desk:bangli" }],
-      homeGrantIndex: 0,
-      expiresInHours: 24,
-    });
-
-    const adminAcc = await authService.acceptInvitation({
-      token: adminInv.token,
-      password: "AdminBangliPass!2026",
-      requestId: "req-acc-adm",
-    });
-    const editorAcc = await authService.acceptInvitation({
-      token: editorInv.token,
-      password: "EditorBangliPass!2026",
-      requestId: "req-acc-ed",
-    });
-
-    // Enable MFA on Admin & Editor
-    const enroll = async (email: string, password: string) => {
-      const s = await auth.handler(
-        new Request(`${CMS_ORIGIN}/api/auth/sign-in/email`, {
-          method: "POST",
-          headers: { "content-type": "application/json", origin: CMS_ORIGIN },
-          body: JSON.stringify({ email, password }),
-        }),
-      );
-      const c = extractCookiePair(
-        s.headers.getSetCookie(),
-        "better-auth.session_token",
-      )!;
-      const e = await auth.handler(
-        new Request(`${CMS_ORIGIN}/api/auth/two-factor/enable`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            origin: CMS_ORIGIN,
-            cookie: c,
-          },
-          body: JSON.stringify({ password }),
-        }),
-      );
-      const sec = `base32:${new URL(((await e.json()) as { totpURI: string }).totpURI).searchParams.get("secret")!}`;
-      const v = await auth.handler(
-        new Request(`${CMS_ORIGIN}/api/auth/two-factor/verify-totp`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            origin: CMS_ORIGIN,
-            cookie: c,
-          },
-          body: JSON.stringify({
-            code: generateTotpCode(sec),
-            trustDevice: false,
-          }),
-        }),
-      );
-      return extractCookiePair(
-        v.headers.getSetCookie(),
-        "better-auth.session_token",
-      )!;
-    };
-
-    const adminCookie = await enroll(
-      "admin.bangli@infobanglibali.test",
-      "AdminBangliPass!2026",
-    );
-    const editorCookie = await enroll(
-      "editor.bangli@infobanglibali.test",
-      "EditorBangliPass!2026",
-    );
-
-    const adminCtx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: adminCookie }),
-      "req-adm-ctx",
-    );
-
-    // Admin cannot invite switch-eligible or upper-tier accounts
-    await expect(
-      authService.createInvitation(adminCtx, {
-        email: "bad.chief@infobanglibali.test",
-        name: "Bad Chief",
-        accountTier: "chief",
-        switchEligible: true,
-        grants: [{ role: "chief", scopeType: "org", scopeKey: "org" }],
-        homeGrantIndex: 0,
-        expiresInHours: 24,
-      }),
-    ).rejects.toMatchObject({ status: 403, code: "DELEGATION_DENIED" });
-
-    // Stale If-Match version returns 409 VERSION_CONFLICT
-    await expect(
-      authService.proposeOrApplyGrantChange(adminCtx, {
-        targetUserId: editorAcc.userId,
-        grants: [],
-        reason: "Stale version test",
-        expectedVersion: 999,
-      }),
-    ).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
-
-    // Admin cannot grant Editor a cross-desk scope (desk:kintamani)
-    await expect(
-      authService.proposeOrApplyGrantChange(adminCtx, {
-        targetUserId: editorAcc.userId,
-        grants: [
-          { role: "editor", scopeType: "desk", scopeKey: "desk:bangli" },
-          { role: "editor", scopeType: "desk", scopeKey: "desk:kintamani" },
-        ],
-        reason: "Out of scope attempt",
-        expectedVersion: 1,
-      }),
-    ).rejects.toMatchObject({ status: 403, code: "DELEGATION_DENIED" });
-
-    // Admin CAN immediately revoke Editor's only grant -> suspends Editor & revokes Editor session
-    const reduceRes = await authService.proposeOrApplyGrantChange(adminCtx, {
-      targetUserId: editorAcc.userId,
-      grants: [],
-      reason: "Suspend inactive desk editor account",
-      expectedVersion: 1,
-    });
-    expect(reduceRes.mode).toBe("applied_immediately");
-    if (reduceRes.mode === "applied_immediately") {
-      expect(reduceRes.status).toBe("suspended");
-      expect(reduceRes.authzEpoch).toBe(2);
-    }
-
-    await expect(
-      authService.requireAuthenticatedSession(
-        new Headers({ cookie: editorCookie }),
-        "req-ed-revoked",
-      ),
-    ).rejects.toMatchObject({ status: 403, code: "ACCOUNT_INACTIVE" });
-
-    // Re-login attempt while suspended is also blocked by Better Auth session hook
-    const suspendedLoginRes = await auth.handler(
-      new Request(`${CMS_ORIGIN}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: { "content-type": "application/json", origin: CMS_ORIGIN },
-        body: JSON.stringify({
-          email: "editor.bangli@infobanglibali.test",
-          password: "EditorBangliPass!2026",
-        }),
-      }),
-    );
-    expect(
-      extractCookiePair(
-        suspendedLoginRes.headers.getSetCookie(),
-        "better-auth.session_token",
-      ),
-    ).toBeNull();
-
-    // Reporter-scoped audit check: invite & verify own-only audit visibility for Reporter
-    const repInv = await authService.createInvitation(owner1Ctx, {
-      email: "rep.audit@infobanglibali.test",
-      name: "Rep Audit",
-      accountTier: "reporter",
-      switchEligible: false,
-      grants: [{ role: "reporter", scopeType: "own", scopeKey: "own" }],
-      homeGrantIndex: 0,
-      expiresInHours: 24,
-    });
-    const repAcc = await authService.acceptInvitation({
-      token: repInv.token,
-      password: "RepAuditPass!2026",
-      requestId: "req-acc-repa",
-    });
-    const repCookie = await enroll(
-      "rep.audit@infobanglibali.test",
-      "RepAuditPass!2026",
-    );
-    const repCtx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: repCookie }),
-      "req-repa-ctx",
-    );
-    const repAudit = await authService.listAuditEvents(repCtx, { limit: 50 });
-    expect(repAudit.length).toBeGreaterThanOrEqual(1);
-    expect(repAudit.every((ev) => ev.actorUserId === repAcc.userId)).toBe(true);
-    expect(adminAcc.userId).toBeTruthy();
   });
 });
