@@ -1,58 +1,48 @@
-# API contract v1
-Design baseline; M00 foundation authorized separately; product APIs deferred to owning milestones. CMS same-origin /api/v1 routes and server actions share domain services. JSON, UUID, UTC ISO timestamps. Success {data,meta:{requestId}}; errors {error:{code,message,fieldErrors?},meta:{requestId}}. 400 malformed, 401 unauthenticated, 403 denied, 404 hidden/missing, 409 stale version, 422 domain validation, 429 rate limit, 503 unavailable. Mutations require CSRF/origin validation, authenticated actor, active grant, object scope and audit. If-Match version required for mutable updates; Idempotency-Key required for publish, schedule, activation and upload finalize; replay same body only.
-| Method and CMS path | Payload / response | Authorization |
-|---|---|---|
-| GET /me | actor, active grant, allowed grants, epoch | authenticated |
-| POST /session/active-role | grantId, fresh step-up proof -> rotated session | account-level role.switch eligibility, target grant validation and step-up |
-| POST /users/invitations | email, grants -> invitation | users.invite |
-| PUT /users/:id/grants | proposed grants, version, reason -> change proposal or immediate reduction | roles.manage, delegated scope; independent approval for increase |
-| POST /users/:id/account-policy-changes | tier, switchEligible, homeGrantId, version, reason -> proposal or immediate reduction | active Owner only, fresh MFA, other account |
-| POST /users/:id/authorization-changes/:changeId/approve | proposalHash, version, step-up proof -> committed change and epoch | independent authorized approver; Owner only for account policy; not requester/subject |
-| POST /articles | title,type -> id,revision,version | article.create |
-| GET /articles | cursor,desk,state,q -> scoped list | article.read |
-| GET /articles/:id | scoped article DTO | article.read |
-| POST /articles/:id/revisions | baseRevisionId,blocks,metadata,taxonomy -> revisionId | article.edit |
-| POST /articles/:id/assignments | assignee,brief,deadline -> assignment | article.assign |
-| POST /articles/:id/reviews | revisionId,action,notes -> review | article.submit for submit; article.review for review decisions |
-| POST /articles/:id/approvals | revisionId,hash,stage -> approval | article.approve.standard or article.approve.high according to required stage |
-| POST /articles/:id/publications | revisionId,mode,runAt?,reason -> event/schedule | article.publish for immediate; article.publish AND article.schedule for scheduled |
-| DELETE /articles/:id/schedules/:scheduleId | reason -> canceled | article.schedule |
-| POST /articles/:id/corrections | revisionId,note -> correction draft | correction.manage |
-| POST /articles/:id/withdrawals | reason,type -> event | article.withdraw |
-| POST /media/uploads | type,size,checksum -> uploadId,url,expiry | media.upload |
-| POST /media/uploads/:id/finalize | checksum -> quarantined job | media.upload |
-| GET /media | cursor,filters -> scoped list | media.read |
-| PATCH /media/:id | typed metadata -> version | media.edit |
-| POST /media/:id/archive | reason -> state | media.archive |
-| GET /taxonomy/:kind | cursor,q -> terms | taxonomy.read |
-| POST /taxonomy/:kind | typed term -> draft | taxonomy.create |
-| POST /taxonomy/:kind/suggestions | proposed term -> private suggestion | taxonomy.suggest |
-| PATCH /taxonomy/:kind/:id | patch -> version | taxonomy.edit |
-| POST /taxonomy/:kind/:id/merge-proposals | targetId,impactVersion -> proposal | taxonomy.merge.propose |
-| POST /taxonomy/:kind/:id/merge | targetId,impactVersion -> job | taxonomy.merge |
-| POST /taxonomy/:kind/:id/publish | revisionId -> event | taxonomy.publish |
-| GET /layouts/:kind | draft/current -> DTO | layout.read |
-| POST /layouts/:kind/revisions | baseId,sections -> revision | layout.edit |
-| POST /layouts/:kind/approvals | revisionId -> approval | layout.approve |
-| POST /layouts/:kind/publish | revisionId,approvalId -> event | layout.publish |
-| POST /breaking | articleId,title,startsAt,expiresAt -> notice | breaking.manage |
-| POST /campaigns | advertiser,dates,slots,creative -> draft | ads.edit |
-| POST /campaigns/:id/approve | revisionId,stage,hash -> approval | ads.approve scoped to commercial or editorial safety |
-| POST /campaigns/:id/activate | revisionId,commercialApprovalId,editorialApprovalId -> status | ads.activate |
-| POST /policies/:id/revisions | blocks,effectiveAt -> revision | legal.edit |
-| POST /policies/:id/approve | revisionId -> approval | legal.approve |
-| POST /policies/:id/publish | revisionId,approvalId -> event | legal.publish |
-| GET /complaints | cursor,status -> restricted list | complaints.read |
-| POST /complaints/:id/actions | action,notes -> state | complaints.manage |
-| POST /privacy-requests/:id/actions | action,reason -> state | privacy.manage |
-| PATCH /settings/:key | typed value -> proposed/active revision | settings.manage |
-| POST /settings/:key/approve | revisionId -> approved revision | settings.approve |
-| POST /system/freeze | scope,reason -> event | system.freeze |
-| POST /system/unfreeze-approvals | scope,freezeEpoch,reason -> approval | system.unfreeze.approve; distinct actor |
-| POST /system/unfreeze | approvedChangeId -> event | system.unfreeze |
-| GET /health/summary | redacted status | system.health |
-| GET /audit | cursor,filters -> scoped redacted list | audit.read |
-Public search GET /api/v1/search?q=&category=&region=&cursor= returns published summaries and safe highlight spans, not HTML. q max 120 chars, limit default 20 max 50. Public complaint POST /api/v1/complaints typed contact/case/anti-bot -> opaque receipt; no enumeration. Metrics POST /api/v1/metrics bounded event -> 202 via separate ingest identity, no arbitrary URLs or PII. Public pages use read-only DAL. All IDs checked for aggregate ownership; no mass assignment. Exact Zod/OpenAPI schemas and route tests delivered in owning milestone. Negative tests: wrong scope, stale version, revoked grant, duplicate request, forged role, invalid links/blocks and CSRF.
-All endpoint permission alternatives are action-specific, never a fallback OR for escalation. Approval and activation validate exact immutable snapshot, scope and independent actor. Public media authorization is separate from private upload URL; private files never exposed by processing completion. Staff preference/notification, identity/profile and remaining operational endpoints must be specified in owning milestone before implementation; this contract is not exhaustive OpenAPI.
+# API Contract v1 (M01-RA Three-Role Alignment)
 
-GET /me exposes server-derived tier, switch eligibility, active grant and filtered allowed target grants to the authenticated actor only. Invitations default to fixed account unless approved account policy permits switching; bootstrap Owner is separately audited. Account-policy changes never accepted via generic grant or profile update. Reduction revokes invalid grants/sessions and revalidates pending approvals/jobs. See RBAC_MATRIX for tier and independent approval rules.
+Design baseline; M00 foundation and M01 Auth/RBAC active locally on `feature/m01-auth-rbac`; M02–M14 product APIs deferred to owning milestones. CMS same-origin `/api/v1` routes and server actions share domain services. JSON, UUID, UTC ISO timestamps. Success `{data,meta:{requestId}}`; errors `{error:{code,message,fieldErrors?},meta:{requestId}}`. HTTP codes: `400` malformed, `401` unauthenticated, `403` denied, `404` hidden/missing, `409` stale version / state conflict, `422` domain validation, `429` rate limit, `503` unavailable. Mutations require CSRF/origin validation, authenticated actor, live active grant, object scope, and durable audit. `If-Match` optimistic version is required for mutable user/grant/policy/revision updates; `Idempotency-Key` is required for publish, schedule, activation, and upload finalize.
+
+## 1. M01 Authentication, Session & Single-Owner Governance Endpoints
+
+| Method and CMS path | Payload / response | Authorization & Invariants |
+|---|---|---|
+| `ALL /api/auth/[...all]` | Explicit 14-route Better Auth allowlist (all other 25 routes & unknown paths default-deny `404`) | Enforces `getStoredSessionStatus` (`active` status, mandatory TOTP, non-revoked, 30m idle, 12h immutable `absoluteExpiresAt`, `authzEpoch`), blocks `trustDevice` & MFA self-disable; requires 5m step-up on `/change-password` & `/two-factor/generate-backup-codes` |
+| `GET /api/v1/me` | `{ actor, activeGrant, allowedGrants, switchEligible, authzEpoch }` | Live authenticated session (server-derived tier/eligibility; filtered own active grants) |
+| `POST /api/v1/session/step-up` | `{ code \| backupCode } -> { mfaVerifiedAt, expiresAt }` | Authenticated user with TOTP enrolled; atomic 5-failure lockout (15m TTL); single-use CAS backup codes |
+| `POST /api/v1/session/active-role` | `{ grantId } -> rotated session + clamped `Set-Cookie` | **Owner tier only** (`switchEligible = true`); live explicit grant belonging to Owner; fresh 5m MFA required on elevation or ambiguous scope change; revokes previous session |
+| `POST /api/v1/users/invitations` | `{ email, name, accountTier, switchEligible:false, grants, homeGrantIndex?, expiresInHours? }` | **`users.invite` (Owner grant + fresh MFA only)**. Rejects `owner` tier/grant and `switchEligible:true`. `staff` invitations issue immediate activation token (`201`); `admin` invitations stay `pending` without usable token (`202`) until confirmed |
+| `POST /api/v1/users/invitations/:invitationId/confirm` | `{ proposalHash, decision: 'approved' \| 'rejected', reason? }` | **`governance.confirm` (distinct eligible Admin grant + fresh MFA only)**. Not requester/subject; scope-checked (`org` or matching `desk:<slug>`); exact hash + unexpired + requester live `owner` revalidation; `approved` activates & returns token |
+| `POST /api/v1/users/invitations/accept` | `{ token, password, name? } -> { userId, homeGrantId }` | Public invitation token redemption; checks `approvalStatus = 'approved'`, recomputes `proposalHash` integrity, enforces expiry & single-use `FOR UPDATE`, rejects `owner` tier/grants, forces `switchEligible = false` |
+| `PUT /api/v1/users/:id/grants` | `{ grants, reason }`, `If-Match: <version>` -> `immediate (200)` or `pending_approval (202)` | **`roles.manage` (Owner grant + fresh MFA only)**. Sole Owner self/target modification denied (`403`). Strict reductions immediate with epoch bump & session revocation; grant/scope additions `pending_approval` |
+| `POST /api/v1/users/:id/account-policy-changes` | `{ accountTier, switchEligible, homeGrantId, status?, reason }`, `If-Match: <version>` -> `200` or `202` | **`roles.manage` (Owner grant + fresh MFA only)**. Sole Owner target/self denied; `owner` tier & `switchEligible:true` on non-Owner denied. Demotion (`admin->staff`) & `suspended`/`revoked` status immediate; `staff->admin` promotion & `suspended->active` reactivation `pending_approval` |
+| `POST /api/v1/users/:id/sessions/revoke` | `{ reason }`, `If-Match: <version>` -> `{ userId, revokedCount, authzEpoch }` | **`roles.manage` (Owner grant + fresh MFA only)** for Admin/Staff targets; revokes active sessions and bumps `authzEpoch`; sole Owner self-action denied |
+| `POST /api/v1/users/:id/authorization-changes/:changeId/approve` | `{ proposalHash, decision: 'approved' \| 'rejected', reason? }` | **`governance.confirm` (distinct eligible Admin grant + fresh MFA only)**. Not requester (even after role switch), not target; validates target + tier + scope + version + epoch + hash + requester authority before BOTH `approved` and `rejected` |
+| `GET /api/v1/audit` | `?limit=&cursor= -> scoped redacted audit events` | `audit.read`: `owner` org-wide; `org` `admin` editorial + own; `desk` `admin` matching `scopeKey` + own; `staff` own only |
+
+Out-of-band operational procedures (`bootstrapOwner`, `provisionFirstAdmin`, Owner recovery/transfer) are **never** exposed over CMS HTTP APIs.
+
+## 2. Planned Product APIs (M02–M14, Deferred Scope)
+
+| Method and CMS path | Payload / response | Authorization (Three-Role M01-RA) |
+|---|---|---|
+| `POST /articles` | `title, type -> id, revision, version` | `article.create` (`Admin` or `Staff`) |
+| `GET /articles`, `GET /articles/:id` | scoped list / article DTO | `article.read` (`Owner` metadata oversight; `Admin` editorial scope; `Staff` own/assigned) |
+| `POST /articles/:id/revisions` | `baseRevisionId, blocks, metadata, taxonomy -> revisionId` | `article.edit` (`Admin` editorial scope; `Staff` own/assigned) |
+| `POST /articles/:id/assignments` | `assignee, brief, deadline -> assignment` | `article.assign` (`Admin`) |
+| `POST /articles/:id/reviews` | `revisionId, action, notes -> review` | `article.submit` (`Admin`/`Staff`) or `article.review` (`Admin`) |
+| `POST /articles/:id/approvals` | `revisionId, hash, stage -> approval` | `article.approve.standard` / `article.approve.high` (`Admin`, distinct independent actor) |
+| `POST /articles/:id/publications` | `revisionId, mode, runAt?, reason -> event/schedule` | `article.publish` / `article.publish` AND `article.schedule` (`Admin`) |
+| `DELETE /articles/:id/schedules/:scheduleId` | `reason -> canceled` | `article.schedule` (`Admin`) |
+| `POST /articles/:id/corrections` | `revisionId, note -> correction draft` | `correction.manage` (`Admin` or `Staff` own/assigned draft) |
+| `POST /articles/:id/withdrawals` | `reason, type -> event` | `article.withdraw` (`Admin`) |
+| `POST /media/uploads`, `POST /media/uploads/:id/finalize`, `PATCH /media/:id` | upload intent / finalize / metadata | `media.upload` / `media.edit` (`Admin`; `Staff` own/assigned) |
+| `GET /media`, `POST /media/:id/archive` | scoped list / archive | `media.read` (`Owner` read; `Admin`; `Staff` own/assigned); `media.archive` (`Admin`) |
+| `GET/POST/PATCH /taxonomy/:kind*` | terms, suggestions, merge proposals, merge, publish | `taxonomy.read` (all); `taxonomy.suggest` (`Admin`/`Staff`); `create/edit/merge/publish` (`Admin`) |
+| `GET/POST /layouts/:kind*`, `POST /breaking` | layout revisions, approvals, publish, breaking | `layout.read` (`Owner` read; `Admin`); `edit/approve/publish/breaking` (`Admin`) |
+| `POST /campaigns*` (M10) | commercial campaign draft, approvals, activate | Explicit commercial module assignment (`ads.edit`/`ads.activate` conditional `Admin`/`Staff`); `ads.approve` (`Owner` commercial + `Admin` editorial safety) |
+| `POST /policies/:id/*` (M08) | corporate / editorial legal policies | Corporate scope (`Owner`) or editorial scope (`Admin`); `legal.read` `Staff` assigned |
+| `GET/POST /complaints*`, `POST /privacy-requests*` (M08) | private cases & actions | Case-assigned only (`complaints.read/manage` all roles strictly by assignment; `privacy.manage` designated `Owner`/`Admin`) |
+| `PATCH /settings/:key`, `POST /settings/:key/approve` (M11) | typed setting & approval | Governance scope (`Owner`) or editorial scope (`Admin`) |
+| `POST /system/freeze`, `/system/unfreeze*`, `GET /health/summary` | freeze, unfreeze, redacted health | `system.freeze` (`Owner`/`Admin`); unfreeze distinct `Owner` + `Admin`; `system.health` (`Owner`/`Admin`) |
+
+Public endpoints (`GET /api/v1/search`, `POST /api/v1/complaints`, `POST /api/v1/metrics`) remain portal-scoped, anonymized/redacted, and strictly separated from `private_core` and CMS credentials.

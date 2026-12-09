@@ -25,6 +25,7 @@ Date 2026-12-02. Status U = explicit project-user direction/approval, D = delega
 | D021 | Prepare isolated FE-00–FE-04 stakeholder prototype using supplied brand guideline and synthetic data; no M01 | U/D; 2026-12-02 |
 | D022 | FE-00–FE-04 authorized for Codex after PR #7 merges; demo PNG verified, licensed font binaries to validate; no product/production implementation | U; 2026-12-02 |
 | D023 | PR #8 (`FE-00`–`FE-04` isolated demo) independently reviewed (`PASS WITH NOTES`) and merged to `main` (`5bec9d7eda3b61d0893fc2223011f50851db5c39`); M01 (`AUTH-01`–`AUTH-05`, `SEC-01`–`SEC-04`) authorized for local implementation on `feature/m01-auth-rbac`; no production deployment or paid activation | U; 2026-12-08 |
+| D024 | M01-RA Production RBAC Alignment approved: strictly 3 production roles (`owner`, `admin`, `staff`), single-Owner invariant (1 Owner account only), Owner-only explicit role switching (`owner`, `admin`, `staff` when explicitly granted), fixed `admin` and `staff` accounts, single-Owner + distinct eligible Admin confirmation governance, controlled out-of-band initial Owner bootstrap and first-Admin initial provisioning ceremony; supersedes 6-role (`chief`/`editor`/`reporter`/`marketing`) and dual-Owner assumptions in D006 and pre-RA M01 drafts | U; 2026-12-09 |
 
 Technical alternatives in architecture/ADR.md. Change log entries require date, actor, rationale, affected requirements, security/cost impact and approval if material. Client sign-off not inferred from project-user acceptance.
 See M00_AUTHORIZATION.md for scope and restrictions.

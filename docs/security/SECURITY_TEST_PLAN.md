@@ -3,8 +3,8 @@ Target ASVS Level 2 applicable controls; map exact current version/control IDs d
 | Test ID | Scenario | Expected | Milestone |
 |---|---|---|---|
 | SEC-01 | Login without MFA, brute force, expired session | deny/rate limit | M01 |
-| SEC-02 | Switch to unauthorized tier/role/scope, fixed account switching, return from lower active role, stale tab, revoked grant/eligibility, self-grant and approval replay | deny unauthorized; allow authorized return after step-up; audit | M01 |
-| SEC-03 | Access other reporter draft or complaint by ID | deny without disclosure | M01/M08 |
+| SEC-02 | Switch to unauthorized tier/role/scope, fixed Admin/Staff account switching, Owner return from lower active grant, stale tab, revoked grant/eligibility, self-grant, second-Owner creation, first-Admin reuse after suspension, cross-desk confirmation, and approval replay | deny unauthorized; allow authorized Owner return after step-up; audit | M01 |
+| SEC-03 | Access other Staff draft or unassigned complaint by ID | deny without disclosure | M01/M08 |
 | SEC-04 | Forged CSRF/origin on mutation | deny | M01 |
 | SEC-05 | Script/HTML/unsafe URL in rich blocks, SEO/menu | reject or render inert | M03/M07 |
 | SEC-06 | Same actor changes role then approves own revision | deny | M04 |

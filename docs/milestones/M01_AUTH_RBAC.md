@@ -1,9 +1,9 @@
-# M01 — Auth/RBAC
-Status: NOT STARTED. P0. Owner: development team. Dependencies: M00.
+# M01 — Auth/RBAC (Aligned to Three-Role Single-Owner Contract D024 / M01-RA)
+Status: IN PROGRESS (feature/m01-auth-rbac; Draft PR #9). P0. Owner: development team. Dependencies: M00.
 ## Tasks
-AUTH-01 invitation and account lifecycle; AUTH-02 MFA/recovery and secure sessions; AUTH-03 explicit grant registry and scope; AUTH-04 active role switch, step-up, rotation and epoch; AUTH-05 server DAL guards and actor audit.
+AUTH-01 invitation, first-Admin initial ceremony, and session lifecycle; AUTH-02 MFA/recovery and secure sessions; AUTH-03 explicit grant registry, single-Owner DB invariants, and object scope; AUTH-04 Owner-only active role switch (fixed Admin/Staff), step-up, rotation and epoch; AUTH-05 server DAL guards, single-Owner + distinct eligible Admin confirmation governance, and durable audit.
 ## Exit and acceptance
-Distinct test identities; lower roles fixed, higher authorized switch without logout and return from lower active role using account-level switch eligibility, no permission union, deny forged/revoked grants and cross-object reads. SEC-01–04; no shared accounts or prod secrets.
+Distinct synthetic test identities under strictly three roles (`owner`, `admin`, `staff`); single Owner invariant enforced across domain, API, transactions, and PostgreSQL constraints; fixed Admin and Staff accounts denied switching; sole Owner authorized explicit switching across assigned `owner`/`admin`/`staff` grants without logout and return using fresh 5m step-up; no permission union; deny legacy roles, unknown roles, forged/revoked grants, second-Owner invitations/promotions, first-Admin ceremony reuse, cross-desk/unauthorized confirmations, and cross-object reads. Complete `SEC-01`–`SEC-04` and `M01-R01`–`R07`, `A01`–`A04`, `F01`–`F04`, `RA-01`–`RA-07`; no shared accounts or prod secrets.
 ## Verification and handoff
 Follow AGENTS.md, development guide, testing strategy and Definition of Done. Run relevant unit/integration/E2E tests, lint/typecheck/build, record actual commands/results and skipped checks. PR includes task IDs, changed files, risks, rollback and evidence; update progress only after review. Do not implement subsequent milestones or merge/deploy without authorization.
-Before AUTH-03/04 implement and test account-tier, switch-eligibility lifecycle, independent approval and revocation rules in RBAC_MATRIX.md; M01 is not authorized by M00.
+Before M02/production release, client operational gates in `CLIENT_OPEN_ITEMS.md` (C03/C04 Admin/Staff roster, independent reviewer staffing, C10 out-of-band Owner recovery custody and MFA reset procedures) must be ratified.

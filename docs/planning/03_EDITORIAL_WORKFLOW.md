@@ -1,4 +1,6 @@
 # Editorial workflow
+> **Historical draft note:** Superseded by [EDITORIAL_STATE_MACHINE.md](../architecture/EDITORIAL_STATE_MACHINE.md) and [DECISION_LOG.md](../decisions/DECISION_LOG.md) D024 (three-role model: `owner`, `admin`, `staff`; standard `Staff`/`Admin` -> independent `Admin` approval; high-risk two distinct `Admin` approvals).
+
 Decision: delegated recommendation baseline, 2026-12-02; client approval pending.
 P0 four fixed paths: standard author -> independent editor approval; high risk independent editor + chief review (legal escalation as needed); breaking rapid independent review with verified minimum facts and follow-up; sponsored commercial request -> writer -> independent editorial review with visible disclosure. No self-approval even after switching roles. If staffing insufficient, hold publication until authorized independent reviewer is available; no hidden bypass.
 Assignments: pitch, desk, reporter/editor, brief, deadline, priority, notes, task status separate from article state. List, board, calendar and review queue. Internal comments, inline feedback, resolved threads; optimistic concurrency; real-time coediting P2.

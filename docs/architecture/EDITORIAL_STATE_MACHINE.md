@@ -1,4 +1,27 @@
-# Editorial state machine
-Revision DRAFT -> IN_REVIEW -> CHANGES_REQUESTED -> new DRAFT; IN_REVIEW -> APPROVED or REJECTED. Review status resides in revision_workflow, not in the immutable snapshot; edit creates new revision and requires fresh approval. Approval binds hash, risk policy, actors, grant status. Standard: independent editor/chief; high-risk: independent editor then distinct chief; breaking: rapid independent review, verified minimum facts and follow-up; sponsored: approved commercial brief plus independent editorial review and disclosure. Contributors never approve own revision. Downgrade risk requires chief review.
-Publication separate: NEVER_PUBLISHED -> PUBLISHED; scheduling is exclusively a separate schedule state, not publication state; PUBLISHED may schedule replacement without unpublishing current revision; PUBLISHED -> UNPUBLISHED/RETRACTED; ARCHIVED only inactive. No arbitrary status setter. Schedule state independent; assignment state independent.
-Publish transaction locks article/freeze epoch, verifies exact approved hash, independent actors, live grants for approving actors and scheduled requester, checked against recorded grant IDs and current policy (not their current interactive active role), embargo <= now, eligible media/taxonomy, integrity and no freeze. Update projection, pointer, publication event, audit and outbox atomically. Idempotency key prevents double execution. Recheck scheduled publication at execution; stale/revoked approval or failed guard blocks and alerts. Cancellation/reschedule version-checked. Correction creates approved revision plus dated public notice; retraction tombstone when lawful; legal takedown restricts access and preserves evidence per retention. Rollback creates new reviewed revision. Emergency withdrawal authorized with reason and urgent cache purge; restore separately approved. No AI autonomous publish. Minimal freeze control and audit are required in M04 before any publish path; M11 adds full administration UI. Scheduled jobs use narrow service identity, never a staff session token. Revocation and publish serialize on affected grant/freeze rows in a deterministic lock order; cancellation wins if committed before publication.
+# Editorial State Machine — Three-Role Contract (M01-RA)
+
+> **Active normative contract (D024 / M01-RA):** Aligned with the three production roles (`owner`, `admin`, `staff`). Revision/publication logic stays out of M01 and is implemented in M03/M04/M07.
+
+## 1. Revision & Independent Approval Flows
+
+- Revision states: `DRAFT -> IN_REVIEW -> CHANGES_REQUESTED -> new DRAFT`; `IN_REVIEW -> APPROVED` or `REJECTED`. Review state resides in `revision_workflow`, never inside immutable `article_revisions` snapshots; any edit creates a new revision and invalidates prior approvals.
+- **Standard article:**
+  1. `Staff` (own/assigned) or `Admin` creates draft and submits for review.
+  2. An independent `Admin` reviews (`article.review`) and approves (`article.approve.standard`) the exact revision hash.
+  3. Authorized `Admin` publishes or schedules (`article.publish` / `article.schedule`).
+- **High-risk article:**
+  1. `Staff` or `Admin` creates and submits the revision.
+  2. First independent `Admin` reviews and approves.
+  3. Distinct second independent `Admin` reviews and approves (`article.approve.high`).
+  4. Both reviewers must be distinct immutable actors; neither may be a contributor to the revision.
+- **Breaking / Sponsored:** Breaking follows rapid independent `Admin` review with verified minimum facts and mandatory follow-up. Sponsored requires commercial approval (`Owner` commercial scope or designated module approval), independent editorial safety approval (`Admin`), explicit sponsor disclosure, and zero arbitrary HTML/JS (`marketing` role eliminated; commercial actions require explicit module campaign assignment in `M10`).
+- **Insufficient staffing guard:** Insufficient distinct independent `Admin` reviewers means publication remains blocked; no self-approval bypass is permitted for small newsroom staffing.
+
+## 2. Contributor Identity & Role-Switching Invariance
+
+- Contributor identity (`revision_contributors`) is bound to immutable `user_id`, independent of active grant or role switching.
+- An active `Owner` has zero editorial create/edit/review/approve/publish permissions under the `owner` grant. Even if the sole `Owner` explicitly holds a `staff` or `admin` grant and switches roles, an `Owner` who contributed while acting as `Staff` cannot approve that same revision after switching to `Admin`. Any `Admin` who edits approval-relevant content becomes a contributor and cannot approve that revision.
+
+## 3. Publication & Freeze Invariants
+
+Publication (`NEVER_PUBLISHED -> PUBLISHED -> UNPUBLISHED/RETRACTED`, separate `publication_schedules`, `ARCHIVED` terminal inactive) locks article and freeze epoch inside one transaction, rechecks exact approved revision hash, contributor independence, live approver/requester grant validity against recorded grant IDs and current policy, embargo time, media/taxonomy eligibility, content integrity, and zero active freeze. Updates projection, pointer, publication event, audit, and outbox atomically using `Idempotency-Key`. Emergency withdrawal and corrections follow `RBAC_MATRIX.md` Admin editorial authority with dated public notice. Scheduled jobs run under dedicated `worker_publisher` DB identity, never a staff cookie.

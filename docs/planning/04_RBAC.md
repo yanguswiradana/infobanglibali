@@ -1,4 +1,6 @@
 # RBAC and active role switching
+> **Historical draft note (SUPERSEDED):** Superseded by [RBAC_MATRIX.md](../architecture/RBAC_MATRIX.md) and [DECISION_LOG.md](../decisions/DECISION_LOG.md) D024 (strictly three production roles: `owner`, `admin`, `staff`; single-Owner invariant; Owner-only switching; fixed `admin` and `staff`; single-Owner + distinct Admin governance). Legacy six-role table retained below as historical planning context only.
+
 Decision: hierarchical scoped RBAC, default deny. One account per person, no shared credentials. Roles Owner/Super Admin, Administrator, Chief Editor, Editor, Reporter, Marketing. Owner can activate explicitly authorized application roles; Administrator and Chief Editor can switch only to assigned permitted roles; Editor, Reporter, Marketing fixed by default. Active permissions are not union of all roles. No implicit hierarchy grants; no infrastructure secrets even to Owner.
 Baseline permission matrix (R read, W scoped draft/edit, A approve, P publish, M manage; all subject to object scope and independent actor restrictions):
 | Domain | Owner | Admin | Chief | Editor | Reporter | Marketing |
