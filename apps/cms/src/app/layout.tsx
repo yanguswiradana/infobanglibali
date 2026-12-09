@@ -1,9 +1,10 @@
+import "./workspace.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  title: "Info Bangli Bali CMS — Foundation",
-  description: "M00 local CMS foundation shell.",
+  title: "Info Bangli Bali — Ruang redaksi",
+  description: "Ruang kerja redaksi Info Bangli Bali.",
 };
 
 export default function RootLayout({

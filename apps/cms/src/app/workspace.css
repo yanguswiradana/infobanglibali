@@ -1,0 +1,260 @@
+@font-face {
+  font-family: Open Sans;
+  src: url("/fonts/OpenSans.ttf");
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: Montserrat;
+  src: url("/fonts/Montserrat.ttf");
+  font-weight: 600 700;
+  font-display: swap;
+}
+:root {
+  color: #24363d;
+  background: #f6f5f1;
+  font:
+    100%/1.55 "Open Sans",
+    sans-serif;
+  --ink: #34505c;
+  --forest: #455339;
+  --green: #8bc53e;
+  --line: #d6d1bd;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-family: Montserrat, sans-serif;
+  line-height: 1.25;
+}
+a {
+  color: var(--forest);
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+input:not([type="checkbox"]),
+select {
+  min-height: 44px;
+  border: 1px solid var(--forest);
+  border-radius: 4px;
+  padding: 0.5rem 0.8rem;
+}
+button {
+  background: var(--forest);
+  color: white;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+button[aria-pressed="true"],
+.selected {
+  background: var(--green);
+  color: #1e3022;
+}
+button.secondary {
+  margin-top: 1rem;
+  background: white;
+  color: var(--forest);
+}
+:focus-visible {
+  outline: 3px solid #496b28;
+  outline-offset: 3px;
+}
+.skip {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  background: white;
+  padding: 0.5rem;
+  z-index: 2;
+  transform: translateY(-200%);
+}
+.skip:focus {
+  transform: none;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+.sidebar,
+.drawer {
+  background: white;
+  border-right: 1px solid var(--line);
+  padding: 1rem;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-decoration: none;
+}
+.brand img,
+.login img {
+  object-fit: contain;
+  flex: none;
+}
+nav a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-decoration: none;
+  min-height: 44px;
+  padding: 0.4rem 0.7rem;
+  border-left: 3px solid transparent;
+}
+nav a[aria-current="page"],
+nav a:hover {
+  border-color: var(--green);
+  background: #f3e6db;
+}
+nav small {
+  color: #465761;
+}
+.topbar {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  justify-content: space-between;
+  background: white;
+  padding: 0.7rem 1.2rem;
+  border-bottom: 1px solid var(--line);
+}
+summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  padding: 0.65rem 0;
+}
+details button {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+.content > main {
+  padding: clamp(1rem, 4vw, 3rem);
+  max-width: 80rem;
+}
+.panel,
+.login {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1.2rem;
+}
+.login {
+  width: min(32rem, calc(100% - 2rem));
+  margin: clamp(1rem, 6vh, 4rem) auto;
+}
+.login code {
+  overflow-wrap: anywhere;
+}
+form {
+  display: grid;
+  gap: 1rem;
+}
+label {
+  display: grid;
+  gap: 0.3rem;
+}
+input,
+select {
+  min-width: 0;
+  max-width: 100%;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+.actions {
+  padding-left: 1.2rem;
+}
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1.2rem;
+  max-height: 90dvh;
+  width: min(32rem, calc(100% - 2rem));
+  overflow: auto;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #203038aa;
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog ul {
+  padding: 0;
+  list-style: none;
+}
+dialog li a {
+  display: block;
+  padding: 0.55rem;
+}
+.mobile {
+  display: none;
+}
+.calendar {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+}
+.calendar td,
+.calendar th {
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 1rem;
+}
+.board section {
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+}
+@media (max-width: 800px) {
+  .workspace {
+    display: block;
+  }
+  .sidebar {
+    display: none;
+  }
+  .mobile {
+    display: inline-block;
+  }
+  .topbar {
+    flex-wrap: wrap;
+  }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    margin: 0;
+    width: min(22rem, 90vw);
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+}
