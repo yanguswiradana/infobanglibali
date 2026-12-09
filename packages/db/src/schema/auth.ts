@@ -175,10 +175,12 @@ export const systemInitializationState = privateCoreSchema.table(
     singleton: boolean("singleton").default(true).primaryKey(),
     ownerBootstrappedAt: timestamp("owner_bootstrapped_at", {
       withTimezone: true,
-    }),
-    ownerUserId: uuid("owner_user_id").references(() => users.id, {
-      onDelete: "restrict",
-    }),
+    }).notNull(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, {
+        onDelete: "restrict",
+      }),
     firstAdminProvisionedAt: timestamp("first_admin_provisioned_at", {
       withTimezone: true,
     }),

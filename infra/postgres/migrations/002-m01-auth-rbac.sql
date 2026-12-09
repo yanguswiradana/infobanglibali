@@ -53,8 +53,19 @@ SET search_path = pg_catalog, private_core
 AS $$
 DECLARE
   v_account_tier text;
+  v_grant_user_id uuid;
+  v_grant_role text;
+  v_grant_revoked_at timestamptz;
 BEGIN
   IF TG_TABLE_NAME = 'role_grants' THEN
+    IF TG_OP = 'DELETE' THEN
+      IF OLD.role = 'owner' AND OLD.revoked_at IS NULL THEN
+        RAISE EXCEPTION 'Cannot delete active sole owner grant'
+          USING ERRCODE = '23514';
+      END IF;
+      RETURN OLD;
+    END IF;
+
     SELECT u.account_tier
       INTO v_account_tier
       FROM private_core.users u
@@ -71,8 +82,18 @@ BEGIN
         USING ERRCODE = '23514';
     END IF;
 
-    IF NEW.role = 'admin' AND v_account_tier = 'staff' THEN
-      RAISE EXCEPTION 'Admin grant cannot belong to staff account tier'
+    IF NEW.role = 'owner' AND (NEW.scope_type <> 'org' OR NEW.scope_key <> 'org') THEN
+      RAISE EXCEPTION 'Owner grant must use org/org scope'
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.role = 'admin' AND v_account_tier NOT IN ('owner', 'admin') THEN
+      RAISE EXCEPTION 'Admin grant cannot belong to % account tier', v_account_tier
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.role = 'staff' AND v_account_tier NOT IN ('owner', 'staff') THEN
+      RAISE EXCEPTION 'Staff grant cannot belong to % account tier', v_account_tier
         USING ERRCODE = '23514';
     END IF;
 
@@ -86,19 +107,102 @@ BEGIN
         USING ERRCODE = '23514';
     END IF;
 
+    IF TG_OP = 'UPDATE' AND OLD.role = 'owner' AND OLD.revoked_at IS NULL THEN
+      IF NEW.revoked_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Cannot revoke active sole owner grant'
+          USING ERRCODE = '23514';
+      END IF;
+      IF NEW.role <> 'owner' OR NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+        RAISE EXCEPTION 'Cannot reassign or downgrade active sole owner grant'
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
     RETURN NEW;
   END IF;
 
   IF TG_TABLE_NAME = 'users' THEN
-    IF OLD.account_tier = 'owner' AND NEW.account_tier <> 'owner' THEN
-      IF EXISTS (
-        SELECT 1 FROM private_core.role_grants g
-        WHERE g.user_id = NEW.id AND g.role = 'owner' AND g.revoked_at IS NULL
-      ) THEN
-        RAISE EXCEPTION 'Cannot demote sole owner while active owner grant exists'
+    IF TG_OP = 'DELETE' THEN
+      IF OLD.account_tier = 'owner' THEN
+        RAISE EXCEPTION 'Cannot delete sole owner account'
+          USING ERRCODE = '23514';
+      END IF;
+      RETURN OLD;
+    END IF;
+
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.home_grant_id IS NOT NULL THEN
+        RAISE EXCEPTION 'Users must bind home_grant_id after owned grant creation'
+          USING ERRCODE = '23514';
+      END IF;
+      RETURN NEW;
+    END IF;
+
+    IF OLD.account_tier = 'owner' THEN
+      IF NEW.account_tier <> 'owner' THEN
+        RAISE EXCEPTION 'Cannot demote sole owner account'
+          USING ERRCODE = '23514';
+      END IF;
+      IF NEW.status <> 'active' THEN
+        RAISE EXCEPTION 'Cannot suspend or revoke sole owner account'
+          USING ERRCODE = '23514';
+      END IF;
+      IF NEW.switch_eligible IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'Sole owner account must remain switch_eligible'
+          USING ERRCODE = '23514';
+      END IF;
+      IF OLD.home_grant_id IS NOT NULL AND NEW.home_grant_id IS NULL THEN
+        RAISE EXCEPTION 'Cannot clear sole owner home_grant_id'
           USING ERRCODE = '23514';
       END IF;
     END IF;
+
+    IF NEW.account_tier IS DISTINCT FROM OLD.account_tier THEN
+      IF NEW.account_tier = 'admin' AND EXISTS (
+        SELECT 1 FROM private_core.role_grants g
+        WHERE g.user_id = NEW.id AND g.revoked_at IS NULL AND g.role <> 'admin'
+      ) THEN
+        RAISE EXCEPTION 'Cannot set admin tier while incompatible active grants exist'
+          USING ERRCODE = '23514';
+      END IF;
+
+      IF NEW.account_tier = 'staff' AND EXISTS (
+        SELECT 1 FROM private_core.role_grants g
+        WHERE g.user_id = NEW.id AND g.revoked_at IS NULL AND g.role <> 'staff'
+      ) THEN
+        RAISE EXCEPTION 'Cannot set staff tier while incompatible active grants exist'
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
+    IF NEW.home_grant_id IS NOT NULL THEN
+      SELECT g.user_id, g.role, g.revoked_at
+        INTO v_grant_user_id, v_grant_role, v_grant_revoked_at
+        FROM private_core.role_grants g
+        WHERE g.id = NEW.home_grant_id
+        FOR SHARE;
+
+      IF NOT FOUND OR v_grant_user_id <> NEW.id OR v_grant_revoked_at IS NOT NULL THEN
+        RAISE EXCEPTION 'home_grant_id must reference an active grant owned by user %', NEW.id
+          USING ERRCODE = '23514';
+      END IF;
+
+      IF NEW.account_tier = 'owner' AND v_grant_role <> 'owner' THEN
+        RAISE EXCEPTION 'Owner home_grant_id must reference an active owner grant'
+          USING ERRCODE = '23514';
+      END IF;
+
+      IF NEW.account_tier = 'admin' AND v_grant_role <> 'admin' THEN
+        RAISE EXCEPTION 'Admin home_grant_id must reference an active admin grant'
+          USING ERRCODE = '23514';
+      END IF;
+
+      IF NEW.account_tier = 'staff' AND v_grant_role <> 'staff' THEN
+        RAISE EXCEPTION 'Staff home_grant_id must reference an active staff grant'
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
     RETURN NEW;
   END IF;
 
@@ -109,23 +213,126 @@ $$;
 REVOKE ALL ON FUNCTION private_core.enforce_grant_tier_invariants() FROM PUBLIC;
 
 CREATE OR REPLACE TRIGGER role_grants_enforce_tier_invariants_trg
-  BEFORE INSERT OR UPDATE ON private_core.role_grants
+  BEFORE INSERT OR UPDATE OR DELETE ON private_core.role_grants
   FOR EACH ROW
   EXECUTE FUNCTION private_core.enforce_grant_tier_invariants();
 
 CREATE OR REPLACE TRIGGER users_enforce_tier_invariants_trg
-  BEFORE UPDATE OF account_tier ON private_core.users
+  BEFORE INSERT OR UPDATE OR DELETE ON private_core.users
   FOR EACH ROW
   EXECUTE FUNCTION private_core.enforce_grant_tier_invariants();
 
 CREATE TABLE IF NOT EXISTS private_core.system_initialization_state (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-  owner_bootstrapped_at timestamptz,
-  owner_user_id uuid REFERENCES private_core.users(id) ON DELETE RESTRICT,
+  owner_bootstrapped_at timestamptz NOT NULL,
+  owner_user_id uuid NOT NULL REFERENCES private_core.users(id) ON DELETE RESTRICT,
   first_admin_provisioned_at timestamptz,
   first_admin_user_id uuid REFERENCES private_core.users(id) ON DELETE RESTRICT,
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT system_initialization_first_admin_pair_chk
+    CHECK ((first_admin_provisioned_at IS NULL) = (first_admin_user_id IS NULL))
 );
+
+ALTER TABLE private_core.system_initialization_state
+  ALTER COLUMN owner_bootstrapped_at SET NOT NULL,
+  ALTER COLUMN owner_user_id SET NOT NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'private_core'
+      AND t.relname = 'system_initialization_state'
+      AND c.conname = 'system_initialization_first_admin_pair_chk'
+  ) THEN
+    ALTER TABLE private_core.system_initialization_state
+      ADD CONSTRAINT system_initialization_first_admin_pair_chk
+      CHECK ((first_admin_provisioned_at IS NULL) = (first_admin_user_id IS NULL));
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION private_core.enforce_system_initialization_invariants()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, private_core
+AS $$
+DECLARE
+  v_owner_tier text;
+  v_owner_status text;
+  v_admin_tier text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    SELECT u.account_tier, u.status
+      INTO v_owner_tier, v_owner_status
+      FROM private_core.users u
+      WHERE u.id = NEW.owner_user_id
+      FOR SHARE;
+
+    IF v_owner_tier IS NULL OR v_owner_tier <> 'owner' OR v_owner_status <> 'active' THEN
+      RAISE EXCEPTION 'Owner initialization requires an active owner user'
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.first_admin_user_id IS NOT NULL THEN
+      SELECT u.account_tier
+        INTO v_admin_tier
+        FROM private_core.users u
+        WHERE u.id = NEW.first_admin_user_id
+        FOR SHARE;
+
+      IF v_admin_tier IS NULL OR v_admin_tier <> 'admin' THEN
+        RAISE EXCEPTION 'First Admin initialization requires an admin user'
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  IF NEW.singleton IS DISTINCT FROM OLD.singleton THEN
+    RAISE EXCEPTION 'Initialization singleton key cannot be modified'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.owner_bootstrapped_at IS DISTINCT FROM OLD.owner_bootstrapped_at
+     OR NEW.owner_user_id IS DISTINCT FROM OLD.owner_user_id THEN
+    RAISE EXCEPTION 'Owner initialization state is immutable once bootstrapped'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF OLD.first_admin_provisioned_at IS NOT NULL OR OLD.first_admin_user_id IS NOT NULL THEN
+    IF NEW.first_admin_provisioned_at IS DISTINCT FROM OLD.first_admin_provisioned_at
+       OR NEW.first_admin_user_id IS DISTINCT FROM OLD.first_admin_user_id THEN
+      RAISE EXCEPTION 'First Admin initialization state is immutable once provisioned'
+        USING ERRCODE = '23514';
+    END IF;
+  ELSIF NEW.first_admin_provisioned_at IS NOT NULL THEN
+    SELECT u.account_tier
+      INTO v_admin_tier
+      FROM private_core.users u
+      WHERE u.id = NEW.first_admin_user_id
+      FOR SHARE;
+
+    IF v_admin_tier IS NULL OR v_admin_tier <> 'admin' THEN
+      RAISE EXCEPTION 'First Admin initialization requires an admin user'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private_core.enforce_system_initialization_invariants() FROM PUBLIC;
+
+CREATE OR REPLACE TRIGGER system_initialization_state_invariants_trg
+  BEFORE INSERT OR UPDATE ON private_core.system_initialization_state
+  FOR EACH ROW
+  EXECUTE FUNCTION private_core.enforce_system_initialization_invariants();
 
 CREATE TABLE IF NOT EXISTS private_core.sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -333,19 +540,26 @@ RESET ROLE;
 SET ROLE core_owner;
 GRANT USAGE ON SCHEMA private_core TO cms_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-  private_core.users,
-  private_core.role_grants,
   private_core.sessions,
   private_core.auth_accounts,
   private_core.auth_verifications,
   private_core.auth_two_factors,
-  private_core.auth_rate_limits,
-  private_core.user_invitations,
-  private_core.authorization_changes
+  private_core.auth_rate_limits
 TO cms_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE
+  private_core.users,
+  private_core.role_grants,
+  private_core.user_invitations,
+  private_core.authorization_changes,
   private_core.system_initialization_state
 TO cms_runtime;
+REVOKE DELETE ON TABLE
+  private_core.users,
+  private_core.role_grants,
+  private_core.user_invitations,
+  private_core.authorization_changes,
+  private_core.system_initialization_state
+FROM cms_runtime;
 REVOKE ALL ON TABLE
   private_core.users,
   private_core.role_grants,

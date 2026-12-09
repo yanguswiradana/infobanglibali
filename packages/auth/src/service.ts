@@ -532,22 +532,12 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         .set({ homeGrantId: grantRow.id })
         .where(eq(users.id, userRow.id));
 
-      await tx
-        .insert(systemInitializationState)
-        .values({
-          singleton: true,
-          ownerBootstrappedAt: bootstrapNow,
-          ownerUserId: userRow.id,
-          updatedAt: bootstrapNow,
-        })
-        .onConflictDoUpdate({
-          target: systemInitializationState.singleton,
-          set: {
-            ownerBootstrappedAt: bootstrapNow,
-            ownerUserId: userRow.id,
-            updatedAt: bootstrapNow,
-          },
-        });
+      await tx.insert(systemInitializationState).values({
+        singleton: true,
+        ownerBootstrappedAt: bootstrapNow,
+        ownerUserId: userRow.id,
+        updatedAt: bootstrapNow,
+      });
 
       await tx.insert(authAccounts).values({
         accountId: userRow.id,
@@ -2661,6 +2651,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           .set({
             accountTier: input.accountTier,
             switchEligible: false,
+            homeGrantId: null,
             authzEpoch: nextEpoch,
             version: nextVersion,
             updatedAt: authz.now,
@@ -3451,6 +3442,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           .set({
             accountTier: nextTier,
             switchEligible: false,
+            homeGrantId: null,
             authzEpoch: nextEpoch,
             version: nextVersion,
             updatedAt: decisionNow,

@@ -2454,4 +2454,350 @@ describe("M01 security audit verification & regression suite", () => {
       }
     }
   });
+
+  it("RA-F01..F03: enforces immutable initialization state, sole-Owner PostgreSQL invariants, and verified catalog attributes", async () => {
+    const ownerSecret = generateBase32Secret();
+    const owner = await authService.bootstrapOwner({
+      email: "raf-owner@infobanglibali.test",
+      name: "RAF Owner",
+      password: "OwnerStrongPassword!99",
+      totpSecret: ownerSecret,
+      backupCodes: ["RAF-0001"],
+    });
+
+    const firstAdminSecret = generateBase32Secret();
+    const firstAdmin = await authService.provisionFirstAdmin({
+      ownerUserId: owner.userId,
+      email: "raf-admin1@infobanglibali.test",
+      name: "RAF Admin One",
+      password: "AdminStrongPassword!99",
+      totpSecret: firstAdminSecret,
+      backupCodes: ["RAF-0002"],
+      grant: { role: "admin", scopeType: "org", scopeKey: "org" },
+    });
+
+    const secondAdminSecret = generateBase32Secret();
+    const secondAdminRes = await cmsPool.query<{ id: string }>(
+      `INSERT INTO private_core.users (email, name, email_verified, two_factor_enabled, status, account_tier, switch_eligible)
+       VALUES ('raf-admin2@infobanglibali.test', 'RAF Admin Two', true, true, 'active', 'admin', false)
+       RETURNING id`,
+    );
+    const secondAdminId = secondAdminRes.rows[0]!.id;
+    const secondAdminGrantRes = await cmsPool.query<{ id: string }>(
+      `INSERT INTO private_core.role_grants (user_id, role, scope_type, scope_key, granted_by_user_id)
+       VALUES ($1, 'admin', 'org', 'org', $2)
+       RETURNING id`,
+      [secondAdminId, owner.userId],
+    );
+    await cmsPool.query(
+      `UPDATE private_core.users SET home_grant_id = $1 WHERE id = $2`,
+      [secondAdminGrantRes.rows[0]!.id, secondAdminId],
+    );
+    expect(secondAdminSecret.length).toBeGreaterThan(0);
+
+    // RA-F01: cms_runtime cannot reset, replace, upsert, or delete system_initialization_state
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.system_initialization_state SET first_admin_provisioned_at = NULL, first_admin_user_id = NULL WHERE singleton = true",
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.system_initialization_state SET first_admin_user_id = $1 WHERE singleton = true",
+        [secondAdminId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.system_initialization_state SET owner_user_id = $1, owner_bootstrapped_at = now() WHERE singleton = true",
+        [secondAdminId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        `INSERT INTO private_core.system_initialization_state (singleton, owner_bootstrapped_at, owner_user_id)
+         VALUES (true, now(), $1)
+         ON CONFLICT (singleton) DO UPDATE SET first_admin_provisioned_at = NULL, first_admin_user_id = NULL, owner_user_id = $2`,
+        [owner.userId, secondAdminId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query("DELETE FROM private_core.system_initialization_state"),
+    ).rejects.toMatchObject({ code: "42501" });
+
+    // RA-F02: Sole Owner persistent-state protections via actual cms_runtime SQL queries
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.users SET status = 'suspended' WHERE id = $1",
+        [owner.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.users SET status = 'revoked' WHERE id = $1",
+        [owner.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.users SET account_tier = 'admin', switch_eligible = false WHERE id = $1",
+        [owner.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.users SET switch_eligible = false WHERE id = $1",
+        [owner.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.users SET home_grant_id = NULL WHERE id = $1",
+        [owner.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.users SET home_grant_id = $1 WHERE id = $2",
+        [secondAdminGrantRes.rows[0]!.id, owner.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    // Give Owner an admin grant too, then prove Owner cannot switch home_grant_id to that non-owner grant
+    const ownerAdminGrantRes = await cmsPool.query<{ id: string }>(
+      `INSERT INTO private_core.role_grants (user_id, role, scope_type, scope_key, granted_by_user_id)
+       VALUES ($1, 'admin', 'org', 'org', $1)
+       RETURNING id`,
+      [owner.userId],
+    );
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.users SET home_grant_id = $1 WHERE id = $2",
+        [ownerAdminGrantRes.rows[0]!.id, owner.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    // Sole Owner's active owner grant cannot be revoked, reassigned, or deleted
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.role_grants SET revoked_at = now() WHERE id = $1",
+        [owner.homeGrantId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.role_grants SET role = 'staff', scope_type = 'own', scope_key = $1 WHERE id = $2",
+        [owner.userId, owner.homeGrantId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.role_grants SET user_id = $1 WHERE id = $2",
+        [firstAdmin.userId, owner.homeGrantId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query("DELETE FROM private_core.users WHERE id = $1", [
+        owner.userId,
+      ]),
+    ).rejects.toMatchObject({ code: "42501" });
+
+    await expect(
+      cmsPool.query("DELETE FROM private_core.role_grants WHERE id = $1", [
+        owner.homeGrantId,
+      ]),
+    ).rejects.toMatchObject({ code: "42501" });
+
+    // Fixed Admin cannot hold a staff grant; tier change cannot leave incompatible active grants
+    await expect(
+      cmsPool.query(
+        `INSERT INTO private_core.role_grants (user_id, role, scope_type, scope_key)
+         VALUES ($1, 'staff', 'own', $2)`,
+        [firstAdmin.userId, firstAdmin.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      cmsPool.query(
+        "UPDATE private_core.users SET account_tier = 'staff' WHERE id = $1",
+        [firstAdmin.userId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    // Concurrent attempt to create a second Owner or tamper initialization state is safely rejected
+    const [raceA, raceB] = await Promise.allSettled([
+      cmsPool.query(
+        `INSERT INTO private_core.users (email, name, email_verified, two_factor_enabled, status, account_tier, switch_eligible)
+         VALUES ('race-owner-a@infobanglibali.test', 'Race Owner A', true, true, 'active', 'owner', true)`,
+      ),
+      cmsConn2Pool.query(
+        `INSERT INTO private_core.users (email, name, email_verified, two_factor_enabled, status, account_tier, switch_eligible)
+         VALUES ('race-owner-b@infobanglibali.test', 'Race Owner B', true, true, 'active', 'owner', true)`,
+      ),
+    ]);
+    expect(raceA.status).toBe("rejected");
+    expect(raceB.status).toBe("rejected");
+
+    // Legitimate Admin -> Staff reduction via service works cleanly with new home_grant_id
+    const ownerAuth = await signInWithMfa(
+      "raf-owner@infobanglibali.test",
+      "OwnerStrongPassword!99",
+      ownerSecret,
+    );
+    await authService.verifyStepUpMfa(
+      new Headers({ cookie: ownerAuth.cookie }),
+      { code: generateTotpCode(ownerSecret) },
+      "req-raf-stepup",
+    );
+    const freshCtx = await authService.requireAuthenticatedSession(
+      new Headers({ cookie: ownerAuth.cookie }),
+      "req-raf-ctx",
+    );
+    const demotedAdmin = await authService.proposeOrApplyAccountPolicyChange(
+      freshCtx,
+      {
+        targetUserId: secondAdminId,
+        expectedVersion: 1,
+        accountTier: "staff",
+        switchEligible: false,
+        grants: [{ role: "staff", scopeType: "own", scopeKey: secondAdminId }],
+        reason:
+          "Demote synthetic admin to staff verifying legitimate tier transition",
+      },
+    );
+    expect(demotedAdmin.mode).toBe("pending_approval");
+    if (demotedAdmin.mode !== "pending_approval") {
+      throw new Error("Expected pending_approval for demotedAdmin.");
+    }
+    const adminAuth = await signInWithMfa(
+      "raf-admin1@infobanglibali.test",
+      "AdminStrongPassword!99",
+      firstAdminSecret,
+    );
+    await authService.verifyStepUpMfa(
+      new Headers({ cookie: adminAuth.cookie }),
+      { code: generateTotpCode(firstAdminSecret) },
+      "req-raf-admin-stepup",
+    );
+    const adminCtx = await authService.requireAuthenticatedSession(
+      new Headers({ cookie: adminAuth.cookie }),
+      "req-raf-admin-ctx",
+    );
+    const approvedDemote = await authService.approveAuthorizationChange(
+      adminCtx,
+      {
+        targetUserId: secondAdminId,
+        changeId: demotedAdmin.changeId,
+        proposalHash: demotedAdmin.proposalHash,
+        decision: "approved",
+        reason: "Confirm demotion with new staff grant under DB triggers",
+      },
+    );
+    expect(approvedDemote.decision).toBe("approved");
+
+    // Suspend the remaining firstAdmin too and prove initial provisioning remains permanently locked
+    const suspendedAdmin = await authService.proposeOrApplyAccountPolicyChange(
+      freshCtx,
+      {
+        targetUserId: firstAdmin.userId,
+        expectedVersion: 1,
+        accountTier: "admin",
+        switchEligible: false,
+        homeGrantId: firstAdmin.homeGrantId,
+        status: "suspended",
+        reason: "Suspend last active Admin to test initialization durability",
+      },
+    );
+    expect(suspendedAdmin.mode).toBe("applied_immediately");
+
+    await expect(
+      authService.provisionFirstAdmin({
+        ownerUserId: owner.userId,
+        email: "raf-reopen@infobanglibali.test",
+        name: "Reopen Attempt",
+        password: "AdminStrongPassword!99",
+        totpSecret: generateBase32Secret(),
+        backupCodes: ["RAF-9999"],
+        grant: { role: "admin", scopeType: "org", scopeKey: "org" },
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "FIRST_ADMIN_ALREADY_INITIALIZED",
+    });
+
+    // RA-F03: PostgreSQL catalog verification of function security mode, triggers, and constraints
+    const procMeta = await migratorPool.query<{
+      nspname: string;
+      proname: string;
+      prosecdef: boolean;
+      proconfig: string[] | null;
+      owner: string;
+    }>(`
+      SELECT n.nspname, p.proname, p.prosecdef, p.proconfig, r.rolname AS owner
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      JOIN pg_roles r ON r.oid = p.proowner
+      WHERE (n.nspname = 'private_core' AND p.proname IN ('enforce_grant_tier_invariants', 'enforce_system_initialization_invariants'))
+         OR (n.nspname = 'audit' AND p.proname = 'record_auth_event')
+      ORDER BY 1, 2
+    `);
+    expect(procMeta.rows).toEqual([
+      {
+        nspname: "audit",
+        proname: "record_auth_event",
+        prosecdef: true,
+        proconfig: ["search_path=pg_catalog, audit"],
+        owner: "audit_owner",
+      },
+      {
+        nspname: "private_core",
+        proname: "enforce_grant_tier_invariants",
+        prosecdef: false,
+        proconfig: ["search_path=pg_catalog, private_core"],
+        owner: "core_owner",
+      },
+      {
+        nspname: "private_core",
+        proname: "enforce_system_initialization_invariants",
+        prosecdef: false,
+        proconfig: ["search_path=pg_catalog, private_core"],
+        owner: "core_owner",
+      },
+    ]);
+
+    const triggerMeta = await migratorPool.query<{
+      table_name: string;
+      tgname: string;
+    }>(`
+      SELECT c.relname AS table_name, t.tgname
+      FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'private_core' AND NOT t.tgisinternal
+      ORDER BY 1, 2
+    `);
+    expect(triggerMeta.rows).toEqual([
+      {
+        table_name: "role_grants",
+        tgname: "role_grants_enforce_tier_invariants_trg",
+      },
+      {
+        table_name: "system_initialization_state",
+        tgname: "system_initialization_state_invariants_trg",
+      },
+      { table_name: "users", tgname: "users_enforce_tier_invariants_trg" },
+    ]);
+  });
 });
