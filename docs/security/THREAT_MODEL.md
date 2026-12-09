@@ -3,7 +3,7 @@ Scope portal, CMS, worker, database, object storage, edge, CI and independent mo
 | ID | Threat / boundary | Risk | Controls | Verification |
 |---|---|---|---|---|
 | T01 | Account takeover/session theft | H | MFA, step-up, secure cookies, revocation, rate limits | auth E2E |
-| T02 | IDOR/role escalation | H | deny default, object scope, grant epoch | matrix tests |
+| T02 | IDOR/role escalation / second Owner creation | H | default-deny, single-Owner DB/tx invariants, object scope, grant epoch | matrix & PG tests |
 | T03 | Self-approval via switch | H | original actor/contributor check | transition tests |
 | T04 | Stored XSS/SEO spam | H | typed blocks, safe renderer, URL policy, CSP, integrity | malicious fixtures |
 | T05 | SQL injection | H | parameterized queries, no raw interpolation | integration tests |

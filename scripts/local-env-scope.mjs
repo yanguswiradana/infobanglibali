@@ -21,6 +21,14 @@ export const scopeVariables = Object.freeze({
   "integrity-reader": ["INTEGRITY_READER_DATABASE_URL"],
   migration: ["DB_MIGRATOR_DATABASE_URL"],
   "database-test": [...roleUrls, "ADMIN_DATABASE_URL"],
+  "m01-test": [
+    "PORTAL_READER_DATABASE_URL",
+    "CMS_RUNTIME_DATABASE_URL",
+    "WORKER_PUBLISHER_DATABASE_URL",
+    "AUDIT_WRITER_DATABASE_URL",
+    "INTEGRITY_READER_DATABASE_URL",
+    "DB_MIGRATOR_DATABASE_URL",
+  ],
   smoke: ["PORTAL_READER_DATABASE_URL", "S3MOCK_ENDPOINT"],
 });
 

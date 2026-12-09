@@ -24,6 +24,7 @@
 - [x] FE-00–FE-04 prototype specifications and explicit Codex authorization recorded, effective after PR #7 merges
 - [x] PR #7 merged and verified at `f9b0a11de228b783442c4abaadf302d720840a87`; reviewed head `f1e80290a0fac80df2fe9d8cf240dfd379df7787`
 - [x] FE-00–FE-04 isolated demo implemented and local acceptance checks recorded in `docs/design/prototype/IMPLEMENTATION_REPORT.md`
-- [ ] Independent review and owner merge of the FE prototype draft PR
-- [ ] M01–M14 implementation and verification (0/14 remaining)
+- [x] Independent review (`PASS WITH NOTES`) and owner-authorized merge of PR #8 at `5bec9d7eda3b61d0893fc2223011f50851db5c39` (reviewed head `d704e561867d8a64a2b661be9a33baf094dd6e68`)
+- [x] M01 (`AUTH-01`–`AUTH-05`) initial security review (`M01-R01`–`R07`, `A01`–`A04`), final security closeout (`F01`–`F04`), UI/UX mobile right-side drawer revision (`2171e3f9`), and **M01-RA three-role (`owner`, `admin`, `staff`) & single-Owner governance alignment** (`D024`, `RA-01`–`RA-07`) implemented and locally verified in `docs/development/M01_IMPLEMENTATION_REPORT.md` and `docs/development/M01_SECURITY_REVIEW.md`
+- [ ] Independent final acceptance review and owner merge decision of PR #9 (`M01-RA`; M02–M14 NOT STARTED)
 M00 PR #6 merged and verified. No production product features implemented. The FE demo is isolated and synthetic. Product browser E2E, provider production contracts, production performance testing, deployed-service DAST and full product ASVS verification remain deferred to the milestones that add those surfaces. No production deployment, paid service activation or real client data is involved. No verified visual benchmark for Kabar Bali Terkini; prior retrieval returned 403. Targets are unvalidated. See client open items.

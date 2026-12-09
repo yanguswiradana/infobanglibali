@@ -5,7 +5,7 @@
   "type": "module",
   "ibb": {
     "serverOnly": true,
-    "m00": "boundary only; authentication is deferred"
+    "m01": "Better Auth, MFA, grant registry, active-role switching, and DAL guards"
   },
   "exports": {
     ".": {
@@ -18,7 +18,13 @@
     }
   },
   "dependencies": {
-    "server-only": "0.0.1"
+    "@ibb/db": "workspace:*",
+    "@ibb/domain": "workspace:*",
+    "@ibb/observability": "workspace:*",
+    "@ibb/validation": "workspace:*",
+    "better-auth": "1.7.29",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

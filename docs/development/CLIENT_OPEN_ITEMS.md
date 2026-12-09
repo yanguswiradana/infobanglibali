@@ -5,7 +5,7 @@ No client sign-off inferred from project-user planning approval. Owners are prop
 | C01 | brand guideline and checksum-verified demo PNG received; original high-resolution master, font licenses, asset rights and final client approval | client brand owner | final visual design |
 | C02 | Kabar Bali Terkini accessible desktop/mobile screenshots | project user/client | benchmark completion |
 | C03 | legal entity, address, official contacts, editorial roster, verification evidence | client | legal publication/UAT |
-| C04 | staffing, desk scopes, independent reviewers, emergency authority | editorial lead | production RBAC/workflow |
+| C04 | initial staffing roster (at least one distinct independent Admin for high-risk review and governance confirmations), desk scopes, emergency authority, out-of-band Owner recovery / ownership transfer custody, and zero-Admin operational recovery procedure (3-role + single-Owner contract approved via D024) | client / editorial lead | production RBAC/workflow & go-live |
 | C05 | domain/DNS ownership, hosting budget, traffic profile, data residency | client/infra | provider commitment |
 | C06 | deadline, delivery phases, contract/acceptance and maintenance ownership | client/project lead | schedule commitment |
 | C07 | privacy/retention/consent, complaints/hak jawab and correction policy | qualified legal/editorial review | collecting real data/launch |

@@ -1,46 +1,85 @@
-# RBAC matrix
-O Owner, A Admin, C Chief, E Editor, R Reporter, M Marketing. Default deny; one active grant, never union. O may switch to assigned roles (all application roles may be explicitly assigned, never implicit); A/C explicitly authorized lower roles; E/R/M fixed. Scope org/desk/own-assigned/commercial; private source access separately case-assigned.
-| Permission | O | A | C | E | R | M |
-|---|---|---|---|---|---|---|
-| role.switch (account capability, not active-role permission) | eligible | eligible | eligible | fixed account: no | fixed account: no | fixed account: no |
-| users.invite, roles.manage | org | lower only | - | - | - | - |
-| article.read | oversight | metadata | org | desk | own | commercial |
-| article.create/edit/submit | - | - | org | desk | own | - |
-| article.assign/review | - | - | org | desk | - | - |
-| article.approve.standard | - | - | org | desk | - | - |
-| article.approve.high | - | - | org | - | - | - |
-| article.publish/schedule | - | - | org | standard desk | - | - |
-| article.withdraw | - | - | org | - | - | - |
-| correction.manage | - | - | org | draft desk | - | - |
-| media.read/upload/edit | read | technical | org | desk | own | campaign |
-| media.archive | - | technical | org | - | - | - |
-| taxonomy.read/suggest | yes | yes | yes | yes | yes | - |
-| taxonomy.create/edit | - | technical | org | assigned | - | - |
-| taxonomy.merge/publish | - | propose | org | - | - | - |
-| layout.read | yes | yes | yes | yes | - | - |
-| layout.edit | - | technical | org | assigned | - | - |
-| layout.approve/publish, breaking.manage | - | - | org | - | - | - |
-| ads.edit | - | technical | - | - | - | campaign |
-| ads.approve | commercial approval | - | editorial safety approval | - | - | - |
-| ads.activate | - | - | - | - | - | approved campaign |
-| legal.read | corporate | delegated | editorial | assigned | - | - |
-| company.manage | corporate | propose | propose editorial identity | - | - | - |
-| editorial_profiles.manage | oversight | delegated | editorial | - | - | - |
-| system.unfreeze.approve | independent | - | independent editorial scope | - | - | - |
-| notifications.read/preferences.manage | own | own | own | own | own | own |
-| legal.edit | - | delegated | org | assigned | - | - |
-| legal.approve/publish | corporate | - | editorial | - | - | - |
-| complaints.read/manage | assigned | technical case | assigned | assigned | - | commercial case |
-| privacy.manage | designated | designated | - | - | - | - |
-| settings.manage | org | delegated | editorial | - | - | - |
-| settings.approve | org | - | editorial | - | - | - |
-| system.health/audit.read | scoped | scoped | editorial | own | own | own |
-| system.freeze | yes | delegated | editorial | - | - | - |
-| system.unfreeze | approved | delegated approved | editorial approved | - | - | - |
-Grouped permissions are separate keys with explicit per-action restrictions: media.read is the only Owner media permission; technical Admin taxonomy.merge means propose only (use taxonomy.merge.propose), not execute; Admin settings grants exclude security baseline. Editor correction.manage permits draft only. Marketing ads.activate requires exact campaign revision with separate independent commercial and editorial safety approvals; neither approver may be a contributor to that revision, and approvals must come from distinct people. Marketing cannot edit news; sponsored brief is a commercial request only. No generic management permission implies approval. Unfreeze requires independent system.unfreeze.approve bound to freeze epoch and scope. All staff own preferences/notifications. Every action verifies session, grant, authz epoch and object scope; transaction rechecks critical authorization. Revoke increments epoch, invalidates sessions and eligibility of pending schedules/approvals. Switch rotates session, stale tabs conflict, elevation fresh MFA (proposed 5 min). Idle 30 min/absolute 12h proposed. No self-grant or equal/higher grant management by A. No contributor approves own revision even after role switch; high-risk reviewer and chief distinct. Independent sensitive approval; freeze immediate, unfreeze independent approval. O must switch for editorial actions; no secrets or infrastructure access from CMS. Bootstrap owner out-of-band audited, recovery separate. Test generated matrix positive/negative for each role, object scope, stale grant, actor and multiple tabs. Client staffing pending; insufficient independent reviewers means hold publication.
-Role switching is the sole account-level authorization exception: a switch-eligible higher account retains the ability to return from a lower active grant to another explicitly assigned grant after required step-up. A fixed-role account cannot acquire this capability from request data. All domain operations still use only the active grant. Persist switch eligibility separately from active role; test return from Reporter to Owner and denial for a fixed Reporter account. Taxonomy creation and suggestion are distinct permissions: suggestion never creates an active term. Freeze may be executed immediately by one authorized actor; independent approval applies to unfreeze, not initial containment.
+# RBAC Matrix — Three-Role Single-Owner Production Contract (M01-RA)
 
-## Account-tier and switch lifecycle (M01 contract)
-Tier is a server-owned account classification, not an active role. Explicit target grant must be live, belong to actor, fit account tier and authorized scope; no implicit grants. Owner tier may hold any application role; Administrator tier Admin/Editor/Reporter/Marketing; Chief tier Chief/Editor/Reporter; Editor, Reporter and Marketing tiers only their own role, no switching. Admin cannot activate Chief or Owner. Multiple grants are permitted only within approved scope; switching never expands a grant's object scope. Default/home grant designated on account creation. A/C cannot administer switch eligibility, account tier or home grant.
-Only an Owner operating in active Owner grant can propose tier/eligibility/home-grant changes for another account. A distinct authorized Owner approves any increase in authority after fresh MFA, exact proposal hash/version and target validation; no self-grant, no subject as approver. First Owner bootstrap out-of-band audited; if independent Owner unavailable, elevation waits for separately authorized recovery procedure, never hidden bypass. Revocation/reduction immediate by authorized Owner, independently audited; no self-escalation through revocation. Admin grant management limited to explicitly delegated scopes and allowed lower roles for fixed or eligible target accounts, no changes to tier/eligibility, no assigning equal/higher role or own grants. Changes to grants that increase authority require independent authorized approval; enforce active grant and scope on both actors.
-Transaction locks account and affected grants, validates version, updates tier/eligibility/home grant and grant set, increments authz_epoch, invalidates all target sessions and pending change proposals, revokes ineligible grants and marks affected pending approvals/schedules for revalidation. Revocation of switch eligibility alone does not retroactively revoke otherwise valid historical publications; pending approvals/jobs must revalidate recorded grant and current policy, deny if invalid. Re-login uses valid designated home grant; if none, suspend access pending administrative correction. Audit requester/approver/target, prior/new tier/eligibility, grant IDs/scopes, reason, outcome, epoch and request ID, without secret values. Switch endpoint checks account eligibility + target grant + epoch; fresh MFA on elevation or ambiguous privilege change, rotate session and deny stale tabs. Test every allowed/denied tier target, return from lower role, forged scope, self-grant, approval replay, revocation during switch and concurrent schedule.
+> **Active normative contract (D024 / M01-RA):** Supersedes the prior six-role (`owner`/`admin`/`chief`/`editor`/`reporter`/`marketing`) and dual-Owner drafts.
+
+Production defines **exactly three application roles and account tiers**: `owner`, `admin`, `staff`. No legacy role aliases, implicit role grants, or permission unions exist. Every CMS operation is default-deny and evaluated against **exactly one live active grant**, active account status, mandatory TOTP MFA, current `authz_epoch`, 30-minute idle / 12-hour immutable absolute session bounds, and object scope.
+
+## 1. Account Tiers and Switching Policy
+
+| Account Tier | Permitted Explicit Grants | Role Switching | Notes |
+|---|---|---|---|
+| `owner` | `owner`, `admin`, `staff` | **Yes (Owner-only)** | Single Owner account globally; may hold multiple explicitly assigned grants and switch using fresh 5m MFA on elevation/return without logging out. Operating as `admin` or `staff` removes all active `owner` permissions. |
+| `admin` | `admin` | **No (Fixed)** | Multiple Admins allowed (`org` or `desk:<slug>` scope); cannot become switch-eligible, hold `owner` grants, or grant/escalate accounts independently. |
+| `staff` | `staff` | **No (Fixed)** | Multiple Staff allowed (`own`, `assigned`, `desk:<slug>`, or future `commercial` case scope); fixed to `staff`. |
+
+## 2. Normative Permission Matrix
+
+Legend: **YES** = permitted subject to object scope and operation guards; **NO** = denied; **OWN** = own resources only; **ASSIGNED** = explicitly assigned resources only; **READ** = read-only; **CONDITIONAL** = requires explicit additional operation-specific authorization, assignment, hash/version binding, and live transactional checks. Unlisted permissions are denied.
+
+| Permission | Owner | Admin | Staff |
+|---|---|---|---|
+| `users.invite` | YES, governance policy | NO | NO |
+| `roles.manage` | YES, governance policy | NO | NO |
+| `governance.confirm` | NO | CONDITIONAL (confirm/reject Owner-initiated increases within scope & tier ceiling) | NO |
+| `article.read` | READ, oversight metadata | YES, authorized editorial scope | OWN / ASSIGNED |
+| `article.create` | NO | YES | YES |
+| `article.edit` | NO | YES | OWN / ASSIGNED |
+| `article.submit` | NO | YES | OWN / ASSIGNED |
+| `article.assign` | NO | YES | NO |
+| `article.review` | NO | YES | NO |
+| `article.approve.standard` | NO | CONDITIONAL | NO |
+| `article.approve.high` | NO | CONDITIONAL | NO |
+| `article.publish` | NO | CONDITIONAL | NO |
+| `article.schedule` | NO | CONDITIONAL | NO |
+| `article.withdraw` | NO | CONDITIONAL | NO |
+| `correction.manage` | NO | YES | OWN / ASSIGNED draft only |
+| `media.read` | READ | YES | OWN / ASSIGNED |
+| `media.upload` | NO | YES | OWN / ASSIGNED |
+| `media.edit` | NO | YES | OWN / ASSIGNED |
+| `media.archive` | NO | CONDITIONAL | NO |
+| `taxonomy.read` | YES | YES | YES |
+| `taxonomy.suggest` | NO | YES | YES |
+| `taxonomy.create` | NO | YES | NO |
+| `taxonomy.edit` | NO | YES | NO |
+| `taxonomy.merge.propose` | NO | YES | NO |
+| `taxonomy.merge` | NO | CONDITIONAL | NO |
+| `taxonomy.publish` | NO | CONDITIONAL | NO |
+| `layout.read` | READ | YES | NO |
+| `layout.edit` | NO | YES | NO |
+| `layout.approve` | NO | CONDITIONAL | NO |
+| `layout.publish` | NO | CONDITIONAL | NO |
+| `breaking.manage` | NO | CONDITIONAL | NO |
+| `ads.edit` | NO by default | CONDITIONAL (explicit commercial assignment) | CONDITIONAL (explicit commercial assignment) |
+| `ads.approve` | CONDITIONAL commercial approval | CONDITIONAL editorial safety | NO |
+| `ads.activate` | NO by default | CONDITIONAL (explicit commercial assignment) | CONDITIONAL (explicit commercial assignment) |
+| `legal.read` | Authorized corporate scope | Authorized editorial scope | ASSIGNED |
+| `legal.edit` | Authorized corporate scope | Authorized editorial scope | NO |
+| `legal.approve` | CONDITIONAL corporate scope | CONDITIONAL editorial scope | NO |
+| `legal.publish` | CONDITIONAL corporate scope | CONDITIONAL editorial scope | NO |
+| `company.manage` | YES | NO | NO |
+| `editorial_profiles.manage` | READ oversight | YES | NO |
+| `complaints.read` | ASSIGNED | ASSIGNED | ASSIGNED |
+| `complaints.manage` | ASSIGNED | ASSIGNED | ASSIGNED draft only |
+| `privacy.manage` | CONDITIONAL, designated | CONDITIONAL, designated | NO |
+| `settings.manage` | Authorized governance scope | Editorial scope only | NO |
+| `settings.approve` | CONDITIONAL governance scope | CONDITIONAL editorial scope | NO |
+| `system.health` | YES, redacted | Scoped, redacted | NO |
+| `audit.read` | Organization-wide | Editorial / explicitly scoped | OWN |
+| `system.freeze` | YES | YES, authorized scope | NO |
+| `system.unfreeze` | CONDITIONAL | CONDITIONAL | NO |
+| `system.unfreeze.approve` | CONDITIONAL | CONDITIONAL | NO |
+| `notifications.read` | OWN | OWN | OWN |
+| `preferences.manage` | OWN | OWN | OWN |
+
+## 3. Single-Owner Lifecycle & Sensitive Governance
+
+1. **Single-Owner Invariant:** At most one account holds `account_tier = 'owner'` and one active `owner` grant globally, enforced by domain policy, strict validation, transactional advisory locking, and PostgreSQL partial unique indexes (`users_single_owner_idx`, `role_grants_single_active_owner_idx`) plus grant-tier database invariants. Normal CMS APIs never invite, create, promote to, demote, suspend, or revoke an `owner`.
+2. **Initial Provisioning:**
+   - **Initial Owner Bootstrap:** One-time out-of-band offline ceremony (`bootstrapOwner`), unavailable over public HTTP, locked via `pg_advisory_xact_lock` and durable `private_core.system_initialization_state`.
+   - **First Admin Provisioning:** One-time out-of-band offline ceremony (`provisionFirstAdmin`) after Owner initialization, unavailable over HTTP, recorded durably in `system_initialization_state.first_admin_provisioned_at`. Once initialized, this mechanism permanently refuses reuse even if Admin accounts are later suspended, revoked, or unavailable.
+3. **Ordinary Governance & Independent Confirmation:**
+   - **Direct Owner + Fresh MFA (<= 5m):** Invite fixed `staff`; reduce `admin` or `staff` grants; demote `admin` to `staff`; suspend `admin` or `staff`; revoke `admin` or `staff` sessions.
+   - **Owner Proposal + Distinct Eligible Admin Confirmation (`governance.confirm`, fresh MFA on both actors):** Invite additional `admin` (unapproved Admin invitations never yield usable activation tokens); promote `staff` to `admin`; expand `admin` or security-sensitive `staff` grants/scope; reactivate a suspended account.
+   - **Contributor & Actor Independence:** Checked against immutable `actor_user_id`, not active grant. An `owner` who creates a proposal (even if later switching to `admin`) or any target subject cannot approve or reject that proposal. Desk-scoped Admins cannot confirm or reject org-level or cross-desk proposals.
+4. **Deferred Operational Procedures (Release Gate):** Recovery of the sole Owner account, ownership transfer (single transaction revoking previous Owner and activating replacement Owner), credential/MFA reset for Admin/Staff, and recovery when zero active Admins remain require separately authorized out-of-band operational custody and physical identity verification (`CLIENT_OPEN_ITEMS.md` C03/C04/C10). No hidden CMS bypass exists.
+5. **Future Scoped Modules (Not Exposed in M01):** Commercial (`ads.*`), legal (`legal.*`), privacy (`privacy.manage`), complaint handling (`complaints.*`), and confidential-source access require explicit module-specific case/campaign assignments when their owning milestones (`M08`, `M10`, `P1`) are implemented; holding an `org` or `desk` grant does not grant default access to unassigned cases or inactive commercial modules.

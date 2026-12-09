@@ -93,3 +93,15 @@ The FE-00–FE-04 implementation SHA and final PR head are recorded in the draft
 | -------------------------------------------------------------- | --------------------------------------------------- | ----------- |
 | [fe-r11-studio-simple-1440.png](fe-r11-studio-simple-1440.png) | Article editor with optional fields collapsed       | 1440 × 1642 |
 | [fe-r11-studio-simple-390.png](fe-r11-studio-simple-390.png)   | Mobile article editor with the same simplified form | 390 × 2361  |
+
+## UI/UX Revision 15 — mobile right-side navigation drawer
+
+| File                                                                       | State                                                    | Viewport   |
+| -------------------------------------------------------------------------- | -------------------------------------------------------- | ---------- |
+| [fe-r12-before-mobile-header-390.png](fe-r12-before-mobile-header-390.png) | Mobile header before revision (`Menu` button)            | 390 × 844  |
+| [fe-r12-after-mobile-header-390.png](fe-r12-after-mobile-header-390.png)   | Mobile header with 44 × 44 px hamburger icon button      | 390 × 844  |
+| [fe-r12-drawer-open-390.png](fe-r12-drawer-open-390.png)                   | Right-side navigation drawer open with branding header   | 390 × 844  |
+| [fe-r12-drawer-open-320.png](fe-r12-drawer-open-320.png)                   | Right-side navigation drawer open at compact phone width | 320 × 800  |
+| [fe-r12-drawer-directory-390.png](fe-r12-drawer-directory-390.png)         | Expanded Direktori Berita submenu inside drawer          | 390 × 844  |
+| [fe-r12-drawer-articles-390.png](fe-r12-drawer-articles-390.png)           | Expanded Artikel submenu inside drawer                   | 390 × 844  |
+| [fe-r12-desktop-navbar-1440.png](fe-r12-desktop-navbar-1440.png)           | Desktop navigation preserved untouched after revision    | 1440 × 240 |

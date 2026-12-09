@@ -15,7 +15,7 @@ P0 launch, P1 expansion, P2 deferred. Detailed user-approved public-portal and n
 | CMS-02 | Assignment, review, approval, scheduling | P0 | Exact revision, independent actor, embargo |
 | CMS-03 | Media, taxonomy, homepage, nav | P0 | Quarantine, typed registry, safe rollback |
 | CMS-04 | Ads/settings/SEO/redirects | P0 | Typed values, approval, no secrets or arbitrary code |
-| CMS-05 | RBAC/MFA/session/audit | P0 | Authorized upper switch; fixed lower; original actor |
+| CMS-05 | RBAC/MFA/session/audit | P0 | Three roles (`owner`/`admin`/`staff`), single-Owner invariant, Owner-only switch; fixed Admin/Staff; original actor |
 | CMS-06 | Integrity guard and monitoring | P0 | Detect tamper, freeze, verified recovery |
 | CMS-07 | Basic analytics/manual share P0; advanced/social automation P1 | P0/P1 | Privacy controls, no autonomous post |
 | NFR-01 | Security | P0 | ASVS target and SEC-01–20 evidence |

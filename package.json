@@ -17,8 +17,8 @@
     "format": "prettier --write .github/workflows/*.yml apps packages scripts tests package.json pnpm-workspace.yaml compose.yaml tsconfig.base.json vitest.config.ts eslint.config.mjs",
     "format:check": "prettier --check .github/workflows/*.yml apps packages scripts tests package.json pnpm-workspace.yaml compose.yaml tsconfig.base.json vitest.config.ts eslint.config.mjs",
     "lint": "eslint .",
-    "typecheck": "pnpm --recursive --if-present typecheck",
-    "test": "node scripts/check-boundaries.mjs && vitest run tests/boundaries.test.ts tests/local-env-scope.test.ts",
+    "typecheck": "pnpm --filter \"./packages/*\" build && pnpm --recursive --if-present typecheck",
+    "test": "node scripts/check-boundaries.mjs && vitest run tests/boundaries.test.ts tests/local-env-scope.test.ts tests/workspace-typecheck.test.ts",
     "test:boundaries": "node scripts/check-boundaries.mjs && vitest run tests/boundaries.test.ts",
     "test:demo": "pnpm --filter @ibb/demo test",
     "test:demo-headers": "node apps/demo/tests/security-headers.mjs",
@@ -27,6 +27,7 @@
     "demo:dev": "pnpm --filter @ibb/demo dev",
     "demo:build": "pnpm --filter @ibb/demo build",
     "test:database": "node scripts/with-local-env.mjs database-test node node_modules/vitest/vitest.mjs run tests/database-privileges.test.ts",
+    "test:m01": "vitest run tests/m01-domain-authz.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m01-auth-rbac.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m01-security-audit.test.ts",
     "build": "pnpm --recursive --if-present build",
     "audit": "pnpm audit --audit-level high"
   },
