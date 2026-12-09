@@ -1,11 +1,4 @@
-export const ROLES = [
-  "owner",
-  "admin",
-  "chief",
-  "editor",
-  "reporter",
-  "marketing",
-] as const;
+export const ROLES = ["owner", "admin", "staff"] as const;
 
 export type Role = (typeof ROLES)[number];
 
@@ -33,6 +26,7 @@ export type ScopeType = (typeof SCOPE_TYPES)[number];
 export const PERMISSIONS = [
   "users.invite",
   "roles.manage",
+  "governance.confirm",
   "article.read",
   "article.create",
   "article.edit",
@@ -91,28 +85,37 @@ export const SESSION_ABSOLUTE_LIFETIME_MS = 12 * 60 * 60 * 1000;
 export const STEP_UP_FRESHNESS_WINDOW_MS = 5 * 60 * 1000;
 
 export const ROLE_RANK: Readonly<Record<Role, number>> = Object.freeze({
-  owner: 60,
-  admin: 50,
-  chief: 40,
-  editor: 30,
-  reporter: 20,
-  marketing: 10,
+  owner: 30,
+  admin: 20,
+  staff: 10,
 });
 
 const TIER_ALLOWED_ROLES: Readonly<Record<AccountTier, readonly Role[]>> =
   Object.freeze({
-    owner: ["owner", "admin", "chief", "editor", "reporter", "marketing"],
-    admin: ["admin", "editor", "reporter", "marketing"],
-    chief: ["chief", "editor", "reporter"],
-    editor: ["editor"],
-    reporter: ["reporter"],
-    marketing: ["marketing"],
+    owner: ["owner", "admin", "staff"],
+    admin: ["admin"],
+    staff: ["staff"],
   });
 
-const SWITCH_ELIGIBLE_TIERS: ReadonlySet<AccountTier> = new Set([
-  "owner",
-  "admin",
-  "chief",
+const SWITCH_ELIGIBLE_TIERS: ReadonlySet<AccountTier> = new Set(["owner"]);
+
+const ROLE_ALLOWED_SCOPE_TYPES: Readonly<Record<Role, ReadonlySet<ScopeType>>> =
+  Object.freeze({
+    owner: new Set<ScopeType>(["org"]),
+    admin: new Set<ScopeType>(["org", "desk"]),
+    staff: new Set<ScopeType>(["own", "assigned", "desk", "commercial"]),
+  });
+
+const CASE_ASSIGNED_PERMISSIONS: ReadonlySet<Permission> = new Set([
+  "complaints.read",
+  "complaints.manage",
+  "privacy.manage",
+]);
+
+const COMMERCIAL_PERMISSIONS: ReadonlySet<Permission> = new Set([
+  "ads.edit",
+  "ads.approve",
+  "ads.activate",
 ]);
 
 const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> =
@@ -123,10 +126,10 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> =
       "article.read",
       "media.read",
       "taxonomy.read",
-      "taxonomy.suggest",
       "layout.read",
       "ads.approve",
       "legal.read",
+      "legal.edit",
       "legal.approve",
       "legal.publish",
       "company.manage",
@@ -145,37 +148,7 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> =
       "preferences.manage",
     ]),
     admin: new Set<Permission>([
-      "users.invite",
-      "roles.manage",
-      "article.read",
-      "media.read",
-      "media.upload",
-      "media.edit",
-      "media.archive",
-      "taxonomy.read",
-      "taxonomy.suggest",
-      "taxonomy.create",
-      "taxonomy.edit",
-      "taxonomy.merge.propose",
-      "layout.read",
-      "layout.edit",
-      "ads.edit",
-      "legal.read",
-      "legal.edit",
-      "company.manage",
-      "editorial_profiles.manage",
-      "complaints.read",
-      "complaints.manage",
-      "privacy.manage",
-      "settings.manage",
-      "system.health",
-      "audit.read",
-      "system.freeze",
-      "system.unfreeze",
-      "notifications.read",
-      "preferences.manage",
-    ]),
-    chief: new Set<Permission>([
+      "governance.confirm",
       "article.read",
       "article.create",
       "article.edit",
@@ -204,15 +177,17 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> =
       "layout.approve",
       "layout.publish",
       "breaking.manage",
+      "ads.edit",
       "ads.approve",
+      "ads.activate",
       "legal.read",
       "legal.edit",
       "legal.approve",
       "legal.publish",
-      "company.manage",
       "editorial_profiles.manage",
       "complaints.read",
       "complaints.manage",
+      "privacy.manage",
       "settings.manage",
       "settings.approve",
       "system.health",
@@ -223,60 +198,22 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> =
       "notifications.read",
       "preferences.manage",
     ]),
-    editor: new Set<Permission>([
+    staff: new Set<Permission>([
       "article.read",
       "article.create",
       "article.edit",
       "article.submit",
-      "article.assign",
-      "article.review",
-      "article.approve.standard",
-      "article.publish",
-      "article.schedule",
       "correction.manage",
       "media.read",
       "media.upload",
       "media.edit",
       "taxonomy.read",
       "taxonomy.suggest",
-      "taxonomy.create",
-      "taxonomy.edit",
-      "layout.read",
-      "layout.edit",
-      "legal.read",
-      "legal.edit",
-      "complaints.read",
-      "complaints.manage",
-      "system.health",
-      "audit.read",
-      "notifications.read",
-      "preferences.manage",
-    ]),
-    reporter: new Set<Permission>([
-      "article.read",
-      "article.create",
-      "article.edit",
-      "article.submit",
-      "media.read",
-      "media.upload",
-      "media.edit",
-      "taxonomy.read",
-      "taxonomy.suggest",
-      "system.health",
-      "audit.read",
-      "notifications.read",
-      "preferences.manage",
-    ]),
-    marketing: new Set<Permission>([
-      "article.read",
-      "media.read",
-      "media.upload",
-      "media.edit",
       "ads.edit",
       "ads.activate",
+      "legal.read",
       "complaints.read",
       "complaints.manage",
-      "system.health",
       "audit.read",
       "notifications.read",
       "preferences.manage",
@@ -319,6 +256,7 @@ export interface ObjectScopeTarget {
   deskKey?: string;
   assigneeIds?: readonly string[];
   commercialCampaignId?: string;
+  commercialAuthorized?: boolean;
   caseAssigneeIds?: readonly string[];
   isOwnSelf?: boolean;
 }
@@ -344,11 +282,48 @@ export type AuthzDenyCode =
 export type AuthzDecision =
   { allowed: true } | { allowed: false; code: AuthzDenyCode; reason: string };
 
+export function isValidRole(value: unknown): value is Role {
+  return (
+    typeof value === "string" && (ROLES as readonly string[]).includes(value)
+  );
+}
+
+export function isValidAccountTier(value: unknown): value is AccountTier {
+  return isValidRole(value);
+}
+
+export function isValidScopeType(value: unknown): value is ScopeType {
+  return (
+    typeof value === "string" &&
+    (SCOPE_TYPES as readonly string[]).includes(value)
+  );
+}
+
+export function isValidUserStatus(value: unknown): value is UserStatus {
+  return (
+    typeof value === "string" &&
+    (USER_STATUSES as readonly string[]).includes(value)
+  );
+}
+
 export function canTierHoldRole(tier: AccountTier, role: Role): boolean {
+  if (!isValidAccountTier(tier) || !isValidRole(role)) {
+    return false;
+  }
   return TIER_ALLOWED_ROLES[tier].includes(role);
 }
 
+export function canRoleHoldScope(role: Role, scopeType: ScopeType): boolean {
+  if (!isValidRole(role) || !isValidScopeType(scopeType)) {
+    return false;
+  }
+  return ROLE_ALLOWED_SCOPE_TYPES[role].has(scopeType);
+}
+
 export function canTierSwitch(tier: AccountTier): boolean {
+  if (!isValidAccountTier(tier)) {
+    return false;
+  }
   return SWITCH_ELIGIBLE_TIERS.has(tier);
 }
 
@@ -360,7 +335,12 @@ export function isAccountSwitchEligible(actor: {
 }
 
 export function roleHasPermission(role: Role, permission: Permission): boolean {
-  return ROLE_PERMISSIONS[role].has(permission);
+  if (!isValidRole(role)) {
+    return false;
+  }
+  return Object.hasOwn(ROLE_PERMISSIONS, role)
+    ? ROLE_PERMISSIONS[role].has(permission)
+    : false;
 }
 
 export function isStepUpFresh(
@@ -378,18 +358,32 @@ export function validateSessionState(
   activeGrant: GrantRecord | null,
   now: Date = new Date(),
 ): AuthzDecision {
-  if (actor.status !== "active") {
+  if (!isValidUserStatus(actor.status) || actor.status !== "active") {
     return {
       allowed: false,
       code: "ACCOUNT_INACTIVE",
       reason: "User account is not active.",
     };
   }
+  if (!isValidAccountTier(actor.accountTier)) {
+    return {
+      allowed: false,
+      code: "TIER_VIOLATION",
+      reason: "Invalid or unrecognized account tier.",
+    };
+  }
+  if (actor.switchEligible && !canTierSwitch(actor.accountTier)) {
+    return {
+      allowed: false,
+      code: "TIER_VIOLATION",
+      reason: "Fixed-role account cannot hold switch eligibility.",
+    };
+  }
   if (!actor.twoFactorEnabled) {
     return {
       allowed: false,
       code: "MFA_REQUIRED",
-      reason: "Staff MFA enrollment is required.",
+      reason: "Mandatory MFA enrollment is required.",
     };
   }
   if (session.userId !== actor.id) {
@@ -450,6 +444,16 @@ export function validateSessionState(
       reason: "Active grant mismatch.",
     };
   }
+  if (
+    !isValidRole(activeGrant.role) ||
+    !isValidScopeType(activeGrant.scopeType)
+  ) {
+    return {
+      allowed: false,
+      code: "TIER_VIOLATION",
+      reason: "Active grant role or scope is invalid.",
+    };
+  }
   if (activeGrant.revokedAt !== null) {
     return {
       allowed: false,
@@ -464,6 +468,13 @@ export function validateSessionState(
       reason: "Active grant role exceeds account tier.",
     };
   }
+  if (!canRoleHoldScope(activeGrant.role, activeGrant.scopeType)) {
+    return {
+      allowed: false,
+      code: "TIER_VIOLATION",
+      reason: "Active grant scope type is invalid for grant role.",
+    };
+  }
   return { allowed: true };
 }
 
@@ -471,7 +482,26 @@ export function grantCoversObjectScope(
   actorId: string,
   grant: GrantRecord,
   target?: ObjectScopeTarget,
+  permission?: Permission,
 ): boolean {
+  if (!isValidRole(grant.role) || !isValidScopeType(grant.scopeType)) {
+    return false;
+  }
+
+  // Case-assigned sensitive modules (complaints, privacy) never fall back to org/desk grants.
+  if (permission && CASE_ASSIGNED_PERMISSIONS.has(permission)) {
+    return Boolean(target?.caseAssigneeIds?.includes(actorId));
+  }
+
+  // Future commercial module permissions require explicit campaign assignment & commercial authorization.
+  if (permission && COMMERCIAL_PERMISSIONS.has(permission)) {
+    return Boolean(
+      target?.commercialCampaignId &&
+      target?.commercialAuthorized === true &&
+      (grant.scopeType === "commercial" || grant.role === "owner"),
+    );
+  }
+
   if (!target) return true;
   if (target.isOwnSelf && grant.scopeType !== "org") return true;
 
@@ -540,7 +570,14 @@ export function authorizeAction(params: {
     };
   }
 
-  if (!grantCoversObjectScope(params.actor.id, grant, params.target)) {
+  if (
+    !grantCoversObjectScope(
+      params.actor.id,
+      grant,
+      params.target,
+      params.permission,
+    )
+  ) {
     return {
       allowed: false,
       code: "SCOPE_DENIED",
@@ -571,7 +608,7 @@ export function evaluateRoleSwitch(params: {
     return {
       allowed: false,
       code: "SWITCH_NOT_ELIGIBLE",
-      reason: "Account is fixed-role and not eligible for role switching.",
+      reason: "Account is fixed-role and only Owner may switch roles.",
     };
   }
 
@@ -581,6 +618,13 @@ export function evaluateRoleSwitch(params: {
       allowed: false,
       code: "GRANT_MISSING",
       reason: "Target grant does not exist for this account.",
+    };
+  }
+  if (!isValidRole(target.role) || !isValidScopeType(target.scopeType)) {
+    return {
+      allowed: false,
+      code: "TIER_VIOLATION",
+      reason: "Target grant role or scope is invalid.",
     };
   }
   if (target.revokedAt !== null) {
@@ -595,6 +639,13 @@ export function evaluateRoleSwitch(params: {
       allowed: false,
       code: "TIER_VIOLATION",
       reason: "Target grant role is not permitted for account tier.",
+    };
+  }
+  if (!canRoleHoldScope(target.role, target.scopeType)) {
+    return {
+      allowed: false,
+      code: "TIER_VIOLATION",
+      reason: "Target grant scope type is invalid for target role.",
     };
   }
 
@@ -651,29 +702,61 @@ export function isGrantSetReductionOnly(
   return true;
 }
 
-export function validateDelegatedGrantChange(params: {
+export function validateGovernanceGrantProposal(params: {
   actorId: string;
   actorGrant: GrantRecord;
   targetUser: AuthActor;
-  currentGrants?: readonly GrantRecord[];
   proposedGrants: readonly ProposedGrantSpec[];
 }): AuthzDecision {
   if (params.actorId === params.targetUser.id) {
     return {
       allowed: false,
       code: "SELF_ACTION_DENIED",
-      reason: "Actors cannot manage their own grants.",
+      reason: "Actors cannot manage their own grants via ordinary CMS APIs.",
     };
   }
-  if (!roleHasPermission(params.actorGrant.role, "roles.manage")) {
+  if (
+    !isValidRole(params.actorGrant.role) ||
+    params.actorGrant.role !== "owner" ||
+    !roleHasPermission(params.actorGrant.role, "roles.manage")
+  ) {
     return {
       allowed: false,
       code: "PERMISSION_DENIED",
-      reason: "Active role cannot manage grants.",
+      reason: "Only an active Owner holding roles.manage can manage grants.",
+    };
+  }
+  if (!isValidAccountTier(params.targetUser.accountTier)) {
+    return {
+      allowed: false,
+      code: "TIER_VIOLATION",
+      reason: "Target account tier is invalid.",
+    };
+  }
+  if (params.targetUser.accountTier === "owner") {
+    return {
+      allowed: false,
+      code: "DELEGATION_DENIED",
+      reason:
+        "Sole Owner account grants cannot be altered via normal CMS APIs.",
     };
   }
 
   for (const grant of params.proposedGrants) {
+    if (!isValidRole(grant.role) || !isValidScopeType(grant.scopeType)) {
+      return {
+        allowed: false,
+        code: "TIER_VIOLATION",
+        reason: "Proposed grant role or scope is invalid.",
+      };
+    }
+    if (grant.role === "owner") {
+      return {
+        allowed: false,
+        code: "DELEGATION_DENIED",
+        reason: "Assigning an Owner grant to another account is prohibited.",
+      };
+    }
     if (!canTierHoldRole(params.targetUser.accountTier, grant.role)) {
       return {
         allowed: false,
@@ -681,61 +764,111 @@ export function validateDelegatedGrantChange(params: {
         reason: `Role ${grant.role} is invalid for target tier ${params.targetUser.accountTier}.`,
       };
     }
+    if (!canRoleHoldScope(grant.role, grant.scopeType)) {
+      return {
+        allowed: false,
+        code: "TIER_VIOLATION",
+        reason: `Scope ${grant.scopeType} is invalid for role ${grant.role}.`,
+      };
+    }
   }
 
-  if (params.actorGrant.role === "owner") {
-    return { allowed: true };
-  }
+  return { allowed: true };
+}
 
-  if (params.actorGrant.role === "admin") {
-    if (ROLE_RANK[params.targetUser.accountTier] >= ROLE_RANK.admin) {
+export function validateGovernanceConfirmation(params: {
+  approverActor: AuthActor;
+  approverGrant: GrantRecord;
+  requesterUserId: string;
+  targetUserId?: string;
+  targetTier: AccountTier;
+  proposedTier?: AccountTier | null;
+  targetCurrentGrants?: readonly GrantRecord[];
+  proposedGrants?: readonly ProposedGrantSpec[] | null;
+}): AuthzDecision {
+  if (params.approverActor.id === params.requesterUserId) {
+    return {
+      allowed: false,
+      code: "SELF_ACTION_DENIED",
+      reason:
+        "Requester cannot confirm or reject their own governance proposal, even after switching roles.",
+    };
+  }
+  if (params.targetUserId && params.approverActor.id === params.targetUserId) {
+    return {
+      allowed: false,
+      code: "SELF_ACTION_DENIED",
+      reason:
+        "Target user cannot confirm or reject their own authorization change.",
+    };
+  }
+  if (
+    !isValidRole(params.approverGrant.role) ||
+    params.approverGrant.role !== "admin" ||
+    !roleHasPermission(params.approverGrant.role, "governance.confirm")
+  ) {
+    return {
+      allowed: false,
+      code: "PERMISSION_DENIED",
+      reason:
+        "Only a distinct active Admin with governance.confirm can decide proposals.",
+    };
+  }
+  if (
+    !isValidAccountTier(params.targetTier) ||
+    params.targetTier === "owner" ||
+    params.proposedTier === "owner"
+  ) {
+    return {
+      allowed: false,
+      code: "DELEGATION_DENIED",
+      reason: "Owner-tier or second-Owner governance proposals are prohibited.",
+    };
+  }
+  for (const grant of params.proposedGrants ?? []) {
+    if (grant.role === "owner") {
       return {
         allowed: false,
         code: "DELEGATION_DENIED",
-        reason: "Admin cannot manage equal or higher tier accounts.",
+        reason: "Owner grant proposals cannot be approved.",
       };
     }
+  }
 
-    const currentGrants = (params.currentGrants ?? []).filter(
+  if (params.approverGrant.scopeType === "org") {
+    return { allowed: true };
+  }
+
+  if (params.approverGrant.scopeType === "desk") {
+    const activeTargetGrants = (params.targetCurrentGrants ?? []).filter(
       (g) => g.revokedAt === null,
     );
-    for (const grant of currentGrants) {
-      if (ROLE_RANK[grant.role] >= ROLE_RANK.chief) {
-        return {
-          allowed: false,
-          code: "DELEGATION_DENIED",
-          reason: "Admin cannot manage Owner, Chief, or Admin grants.",
-        };
-      }
-      if (
-        params.actorGrant.scopeType !== "org" &&
-        grant.scopeKey !== params.actorGrant.scopeKey
-      ) {
+    for (const grant of activeTargetGrants) {
+      if (grant.scopeKey !== params.approverGrant.scopeKey) {
         return {
           allowed: false,
           code: "DELEGATION_DENIED",
           reason:
-            "Admin cannot modify or revoke grants outside delegated scope.",
+            "Desk-scoped Admin cannot confirm or reject proposals affecting another desk or organization scope.",
         };
       }
     }
-
-    for (const grant of params.proposedGrants) {
-      if (ROLE_RANK[grant.role] >= ROLE_RANK.chief) {
+    const candidateGrants = params.proposedGrants ?? [];
+    if (params.proposedTier === "admin" && candidateGrants.length === 0) {
+      return {
+        allowed: false,
+        code: "DELEGATION_DENIED",
+        reason:
+          "Desk-scoped Admin cannot confirm or reject Admin policy changes without explicit matching desk grants.",
+      };
+    }
+    for (const grant of candidateGrants) {
+      if (grant.scopeKey !== params.approverGrant.scopeKey) {
         return {
           allowed: false,
           code: "DELEGATION_DENIED",
-          reason: "Admin cannot assign Owner, Chief, or Admin grants.",
-        };
-      }
-      if (
-        params.actorGrant.scopeType !== "org" &&
-        grant.scopeKey !== params.actorGrant.scopeKey
-      ) {
-        return {
-          allowed: false,
-          code: "DELEGATION_DENIED",
-          reason: "Admin cannot assign grants outside delegated scope.",
+          reason:
+            "Desk-scoped Admin cannot confirm or reject grants outside their delegated desk scope.",
         };
       }
     }
@@ -744,8 +877,8 @@ export function validateDelegatedGrantChange(params: {
 
   return {
     allowed: false,
-    code: "PERMISSION_DENIED",
-    reason: "Only Owner or delegated Admin can manage grants.",
+    code: "DELEGATION_DENIED",
+    reason: "Admin confirmation requires org or matching desk scope.",
   };
 }
 
@@ -753,6 +886,7 @@ export function validateAccountPolicyProposal(params: {
   actorId: string;
   actorGrant: GrantRecord;
   targetUserId: string;
+  targetCurrentTier: AccountTier;
   proposedTier: AccountTier;
   proposedSwitchEligible: boolean;
 }): AuthzDecision {
@@ -764,7 +898,11 @@ export function validateAccountPolicyProposal(params: {
         "Owner cannot modify their own account tier or switch eligibility.",
     };
   }
-  if (params.actorGrant.role !== "owner") {
+  if (
+    !isValidRole(params.actorGrant.role) ||
+    params.actorGrant.role !== "owner" ||
+    !roleHasPermission(params.actorGrant.role, "roles.manage")
+  ) {
     return {
       allowed: false,
       code: "DELEGATION_DENIED",
@@ -772,11 +910,37 @@ export function validateAccountPolicyProposal(params: {
         "Only an active Owner can manage account tier and switch eligibility.",
     };
   }
+  if (
+    !isValidAccountTier(params.targetCurrentTier) ||
+    params.targetCurrentTier === "owner"
+  ) {
+    return {
+      allowed: false,
+      code: "DELEGATION_DENIED",
+      reason:
+        "Sole Owner account cannot be demoted, suspended, or altered via normal APIs.",
+    };
+  }
+  if (!isValidAccountTier(params.proposedTier)) {
+    return {
+      allowed: false,
+      code: "TIER_VIOLATION",
+      reason: "Invalid proposed account tier.",
+    };
+  }
+  if (params.proposedTier === "owner") {
+    return {
+      allowed: false,
+      code: "DELEGATION_DENIED",
+      reason:
+        "Promoting an account to Owner is prohibited (single-Owner invariant).",
+    };
+  }
   if (params.proposedSwitchEligible && !canTierSwitch(params.proposedTier)) {
     return {
       allowed: false,
       code: "TIER_VIOLATION",
-      reason: `Tier ${params.proposedTier} cannot hold switch eligibility.`,
+      reason: `Tier ${params.proposedTier} is fixed-role and cannot hold switch eligibility.`,
     };
   }
   return { allowed: true };
@@ -786,10 +950,23 @@ export function isAccountPolicyReductionOnly(params: {
   currentTier: AccountTier;
   currentSwitchEligible: boolean;
   currentHomeGrantId: string | null;
+  currentStatus?: UserStatus;
   proposedTier: AccountTier;
   proposedSwitchEligible: boolean;
   proposedHomeGrantId: string | null;
+  proposedStatus?: UserStatus;
 }): boolean {
+  if (
+    !isValidAccountTier(params.currentTier) ||
+    !isValidAccountTier(params.proposedTier)
+  ) {
+    return false;
+  }
+  const currentStatus = params.currentStatus ?? "active";
+  const proposedStatus = params.proposedStatus ?? currentStatus;
+  if (currentStatus !== "active" && proposedStatus === "active") {
+    return false;
+  }
   if (ROLE_RANK[params.proposedTier] > ROLE_RANK[params.currentTier]) {
     return false;
   }

@@ -8,8 +8,8 @@ CREATE TABLE IF NOT EXISTS private_core.users (
   image text,
   two_factor_enabled boolean NOT NULL DEFAULT false,
   status text NOT NULL DEFAULT 'invited' CHECK (status IN ('invited', 'active', 'suspended', 'revoked')),
-  account_tier text NOT NULL CHECK (account_tier IN ('owner', 'admin', 'chief', 'editor', 'reporter', 'marketing')),
-  switch_eligible boolean NOT NULL DEFAULT false,
+  account_tier text NOT NULL CHECK (account_tier IN ('owner', 'admin', 'staff')),
+  switch_eligible boolean NOT NULL DEFAULT false CHECK (account_tier = 'owner' OR switch_eligible = false),
   home_grant_id uuid,
   authz_epoch bigint NOT NULL DEFAULT 1,
   version bigint NOT NULL DEFAULT 1,
@@ -17,10 +17,14 @@ CREATE TABLE IF NOT EXISTS private_core.users (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS users_single_owner_idx
+  ON private_core.users (account_tier)
+  WHERE account_tier = 'owner';
+
 CREATE TABLE IF NOT EXISTS private_core.role_grants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES private_core.users(id) ON DELETE RESTRICT,
-  role text NOT NULL CHECK (role IN ('owner', 'admin', 'chief', 'editor', 'reporter', 'marketing')),
+  role text NOT NULL CHECK (role IN ('owner', 'admin', 'staff')),
   scope_type text NOT NULL CHECK (scope_type IN ('org', 'desk', 'own', 'commercial', 'technical', 'assigned')),
   scope_key text NOT NULL,
   granted_by_user_id uuid REFERENCES private_core.users(id) ON DELETE RESTRICT,
@@ -35,8 +39,93 @@ CREATE UNIQUE INDEX IF NOT EXISTS role_grants_active_unique_idx
   ON private_core.role_grants (user_id, role, scope_key)
   WHERE revoked_at IS NULL;
 
+CREATE UNIQUE INDEX IF NOT EXISTS role_grants_single_active_owner_idx
+  ON private_core.role_grants (role)
+  WHERE role = 'owner' AND revoked_at IS NULL;
+
 CREATE INDEX IF NOT EXISTS role_grants_user_id_idx
   ON private_core.role_grants (user_id);
+
+CREATE OR REPLACE FUNCTION private_core.enforce_grant_tier_invariants()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, private_core
+AS $$
+DECLARE
+  v_account_tier text;
+BEGIN
+  IF TG_TABLE_NAME = 'role_grants' THEN
+    SELECT u.account_tier
+      INTO v_account_tier
+      FROM private_core.users u
+      WHERE u.id = NEW.user_id
+      FOR SHARE;
+
+    IF v_account_tier IS NULL THEN
+      RAISE EXCEPTION 'Target user % does not exist for role grant', NEW.user_id
+        USING ERRCODE = '23503';
+    END IF;
+
+    IF NEW.role = 'owner' AND v_account_tier <> 'owner' THEN
+      RAISE EXCEPTION 'Owner grant cannot belong to non-owner account tier %', v_account_tier
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.role = 'admin' AND v_account_tier = 'staff' THEN
+      RAISE EXCEPTION 'Admin grant cannot belong to staff account tier'
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.role = 'admin' AND NEW.scope_type NOT IN ('org', 'desk') THEN
+      RAISE EXCEPTION 'Admin grant scope % invalid', NEW.scope_type
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.role = 'staff' AND NEW.scope_type NOT IN ('own', 'assigned', 'desk', 'commercial') THEN
+      RAISE EXCEPTION 'Staff grant scope % invalid', NEW.scope_type
+        USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
+  IF TG_TABLE_NAME = 'users' THEN
+    IF OLD.account_tier = 'owner' AND NEW.account_tier <> 'owner' THEN
+      IF EXISTS (
+        SELECT 1 FROM private_core.role_grants g
+        WHERE g.user_id = NEW.id AND g.role = 'owner' AND g.revoked_at IS NULL
+      ) THEN
+        RAISE EXCEPTION 'Cannot demote sole owner while active owner grant exists'
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private_core.enforce_grant_tier_invariants() FROM PUBLIC;
+
+CREATE OR REPLACE TRIGGER role_grants_enforce_tier_invariants_trg
+  BEFORE INSERT OR UPDATE ON private_core.role_grants
+  FOR EACH ROW
+  EXECUTE FUNCTION private_core.enforce_grant_tier_invariants();
+
+CREATE OR REPLACE TRIGGER users_enforce_tier_invariants_trg
+  BEFORE UPDATE OF account_tier ON private_core.users
+  FOR EACH ROW
+  EXECUTE FUNCTION private_core.enforce_grant_tier_invariants();
+
+CREATE TABLE IF NOT EXISTS private_core.system_initialization_state (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  owner_bootstrapped_at timestamptz,
+  owner_user_id uuid REFERENCES private_core.users(id) ON DELETE RESTRICT,
+  first_admin_provisioned_at timestamptz,
+  first_admin_user_id uuid REFERENCES private_core.users(id) ON DELETE RESTRICT,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 
 CREATE TABLE IF NOT EXISTS private_core.sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -118,10 +207,17 @@ CREATE TABLE IF NOT EXISTS private_core.user_invitations (
   name text NOT NULL,
   token_hash text NOT NULL UNIQUE,
   invited_by_user_id uuid NOT NULL REFERENCES private_core.users(id) ON DELETE RESTRICT,
-  account_tier text NOT NULL CHECK (account_tier IN ('owner', 'admin', 'chief', 'editor', 'reporter', 'marketing')),
-  switch_eligible boolean NOT NULL DEFAULT false,
+  account_tier text NOT NULL CHECK (account_tier IN ('admin', 'staff')),
+  switch_eligible boolean NOT NULL DEFAULT false CHECK (switch_eligible = false),
   proposed_grants jsonb NOT NULL,
   home_grant_index integer NOT NULL DEFAULT 0,
+  approval_status text NOT NULL DEFAULT 'approved' CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+  proposal_hash text NOT NULL,
+  requester_authz_epoch bigint NOT NULL DEFAULT 1,
+  approved_by_user_id uuid REFERENCES private_core.users(id) ON DELETE RESTRICT,
+  approved_by_grant_id uuid REFERENCES private_core.role_grants(id) ON DELETE RESTRICT,
+  approved_at timestamptz,
+  decision_reason text,
   expires_at timestamptz NOT NULL,
   accepted_at timestamptz,
   revoked_at timestamptz,
@@ -142,9 +238,10 @@ CREATE TABLE IF NOT EXISTS private_core.authorization_changes (
   requester_grant_id uuid NOT NULL REFERENCES private_core.role_grants(id) ON DELETE RESTRICT,
   approver_user_id uuid REFERENCES private_core.users(id) ON DELETE RESTRICT,
   approver_grant_id uuid REFERENCES private_core.role_grants(id) ON DELETE RESTRICT,
-  proposed_tier text CHECK (proposed_tier IS NULL OR proposed_tier IN ('owner', 'admin', 'chief', 'editor', 'reporter', 'marketing')),
-  proposed_switch_eligible boolean,
+  proposed_tier text CHECK (proposed_tier IS NULL OR proposed_tier IN ('admin', 'staff')),
+  proposed_switch_eligible boolean CHECK (proposed_switch_eligible IS NULL OR proposed_switch_eligible = false),
   proposed_home_grant_id uuid REFERENCES private_core.role_grants(id) ON DELETE RESTRICT,
+  proposed_status text CHECK (proposed_status IS NULL OR proposed_status IN ('active', 'suspended', 'revoked')),
   proposed_grants jsonb,
   proposal_hash text NOT NULL,
   expected_user_version bigint NOT NULL,
@@ -246,6 +343,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   private_core.user_invitations,
   private_core.authorization_changes
 TO cms_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE
+  private_core.system_initialization_state
+TO cms_runtime;
 REVOKE ALL ON TABLE
   private_core.users,
   private_core.role_grants,
@@ -255,7 +355,8 @@ REVOKE ALL ON TABLE
   private_core.auth_two_factors,
   private_core.auth_rate_limits,
   private_core.user_invitations,
-  private_core.authorization_changes
+  private_core.authorization_changes,
+  private_core.system_initialization_state
 FROM PUBLIC;
 RESET ROLE;
 

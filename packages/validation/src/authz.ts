@@ -1,5 +1,5 @@
 import { z, type ZodType } from "zod";
-import { ACCOUNT_TIERS, ROLES, SCOPE_TYPES } from "@ibb/domain";
+import { ACCOUNT_TIERS, ROLES, SCOPE_TYPES, USER_STATUSES } from "@ibb/domain";
 
 export type { ZodType };
 
@@ -8,6 +8,7 @@ const scopeKeyPattern =
 
 export const roleSchema = z.enum(ROLES);
 export const accountTierSchema = z.enum(ACCOUNT_TIERS);
+export const userStatusSchema = z.enum(USER_STATUSES);
 export const scopeTypeSchema = z.enum(SCOPE_TYPES);
 
 export const scopeKeySchema = z
@@ -68,6 +69,27 @@ export const bootstrapOwnerSchema = z
   })
   .strict();
 
+export const provisionFirstAdminSchema = z
+  .object({
+    ownerUserId: z.string().uuid().optional(),
+    email: z
+      .string()
+      .trim()
+      .email()
+      .max(254)
+      .transform((v) => v.toLowerCase()),
+    name: z.string().trim().min(2).max(120),
+    password: z.string().min(12).max(128),
+    totpSecret: z.string().trim().min(16).max(256),
+    backupCodes: z.array(z.string().trim().min(6).max(32)).min(1).max(20),
+    grant: grantSpecSchema.refine(
+      (g) =>
+        g.role === "admin" && (g.scopeType === "org" || g.scopeType === "desk"),
+      "First Admin grant must have admin role and org or desk scope.",
+    ),
+  })
+  .strict();
+
 export const createInvitationSchema = z
   .object({
     email: z
@@ -86,6 +108,17 @@ export const createInvitationSchema = z
       .refine(hasUniqueGrants, "Duplicate role and scopeKey in grants."),
     homeGrantIndex: z.number().int().min(0).max(11).default(0),
     expiresInHours: z.number().int().min(1).max(168).default(72),
+  })
+  .strict();
+
+export const confirmAdminInvitationSchema = z
+  .object({
+    proposalHash: z
+      .string()
+      .trim()
+      .regex(/^[a-f0-9]{64}$/),
+    decision: z.enum(["approved", "rejected"]),
+    reason: z.string().trim().min(4).max(500).optional(),
   })
   .strict();
 
@@ -144,6 +177,19 @@ export const accountPolicyChangeSchema = z
     accountTier: accountTierSchema,
     switchEligible: z.boolean(),
     homeGrantId: z.string().uuid().nullable(),
+    status: z.enum(["active", "suspended", "revoked"]).optional(),
+    grants: z
+      .array(grantSpecSchema)
+      .min(1)
+      .max(12)
+      .refine(hasUniqueGrants, "Duplicate role and scopeKey in grants.")
+      .optional(),
+    reason: z.string().trim().min(4).max(500),
+  })
+  .strict();
+
+export const revokeUserSessionsSchema = z
+  .object({
     reason: z.string().trim().min(4).max(500),
   })
   .strict();

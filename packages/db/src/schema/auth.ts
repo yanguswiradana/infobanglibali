@@ -169,6 +169,28 @@ export const authRateLimits = privateCoreSchema.table("auth_rate_limits", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
+export const systemInitializationState = privateCoreSchema.table(
+  "system_initialization_state",
+  {
+    singleton: boolean("singleton").default(true).primaryKey(),
+    ownerBootstrappedAt: timestamp("owner_bootstrapped_at", {
+      withTimezone: true,
+    }),
+    ownerUserId: uuid("owner_user_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    firstAdminProvisionedAt: timestamp("first_admin_provisioned_at", {
+      withTimezone: true,
+    }),
+    firstAdminUserId: uuid("first_admin_user_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+);
+
 export const userInvitations = privateCoreSchema.table(
   "user_invitations",
   {
@@ -183,6 +205,20 @@ export const userInvitations = privateCoreSchema.table(
     switchEligible: boolean("switch_eligible").notNull().default(false),
     proposedGrants: jsonb("proposed_grants").notNull(),
     homeGrantIndex: integer("home_grant_index").notNull().default(0),
+    approvalStatus: text("approval_status").notNull().default("approved"),
+    proposalHash: text("proposal_hash").notNull(),
+    requesterAuthzEpoch: bigint("requester_authz_epoch", { mode: "number" })
+      .notNull()
+      .default(1),
+    approvedByUserId: uuid("approved_by_user_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    approvedByGrantId: uuid("approved_by_grant_id").references(
+      () => roleGrants.id,
+      { onDelete: "restrict" },
+    ),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    decisionReason: text("decision_reason"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -226,6 +262,7 @@ export const authorizationChanges = privateCoreSchema.table(
       () => roleGrants.id,
       { onDelete: "restrict" },
     ),
+    proposedStatus: text("proposed_status"),
     proposedGrants: jsonb("proposed_grants"),
     proposalHash: text("proposal_hash").notNull(),
     expectedUserVersion: bigint("expected_user_version", {
