@@ -19,3 +19,9 @@ The UI copies the verified local demo logo as a presentation asset and retains b
 ## Acceptance evidence still required
 
 Collect real browser sign-in, MFA enrollment with secrets excluded, Owner/Admin/Staff dashboards, role switching, mobile drawer, palette, assignments, calendar, notifications and access denial. Index screenshots by role and viewport. Exercise expired and revoked sessions, stale tabs, back navigation, focus, responsive widths and assistive technology. Screenshots and authenticated browser acceptance are pending.
+
+## Executed checks
+
+In a fresh detached worktree on implementation commit `0afed77`, with Node 26.14.0 and pnpm 12.25.1, frozen strict installation, format, workspace typecheck, M02 unit tests (2), foundation tests (86), demo tests (25), demo isolation, all four independent builds, demo headers (8 routes and 5 assets), demo artifact isolation and high-severity dependency audit passed. The audit reported one low-severity advisory. Lint in the development checkout exited successfully with warnings for plain links and local images. The CMS build classified both workspace routes as dynamic.
+
+Hosted CI, disposable PostgreSQL regression tests, secret and static security scans, and live authenticated browser acceptance must be recorded separately.
