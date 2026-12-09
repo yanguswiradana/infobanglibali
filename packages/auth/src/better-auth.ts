@@ -23,10 +23,13 @@ import {
 import {
   SESSION_ABSOLUTE_LIFETIME_MS,
   SESSION_IDLE_TIMEOUT_MS,
+  canRoleHoldScope,
   canTierHoldRole,
+  canTierSwitch,
   isStepUpFresh,
   type AccountTier,
   type Role,
+  type ScopeType,
 } from "@ibb/domain";
 import { validateCmsAuthConfig } from "./security.js";
 
@@ -235,6 +238,7 @@ export function createCmsAuth(config: CmsAuthConfig) {
       .select({
         status: users.status,
         accountTier: users.accountTier,
+        switchEligible: users.switchEligible,
         authzEpoch: users.authzEpoch,
         twoFactorEnabled: users.twoFactorEnabled,
       })
@@ -243,6 +247,12 @@ export function createCmsAuth(config: CmsAuthConfig) {
       .limit(1);
     if (!userRow || userRow.status !== "active")
       return { live: false as const };
+    if (
+      userRow.switchEligible &&
+      !canTierSwitch(userRow.accountTier as AccountTier)
+    ) {
+      return { live: false as const };
+    }
     if (sessionRow.authzEpoch !== userRow.authzEpoch) {
       return { live: false as const };
     }
@@ -253,6 +263,7 @@ export function createCmsAuth(config: CmsAuthConfig) {
       .select({
         userId: roleGrants.userId,
         role: roleGrants.role,
+        scopeType: roleGrants.scopeType,
         revokedAt: roleGrants.revokedAt,
       })
       .from(roleGrants)
@@ -265,7 +276,8 @@ export function createCmsAuth(config: CmsAuthConfig) {
       !canTierHoldRole(
         userRow.accountTier as AccountTier,
         grantRow.role as Role,
-      )
+      ) ||
+      !canRoleHoldScope(grantRow.role as Role, grantRow.scopeType as ScopeType)
     ) {
       return { live: false as const };
     }
@@ -326,7 +338,7 @@ export function createCmsAuth(config: CmsAuthConfig) {
         accountTier: {
           type: "string",
           required: false,
-          defaultValue: "reporter",
+          defaultValue: "staff",
           input: false,
         },
         switchEligible: {

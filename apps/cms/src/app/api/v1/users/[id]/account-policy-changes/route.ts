@@ -22,6 +22,8 @@ export async function POST(
         accountTier: body.accountTier,
         switchEligible: body.switchEligible,
         homeGrantId: body.homeGrantId,
+        ...(body.status ? { status: body.status } : {}),
+        ...(body.grants ? { grants: body.grants } : {}),
         reason: body.reason,
         expectedVersion,
       },

@@ -3,7 +3,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { APIError } from "better-auth/api";
-import { bootstrapOwnerSchema } from "@ibb/validation";
+import {
+  bootstrapOwnerSchema,
+  provisionFirstAdminSchema,
+} from "@ibb/validation";
 import {
   auditEvents,
   authAccounts,
@@ -12,6 +15,7 @@ import {
   recordAuthAuditEvent,
   roleGrants,
   sessions,
+  systemInitializationState,
   userInvitations,
   users,
   type CmsDatabase,
@@ -19,6 +23,7 @@ import {
 import {
   ROLE_RANK,
   authorizeAction,
+  canRoleHoldScope,
   canTierHoldRole,
   evaluateRoleSwitch,
   isAccountPolicyReductionOnly,
@@ -28,7 +33,8 @@ import {
   normalizeGrantSpecKey,
   roleHasPermission,
   validateAccountPolicyProposal,
-  validateDelegatedGrantChange,
+  validateGovernanceConfirmation,
+  validateGovernanceGrantProposal,
   validateSessionState,
   type AccountTier,
   type AuthActor,
@@ -252,6 +258,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     permission: Permission | null,
     options?: {
       targetUserId?: string;
+      extraUserIds?: readonly string[];
       extraGrantIds?: readonly string[];
       requireStepUp?: boolean;
       target?: ObjectScopeTarget;
@@ -261,11 +268,11 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     },
   ) {
     const userIds = Array.from(
-      new Set(
-        options?.targetUserId
-          ? [ctx.actor.id, options.targetUserId]
-          : [ctx.actor.id],
-      ),
+      new Set([
+        ctx.actor.id,
+        ...(options?.targetUserId ? [options.targetUserId] : []),
+        ...(options?.extraUserIds ?? []),
+      ]),
     ).sort();
 
     const lockedUsers = await tx
@@ -451,11 +458,18 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     const outcome = await deps.db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(72819401)`);
 
+      const [initRow] = await tx
+        .select()
+        .from(systemInitializationState)
+        .where(eq(systemInitializationState.singleton, true))
+        .for("update")
+        .limit(1);
+
       const existingUsers = await tx
         .select({ id: users.id })
         .from(users)
         .limit(1);
-      if (existingUsers.length > 0) {
+      if (initRow?.ownerBootstrappedAt || existingUsers.length > 0) {
         return {
           initialized: false as const,
           error: new AuthHttpError(
@@ -476,6 +490,8 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           },
         };
       }
+
+      const bootstrapNow = nowFn();
 
       const [userRow] = await tx
         .insert(users)
@@ -515,6 +531,23 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         .update(users)
         .set({ homeGrantId: grantRow.id })
         .where(eq(users.id, userRow.id));
+
+      await tx
+        .insert(systemInitializationState)
+        .values({
+          singleton: true,
+          ownerBootstrappedAt: bootstrapNow,
+          ownerUserId: userRow.id,
+          updatedAt: bootstrapNow,
+        })
+        .onConflictDoUpdate({
+          target: systemInitializationState.singleton,
+          set: {
+            ownerBootstrappedAt: bootstrapNow,
+            ownerUserId: userRow.id,
+            updatedAt: bootstrapNow,
+          },
+        });
 
       await tx.insert(authAccounts).values({
         accountId: userRow.id,
@@ -566,6 +599,256 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     };
   }
 
+  async function provisionFirstAdmin(input: {
+    ownerUserId?: string;
+    email: string;
+    name: string;
+    password: string;
+    totpSecret: string;
+    backupCodes: string[];
+    grant: ProposedGrantSpec;
+    requestId?: string;
+  }) {
+    const requestId = input.requestId ?? randomUUID();
+    const parsedInput = provisionFirstAdminSchema.safeParse({
+      ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}),
+      email: input.email,
+      name: input.name,
+      password: input.password,
+      totpSecret: input.totpSecret,
+      backupCodes: input.backupCodes,
+      grant: input.grant,
+    });
+    if (!parsedInput.success) {
+      const fieldErrors: Record<string, string[]> = {};
+      for (const issue of parsedInput.error.issues) {
+        const key = issue.path.length > 0 ? issue.path.join(".") : "_root";
+        fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      }
+      throw new AuthHttpError(
+        422,
+        "VALIDATION_ERROR",
+        "First Admin provisioning input failed validation.",
+        fieldErrors,
+      );
+    }
+
+    const validInput = parsedInput.data;
+    const passwordHash = await hashPassword(validInput.password);
+    const encryptedSecret = await symmetricEncrypt({
+      key: deps.secret,
+      data: validInput.totpSecret,
+    });
+    const encryptedBackupCodes = await symmetricEncrypt({
+      key: deps.secret,
+      data: JSON.stringify(validInput.backupCodes),
+    });
+
+    const outcome = await deps.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(72819402)`);
+
+      const [initRow] = await tx
+        .select()
+        .from(systemInitializationState)
+        .where(eq(systemInitializationState.singleton, true))
+        .for("update")
+        .limit(1);
+
+      const [ownerRow] = initRow?.ownerUserId
+        ? await tx
+            .select()
+            .from(users)
+            .where(eq(users.id, initRow.ownerUserId))
+            .for("update")
+            .limit(1)
+        : [];
+
+      if (
+        !initRow?.ownerBootstrappedAt ||
+        !ownerRow ||
+        ownerRow.accountTier !== "owner" ||
+        ownerRow.status !== "active" ||
+        (validInput.ownerUserId && validInput.ownerUserId !== ownerRow.id)
+      ) {
+        return {
+          initialized: false as const,
+          error: new AuthHttpError(
+            409,
+            "OWNER_BOOTSTRAP_REQUIRED",
+            "Active bootstrapped Owner is required before provisioning the first Admin.",
+          ),
+          audit: {
+            actorUserId: ownerRow?.id ?? null,
+            actorActiveGrantId: null,
+            actorActiveRole: null,
+            action: "user.provision_first_admin",
+            targetType: "user",
+            targetId: validInput.email,
+            outcome: "denied" as const,
+            traceId: requestId,
+            redactedDiff: { code: "OWNER_BOOTSTRAP_REQUIRED" },
+          },
+        };
+      }
+
+      const existingAdmin = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.accountTier, "admin"))
+        .limit(1);
+
+      if (
+        initRow.firstAdminProvisionedAt !== null ||
+        existingAdmin.length > 0
+      ) {
+        return {
+          initialized: false as const,
+          error: new AuthHttpError(
+            409,
+            "FIRST_ADMIN_ALREADY_INITIALIZED",
+            "First Admin initial provisioning ceremony is strictly one-time.",
+          ),
+          audit: {
+            actorUserId: ownerRow.id,
+            actorActiveGrantId: null,
+            actorActiveRole: null,
+            action: "user.provision_first_admin",
+            targetType: "user",
+            targetId: validInput.email,
+            outcome: "denied" as const,
+            traceId: requestId,
+            redactedDiff: { code: "FIRST_ADMIN_ALREADY_INITIALIZED" },
+          },
+        };
+      }
+
+      const existingEmail = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, validInput.email))
+        .limit(1);
+      if (existingEmail.length > 0) {
+        return {
+          initialized: false as const,
+          error: new AuthHttpError(
+            409,
+            "USER_EXISTS",
+            "Email is already registered.",
+          ),
+          audit: {
+            actorUserId: ownerRow.id,
+            actorActiveGrantId: null,
+            actorActiveRole: null,
+            action: "user.provision_first_admin",
+            targetType: "user",
+            targetId: validInput.email,
+            outcome: "denied" as const,
+            traceId: requestId,
+            redactedDiff: { code: "USER_EXISTS" },
+          },
+        };
+      }
+
+      const ceremonyNow = nowFn();
+
+      const [adminRow] = await tx
+        .insert(users)
+        .values({
+          email: validInput.email,
+          name: validInput.name,
+          emailVerified: true,
+          twoFactorEnabled: true,
+          status: "active",
+          accountTier: "admin",
+          switchEligible: false,
+          authzEpoch: 1,
+          version: 1,
+        })
+        .returning();
+
+      if (!adminRow) {
+        throw new Error("Failed to create first Admin.");
+      }
+
+      const [grantRow] = await tx
+        .insert(roleGrants)
+        .values({
+          userId: adminRow.id,
+          role: "admin",
+          scopeType: validInput.grant.scopeType,
+          scopeKey: validInput.grant.scopeKey,
+          grantedByUserId: ownerRow.id,
+        })
+        .returning();
+
+      if (!grantRow) {
+        throw new Error("Failed to create first Admin grant.");
+      }
+
+      await tx
+        .update(users)
+        .set({ homeGrantId: grantRow.id })
+        .where(eq(users.id, adminRow.id));
+
+      await tx
+        .update(systemInitializationState)
+        .set({
+          firstAdminProvisionedAt: ceremonyNow,
+          firstAdminUserId: adminRow.id,
+          updatedAt: ceremonyNow,
+        })
+        .where(eq(systemInitializationState.singleton, true));
+
+      await tx.insert(authAccounts).values({
+        accountId: adminRow.id,
+        providerId: "credential",
+        userId: adminRow.id,
+        password: passwordHash,
+      });
+
+      await tx.insert(authTwoFactors).values({
+        userId: adminRow.id,
+        secret: encryptedSecret,
+        backupCodes: encryptedBackupCodes,
+        verified: true,
+        failedVerificationCount: 0,
+      });
+
+      await recordAuditFailClosed(tx, {
+        actorUserId: ownerRow.id,
+        actorActiveGrantId: null,
+        actorActiveRole: null,
+        action: "user.provision_first_admin",
+        targetType: "user",
+        targetId: adminRow.id,
+        outcome: "allowed",
+        traceId: requestId,
+        redactedDiff: {
+          accountTier: "admin",
+          switchEligible: false,
+          grantRole: "admin",
+          scopeKey: validInput.grant.scopeKey,
+        },
+      });
+
+      return {
+        initialized: true as const,
+        userId: adminRow.id,
+        homeGrantId: grantRow.id,
+      };
+    });
+
+    if (!outcome.initialized) {
+      await recordAuditFailClosed(deps.db, outcome.audit);
+      throw outcome.error;
+    }
+
+    return {
+      userId: outcome.userId,
+      homeGrantId: outcome.homeGrantId,
+    };
+  }
+
   async function createInvitation(
     ctx: AuthenticatedContext,
     input: {
@@ -599,36 +882,16 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       seenGrantKeys.add(dedupeKey);
     }
 
-    if (
-      input.switchEligible &&
-      !isAccountSwitchEligible({
-        accountTier: input.accountTier,
-        switchEligible: true,
-      })
-    ) {
-      throw new AuthHttpError(
-        422,
-        "TIER_VIOLATION",
-        `Tier ${input.accountTier} cannot hold switch eligibility.`,
-      );
-    }
-
-    for (const grant of input.grants) {
-      if (!canTierHoldRole(input.accountTier, grant.role)) {
-        throw new AuthHttpError(
-          422,
-          "TIER_VIOLATION",
-          `Role ${grant.role} is invalid for tier ${input.accountTier}.`,
-        );
-      }
-    }
-
     const normalizedEmail = input.email.trim().toLowerCase();
-    const rawToken = generateOpaqueToken(32);
-    const tokenHash = hashToken(rawToken);
+    const invitationId = randomUUID();
+    const pendingPlaceholderToken = `pending:${invitationId}:${generateOpaqueToken(32)}`;
+    const issuedStaffToken =
+      input.accountTier === "staff" ? generateOpaqueToken(32) : null;
+    const tokenHash = hashToken(issuedStaffToken ?? pendingPlaceholderToken);
 
     const txResult = await deps.db.transaction(async (tx) => {
       const authz = await lockAndAuthorizeInTx(tx, ctx, "users.invite", {
+        requireStepUp: true,
         auditAction: "user.invitation.create",
         auditTargetType: "invitation",
         auditTargetId: normalizedEmail,
@@ -641,63 +904,26 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         };
       }
 
-      const expiresAt = new Date(
-        authz.now.getTime() + input.expiresInHours * 60 * 60 * 1000,
-      );
-
-      if (authz.activeGrant.role === "admin") {
-        if (
-          ROLE_RANK[input.accountTier] >= ROLE_RANK.chief ||
-          input.switchEligible
-        ) {
-          return {
-            ok: false as const,
-            error: new AuthHttpError(
-              403,
-              "DELEGATION_DENIED",
-              "Admin cannot invite upper tiers or switch-eligible accounts.",
-            ),
-            audit: {
-              actorUserId: authz.actor.id,
-              actorActiveGrantId: authz.activeGrant.id,
-              actorActiveRole: authz.activeGrant.role,
-              action: "user.invitation.create",
-              targetType: "invitation",
-              targetId: normalizedEmail,
-              outcome: "denied" as const,
-              traceId: ctx.requestId,
-              redactedDiff: { code: "DELEGATION_DENIED" },
-            },
-          };
-        }
-
-        for (const grant of input.grants) {
-          if (
-            ROLE_RANK[grant.role] >= ROLE_RANK.chief ||
-            (authz.activeGrant.scopeType !== "org" &&
-              grant.scopeKey !== authz.activeGrant.scopeKey)
-          ) {
-            return {
-              ok: false as const,
-              error: new AuthHttpError(
-                403,
-                "DELEGATION_DENIED",
-                "Admin can only invite lower roles within delegated scope.",
-              ),
-              audit: {
-                actorUserId: authz.actor.id,
-                actorActiveGrantId: authz.activeGrant.id,
-                actorActiveRole: authz.activeGrant.role,
-                action: "user.invitation.create",
-                targetType: "invitation",
-                targetId: normalizedEmail,
-                outcome: "denied" as const,
-                traceId: ctx.requestId,
-                redactedDiff: { code: "DELEGATION_DENIED" },
-              },
-            };
-          }
-        }
+      if (authz.activeGrant.role !== "owner") {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "DELEGATION_DENIED",
+            "Only an active Owner can create invitations.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "user.invitation.create",
+            targetType: "invitation",
+            targetId: normalizedEmail,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "DELEGATION_DENIED" },
+          },
+        };
       }
 
       if (
@@ -709,7 +935,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           error: new AuthHttpError(
             403,
             "DELEGATION_DENIED",
-            "Owner tier and Owner role grants cannot be provisioned via invitation.",
+            "Owner tier and Owner role grants cannot be provisioned via invitation (single-Owner invariant).",
           ),
           audit: {
             actorUserId: authz.actor.id,
@@ -734,7 +960,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           error: new AuthHttpError(
             403,
             "APPROVAL_REQUIRED",
-            "Invitations must be created as fixed accounts; switch eligibility requires approved account policy change.",
+            "Admin and Staff accounts are fixed-role and cannot receive switch eligibility.",
           ),
           audit: {
             actorUserId: authz.actor.id,
@@ -753,6 +979,40 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         };
       }
 
+      for (const grant of input.grants) {
+        if (
+          !canTierHoldRole(input.accountTier, grant.role) ||
+          !canRoleHoldScope(grant.role, grant.scopeType)
+        ) {
+          return {
+            ok: false as const,
+            error: new AuthHttpError(
+              422,
+              "TIER_VIOLATION",
+              `Grant ${grant.role} (${grant.scopeType}) is invalid for tier ${input.accountTier}.`,
+            ),
+            audit: {
+              actorUserId: authz.actor.id,
+              actorActiveGrantId: authz.activeGrant.id,
+              actorActiveRole: authz.activeGrant.role,
+              action: "user.invitation.create",
+              targetType: "invitation",
+              targetId: normalizedEmail,
+              outcome: "denied" as const,
+              traceId: ctx.requestId,
+              redactedDiff: {
+                code: "TIER_VIOLATION",
+                accountTier: input.accountTier,
+              },
+            },
+          };
+        }
+      }
+
+      const expiresAt = new Date(
+        authz.now.getTime() + input.expiresInHours * 60 * 60 * 1000,
+      );
+
       const existingUser = await tx
         .select({ id: users.id })
         .from(users)
@@ -770,17 +1030,41 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         };
       }
 
+      const trimmedName = input.name.trim();
+      const proposalHash = hashProposal({
+        kind: "user_invitation",
+        invitationId,
+        email: normalizedEmail,
+        name: trimmedName,
+        accountTier: input.accountTier,
+        switchEligible: false,
+        proposedGrants: input.grants,
+        homeGrantIndex: input.homeGrantIndex,
+        expiresAt: expiresAt.toISOString(),
+        requesterAuthzEpoch: authz.actor.authzEpoch,
+      });
+
+      const approvalRequired = input.accountTier === "admin";
+      const approvalStatus = approvalRequired ? "pending" : "approved";
+
       const [invitation] = await tx
         .insert(userInvitations)
         .values({
+          id: invitationId,
           email: normalizedEmail,
-          name: input.name.trim(),
+          name: trimmedName,
           tokenHash,
           invitedByUserId: authz.actor.id,
           accountTier: input.accountTier,
-          switchEligible: input.switchEligible,
+          switchEligible: false,
           proposedGrants: input.grants,
           homeGrantIndex: input.homeGrantIndex,
+          approvalStatus,
+          proposalHash,
+          requesterAuthzEpoch: authz.actor.authzEpoch,
+          approvedByUserId: approvalRequired ? null : authz.actor.id,
+          approvedByGrantId: approvalRequired ? null : authz.activeGrant.id,
+          approvedAt: approvalRequired ? null : authz.now,
           expiresAt,
         })
         .returning();
@@ -800,12 +1084,14 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         traceId: ctx.requestId,
         redactedDiff: {
           accountTier: input.accountTier,
-          switchEligible: input.switchEligible,
+          switchEligible: false,
+          approvalStatus,
+          proposalHash,
           grantCount: input.grants.length,
         },
       });
 
-      return { ok: true as const, invitation };
+      return { ok: true as const, invitation, approvalRequired, proposalHash };
     });
 
     if (!txResult.ok) {
@@ -815,12 +1101,385 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       throw txResult.error;
     }
 
+    if (txResult.approvalRequired) {
+      return {
+        invitationId: txResult.invitation.id,
+        email: txResult.invitation.email,
+        expiresAt: txResult.invitation.expiresAt.toISOString(),
+        approvalRequired: true as const,
+        approvalStatus: "pending" as const,
+        proposalHash: txResult.proposalHash,
+      };
+    }
+
     return {
       invitationId: txResult.invitation.id,
-      token: rawToken,
+      token: issuedStaffToken!,
       email: txResult.invitation.email,
       expiresAt: txResult.invitation.expiresAt.toISOString(),
+      approvalRequired: false as const,
+      approvalStatus: "approved" as const,
+      proposalHash: txResult.proposalHash,
     };
+  }
+
+  async function confirmAdminInvitation(
+    ctx: AuthenticatedContext,
+    input: {
+      invitationId: string;
+      proposalHash: string;
+      decision: "approved" | "rejected";
+      reason?: string;
+    },
+  ) {
+    const decisionAuditAction =
+      input.decision === "rejected"
+        ? "user.invitation.reject"
+        : "user.invitation.confirm";
+    const generatedToken =
+      input.decision === "approved" ? generateOpaqueToken(32) : null;
+
+    const txResult = await deps.db.transaction(async (tx) => {
+      const [invSnapshot] = await tx
+        .select({
+          invitedByUserId: userInvitations.invitedByUserId,
+        })
+        .from(userInvitations)
+        .where(eq(userInvitations.id, input.invitationId))
+        .limit(1);
+
+      const authz = await lockAndAuthorizeInTx(tx, ctx, "governance.confirm", {
+        ...(invSnapshot ? { extraUserIds: [invSnapshot.invitedByUserId] } : {}),
+        requireStepUp: true,
+        auditAction: decisionAuditAction,
+        auditTargetType: "invitation",
+        auditTargetId: input.invitationId,
+      });
+      if (!authz.allowed) {
+        return { ok: false as const, error: authz.error, audit: authz.audit };
+      }
+
+      const [invitation] = await tx
+        .select()
+        .from(userInvitations)
+        .where(eq(userInvitations.id, input.invitationId))
+        .for("update")
+        .limit(1);
+
+      if (!invitation) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(404, "NOT_FOUND", "Invitation not found."),
+          audit: null,
+        };
+      }
+
+      if (
+        invitation.accountTier !== "admin" ||
+        invitation.approvalStatus !== "pending" ||
+        invitation.revokedAt !== null ||
+        invitation.acceptedAt !== null
+      ) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "APPROVAL_REPLAY",
+            `Invitation cannot be decided in status ${invitation.approvalStatus}.`,
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: decisionAuditAction,
+            targetType: "invitation",
+            targetId: invitation.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "APPROVAL_REPLAY" },
+          },
+        };
+      }
+
+      const decisionNow = nowFn();
+      const postLockDecision = authorizeAction({
+        actor: authz.actor,
+        session: authz.session,
+        activeGrant: authz.activeGrant,
+        permission: "governance.confirm",
+        requireStepUp: true,
+        now: decisionNow,
+      });
+      if (!postLockDecision.allowed) {
+        return {
+          ok: false as const,
+          error: mapDenyDecisionToHttp(postLockDecision),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: decisionAuditAction,
+            targetType: "invitation",
+            targetId: invitation.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: postLockDecision.code },
+          },
+        };
+      }
+
+      if (invitation.proposalHash !== input.proposalHash) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "HASH_MISMATCH",
+            "Invitation confirmation hash does not match stored invitation.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: decisionAuditAction,
+            targetType: "invitation",
+            targetId: invitation.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "HASH_MISMATCH" },
+          },
+        };
+      }
+
+      if (invitation.expiresAt.getTime() <= decisionNow.getTime()) {
+        await tx
+          .update(userInvitations)
+          .set({
+            approvalStatus: "rejected",
+            revokedAt: decisionNow,
+            decisionReason: "Invitation expired prior to confirmation.",
+            updatedAt: decisionNow,
+            version: invitation.version + 1,
+          })
+          .where(eq(userInvitations.id, invitation.id));
+        await recordAuditFailClosed(tx, {
+          actorUserId: authz.actor.id,
+          actorActiveGrantId: authz.activeGrant.id,
+          actorActiveRole: authz.activeGrant.role,
+          action: decisionAuditAction,
+          targetType: "invitation",
+          targetId: invitation.id,
+          outcome: "denied",
+          traceId: ctx.requestId,
+          redactedDiff: { code: "PROPOSAL_EXPIRED" },
+        });
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "PROPOSAL_EXPIRED",
+            "Admin invitation has expired before confirmation.",
+          ),
+          audit: null,
+        };
+      }
+
+      if (authz.actor.email.toLowerCase() === invitation.email.toLowerCase()) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "SELF_ACTION_DENIED",
+            "Approver cannot confirm an invitation addressed to their own email.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: decisionAuditAction,
+            targetType: "invitation",
+            targetId: invitation.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "SELF_ACTION_DENIED" },
+          },
+        };
+      }
+
+      const requesterRow = authz.usersById.get(invitation.invitedByUserId);
+      const requesterLiveGrants = await tx
+        .select()
+        .from(roleGrants)
+        .where(
+          and(
+            eq(roleGrants.userId, invitation.invitedByUserId),
+            eq(roleGrants.role, "owner"),
+            isNull(roleGrants.revokedAt),
+          ),
+        )
+        .for("update");
+      if (
+        !requesterRow ||
+        requesterRow.status !== "active" ||
+        requesterRow.accountTier !== "owner" ||
+        requesterRow.authzEpoch !== invitation.requesterAuthzEpoch ||
+        requesterLiveGrants.length === 0
+      ) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "REQUESTER_AUTHORITY_INVALID",
+            "Requester Owner authority or epoch is no longer valid for this invitation.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: decisionAuditAction,
+            targetType: "invitation",
+            targetId: invitation.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "REQUESTER_AUTHORITY_INVALID" },
+          },
+        };
+      }
+
+      const proposedGrants = (invitation.proposedGrants ??
+        []) as ProposedGrantSpec[];
+      const governanceCheck = validateGovernanceConfirmation({
+        approverActor: authz.actor,
+        approverGrant: authz.activeGrant,
+        requesterUserId: invitation.invitedByUserId,
+        targetTier: "admin",
+        proposedTier: "admin",
+        proposedGrants,
+      });
+      if (!governanceCheck.allowed) {
+        return {
+          ok: false as const,
+          error: mapDenyDecisionToHttp(governanceCheck),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: decisionAuditAction,
+            targetType: "invitation",
+            targetId: invitation.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: governanceCheck.code },
+          },
+        };
+      }
+
+      if (input.decision === "rejected") {
+        await tx
+          .update(userInvitations)
+          .set({
+            approvalStatus: "rejected",
+            revokedAt: decisionNow,
+            approvedByUserId: authz.actor.id,
+            approvedByGrantId: authz.activeGrant.id,
+            approvedAt: decisionNow,
+            decisionReason: input.reason ?? "Rejected by independent Admin.",
+            updatedAt: decisionNow,
+            version: invitation.version + 1,
+          })
+          .where(eq(userInvitations.id, invitation.id));
+
+        await recordAuditFailClosed(tx, {
+          actorUserId: authz.actor.id,
+          actorActiveGrantId: authz.activeGrant.id,
+          actorActiveRole: authz.activeGrant.role,
+          action: "user.invitation.reject",
+          targetType: "invitation",
+          targetId: invitation.id,
+          outcome: "allowed",
+          traceId: ctx.requestId,
+          redactedDiff: {
+            accountTier: "admin",
+            requesterUserId: invitation.invitedByUserId,
+          },
+        });
+
+        return {
+          ok: true as const,
+          data: {
+            invitationId: invitation.id,
+            approvalStatus: "rejected" as const,
+          },
+        };
+      }
+
+      const existingUser = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, invitation.email))
+        .limit(1);
+      if (existingUser.length > 0) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "USER_EXISTS",
+            "Email is already registered.",
+          ),
+          audit: null,
+        };
+      }
+
+      const nextTokenHash = hashToken(generatedToken!);
+      await tx
+        .update(userInvitations)
+        .set({
+          tokenHash: nextTokenHash,
+          approvalStatus: "approved",
+          approvedByUserId: authz.actor.id,
+          approvedByGrantId: authz.activeGrant.id,
+          approvedAt: decisionNow,
+          decisionReason: input.reason ?? "Confirmed by independent Admin.",
+          updatedAt: decisionNow,
+          version: invitation.version + 1,
+        })
+        .where(eq(userInvitations.id, invitation.id));
+
+      await recordAuditFailClosed(tx, {
+        actorUserId: authz.actor.id,
+        actorActiveGrantId: authz.activeGrant.id,
+        actorActiveRole: authz.activeGrant.role,
+        action: "user.invitation.confirm",
+        targetType: "invitation",
+        targetId: invitation.id,
+        outcome: "allowed",
+        traceId: ctx.requestId,
+        redactedDiff: {
+          accountTier: "admin",
+          requesterUserId: invitation.invitedByUserId,
+          proposalHash: invitation.proposalHash,
+        },
+      });
+
+      return {
+        ok: true as const,
+        data: {
+          invitationId: invitation.id,
+          approvalStatus: "approved" as const,
+          email: invitation.email,
+          token: generatedToken!,
+          expiresAt: invitation.expiresAt.toISOString(),
+        },
+      };
+    });
+
+    if (!txResult.ok) {
+      if (txResult.audit) {
+        await recordAuditFailClosed(deps.db, txResult.audit);
+      }
+      throw txResult.error;
+    }
+
+    return txResult.data;
   }
 
   async function acceptInvitation(input: {
@@ -846,6 +1505,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         !invitation ||
         invitation.acceptedAt !== null ||
         invitation.revokedAt !== null ||
+        invitation.approvalStatus !== "approved" ||
         invitation.expiresAt.getTime() <= txNow.getTime()
       ) {
         return {
@@ -853,7 +1513,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           error: new AuthHttpError(
             400,
             "INVALID_INVITATION",
-            "Invitation token is invalid, expired, or already used.",
+            "Invitation token is invalid, unapproved, expired, or already used.",
           ),
           audit: {
             actorUserId: null,
@@ -871,17 +1531,58 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
 
       const invitationGrants = (invitation.proposedGrants ??
         []) as ProposedGrantSpec[];
+      const expectedProposalHash = hashProposal({
+        kind: "user_invitation",
+        invitationId: invitation.id,
+        email: invitation.email,
+        name: invitation.name,
+        accountTier: invitation.accountTier,
+        switchEligible: invitation.switchEligible,
+        proposedGrants: invitationGrants,
+        homeGrantIndex: invitation.homeGrantIndex,
+        expiresAt: invitation.expiresAt.toISOString(),
+        requesterAuthzEpoch: invitation.requesterAuthzEpoch,
+      });
+      if (invitation.proposalHash !== expectedProposalHash) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "INVITATION_INTEGRITY_MISMATCH",
+            "Stored invitation payload does not match confirmed proposal hash.",
+          ),
+          audit: {
+            actorUserId: null,
+            actorActiveGrantId: null,
+            actorActiveRole: null,
+            action: "user.invitation.accept",
+            targetType: "invitation",
+            targetId: invitation.id,
+            outcome: "denied" as const,
+            traceId: input.requestId,
+            redactedDiff: { code: "INVITATION_INTEGRITY_MISMATCH" },
+          },
+        };
+      }
+
       if (
         invitation.accountTier === "owner" ||
         invitationGrants.some((grant) => grant.role === "owner") ||
-        invitation.switchEligible
+        invitation.switchEligible ||
+        invitationGrants.some(
+          (grant) =>
+            !canTierHoldRole(
+              invitation.accountTier as AccountTier,
+              grant.role,
+            ) || !canRoleHoldScope(grant.role, grant.scopeType),
+        )
       ) {
         return {
           ok: false as const,
           error: new AuthHttpError(
             403,
             "APPROVAL_REQUIRED",
-            "Privileged owner or switch-eligible accounts require an approved authorization change.",
+            "Privileged owner or switch-eligible accounts cannot be provisioned via invitation.",
           ),
           audit: {
             actorUserId: null,
@@ -1464,6 +2165,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     const txResult = await deps.db.transaction(async (tx) => {
       const authz = await lockAndAuthorizeInTx(tx, ctx, "roles.manage", {
         targetUserId: input.targetUserId,
+        requireStepUp: true,
         auditAction: "user.grants.propose",
         auditTargetType: "user",
         auditTargetId: input.targetUserId,
@@ -1506,11 +2208,10 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       const liveGrants = liveGrantRows.map(toGrantRecord);
 
       const targetActor = toActorRecord(targetRow);
-      const delegation = validateDelegatedGrantChange({
+      const delegation = validateGovernanceGrantProposal({
         actorId: authz.actor.id,
         actorGrant: authz.activeGrant,
         targetUser: targetActor,
-        currentGrants: liveGrants,
         proposedGrants: input.grants,
       });
 
@@ -1707,10 +2408,27 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       accountTier: AccountTier;
       switchEligible: boolean;
       homeGrantId: string | null;
+      status?: "active" | "suspended" | "revoked";
+      grants?: ProposedGrantSpec[];
       reason: string;
       expectedVersion: number;
     },
   ) {
+    if (input.grants) {
+      const seenGrantKeys = new Set<string>();
+      for (const grant of input.grants) {
+        const dedupeKey = `${grant.role}::${grant.scopeKey}`;
+        if (seenGrantKeys.has(dedupeKey)) {
+          throw new AuthHttpError(
+            422,
+            "DUPLICATE_GRANT",
+            "Duplicate grant role and scopeKey entries are not allowed.",
+          );
+        }
+        seenGrantKeys.add(dedupeKey);
+      }
+    }
+
     const txResult = await deps.db.transaction(async (tx) => {
       const authz = await lockAndAuthorizeInTx(tx, ctx, "roles.manage", {
         targetUserId: input.targetUserId,
@@ -1749,6 +2467,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         actorId: authz.actor.id,
         actorGrant: authz.activeGrant,
         targetUserId: targetActor.id,
+        targetCurrentTier: targetActor.accountTier,
         proposedTier: input.accountTier,
         proposedSwitchEligible: input.switchEligible,
       });
@@ -1769,6 +2488,78 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             redactedDiff: { code: validation.code },
           },
         };
+      }
+
+      if (targetActor.status === "revoked" && input.status === "active") {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "DELEGATION_DENIED",
+            "Permanently revoked accounts cannot be reactivated via account policy.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "user.account_policy.propose",
+            targetType: "user",
+            targetId: targetActor.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "DELEGATION_DENIED" },
+          },
+        };
+      }
+
+      if (input.grants) {
+        for (const grant of input.grants) {
+          if (grant.role === "owner") {
+            return {
+              ok: false as const,
+              error: new AuthHttpError(
+                403,
+                "DELEGATION_DENIED",
+                "Owner grants cannot be assigned via account policy changes.",
+              ),
+              audit: {
+                actorUserId: authz.actor.id,
+                actorActiveGrantId: authz.activeGrant.id,
+                actorActiveRole: authz.activeGrant.role,
+                action: "user.account_policy.propose",
+                targetType: "user",
+                targetId: targetActor.id,
+                outcome: "denied" as const,
+                traceId: ctx.requestId,
+                redactedDiff: { code: "DELEGATION_DENIED" },
+              },
+            };
+          }
+          if (
+            !canTierHoldRole(input.accountTier, grant.role) ||
+            !canRoleHoldScope(grant.role, grant.scopeType)
+          ) {
+            return {
+              ok: false as const,
+              error: new AuthHttpError(
+                422,
+                "TIER_VIOLATION",
+                `Grant ${grant.role} (${grant.scopeType}) is invalid for proposed tier ${input.accountTier}.`,
+              ),
+              audit: {
+                actorUserId: authz.actor.id,
+                actorActiveGrantId: authz.activeGrant.id,
+                actorActiveRole: authz.activeGrant.role,
+                action: "user.account_policy.propose",
+                targetType: "user",
+                targetId: targetActor.id,
+                outcome: "denied" as const,
+                traceId: ctx.requestId,
+                redactedDiff: { code: "TIER_VIOLATION" },
+              },
+            };
+          }
+        }
       }
 
       if (input.homeGrantId) {
@@ -1801,31 +2592,53 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         }
       }
 
-      const isReduction = isAccountPolicyReductionOnly({
-        currentTier: targetActor.accountTier,
-        currentSwitchEligible: targetActor.switchEligible,
-        currentHomeGrantId: targetActor.homeGrantId,
-        proposedTier: input.accountTier,
-        proposedSwitchEligible: input.switchEligible,
-        proposedHomeGrantId: input.homeGrantId,
-      });
+      const liveGrantRows = await tx
+        .select()
+        .from(roleGrants)
+        .where(
+          and(
+            eq(roleGrants.userId, targetActor.id),
+            isNull(roleGrants.revokedAt),
+          ),
+        )
+        .orderBy(asc(roleGrants.id))
+        .for("update");
+      const liveGrants = liveGrantRows.map(toGrantRecord);
+
+      const grantsCompatibleWithReduction =
+        !input.grants ||
+        ROLE_RANK[input.accountTier] < ROLE_RANK[targetActor.accountTier] ||
+        isGrantSetReductionOnly(liveGrants, input.grants);
+
+      const proposedStatus = input.status ?? targetActor.status;
+      const isReduction =
+        isAccountPolicyReductionOnly({
+          currentTier: targetActor.accountTier,
+          currentSwitchEligible: targetActor.switchEligible,
+          currentHomeGrantId: targetActor.homeGrantId,
+          currentStatus: targetActor.status,
+          proposedTier: input.accountTier,
+          proposedSwitchEligible: input.switchEligible,
+          proposedHomeGrantId: input.homeGrantId,
+          proposedStatus,
+        }) && grantsCompatibleWithReduction;
 
       if (isReduction) {
-        const liveGrantRows = await tx
-          .select()
-          .from(roleGrants)
-          .where(
-            and(
-              eq(roleGrants.userId, targetActor.id),
-              isNull(roleGrants.revokedAt),
-            ),
-          )
-          .orderBy(asc(roleGrants.id))
-          .for("update");
-
         const validGrantIds: string[] = [];
+        const desiredKeys = input.grants
+          ? new Set(input.grants.map(normalizeGrantSpecKey))
+          : null;
+
         for (const grantRow of liveGrantRows) {
-          if (!canTierHoldRole(input.accountTier, grantRow.role as Role)) {
+          const specKey = normalizeGrantSpecKey({
+            role: grantRow.role as Role,
+            scopeType: grantRow.scopeType as ScopeType,
+            scopeKey: grantRow.scopeKey,
+          });
+          const keep =
+            canTierHoldRole(input.accountTier, grantRow.role as Role) &&
+            (desiredKeys === null || desiredKeys.has(specKey));
+          if (!keep) {
             await tx
               .update(roleGrants)
               .set({
@@ -1840,12 +2653,6 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           }
         }
 
-        const nextHomeGrantId =
-          input.homeGrantId && validGrantIds.includes(input.homeGrantId)
-            ? input.homeGrantId
-            : null;
-        const nextStatus: UserStatus =
-          nextHomeGrantId === null ? "suspended" : targetActor.status;
         const nextEpoch = targetActor.authzEpoch + 1;
         const nextVersion = targetActor.version + 1;
 
@@ -1853,11 +2660,60 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           .update(users)
           .set({
             accountTier: input.accountTier,
-            switchEligible: input.switchEligible,
-            homeGrantId: nextHomeGrantId,
-            status: nextStatus,
+            switchEligible: false,
             authzEpoch: nextEpoch,
             version: nextVersion,
+            updatedAt: authz.now,
+          })
+          .where(eq(users.id, targetActor.id));
+
+        if (input.grants) {
+          const existingKeys = new Set(
+            liveGrantRows
+              .filter((r) => validGrantIds.includes(r.id))
+              .map((r) =>
+                normalizeGrantSpecKey({
+                  role: r.role as Role,
+                  scopeType: r.scopeType as ScopeType,
+                  scopeKey: r.scopeKey,
+                }),
+              ),
+          );
+          for (const spec of input.grants) {
+            if (!existingKeys.has(normalizeGrantSpecKey(spec))) {
+              const [inserted] = await tx
+                .insert(roleGrants)
+                .values({
+                  userId: targetActor.id,
+                  role: spec.role,
+                  scopeType: spec.scopeType,
+                  scopeKey: spec.scopeKey,
+                  grantedByUserId: authz.actor.id,
+                })
+                .returning();
+              if (inserted) validGrantIds.push(inserted.id);
+            }
+          }
+        }
+
+        const nextHomeGrantId =
+          input.homeGrantId && validGrantIds.includes(input.homeGrantId)
+            ? input.homeGrantId
+            : input.grants && validGrantIds.length > 0
+              ? validGrantIds[0]!
+              : null;
+        const nextStatus: UserStatus =
+          input.status !== undefined
+            ? input.status
+            : nextHomeGrantId === null
+              ? "suspended"
+              : targetActor.status;
+
+        await tx
+          .update(users)
+          .set({
+            homeGrantId: nextHomeGrantId,
+            status: nextStatus,
             updatedAt: authz.now,
           })
           .where(eq(users.id, targetActor.id));
@@ -1898,8 +2754,10 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           redactedDiff: {
             priorTier: targetActor.accountTier,
             newTier: input.accountTier,
+            priorStatus: targetActor.status,
+            newStatus: nextStatus,
             priorSwitchEligible: targetActor.switchEligible,
-            newSwitchEligible: input.switchEligible,
+            newSwitchEligible: false,
             authzEpoch: nextEpoch,
             reason: input.reason,
           },
@@ -1911,7 +2769,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             mode: "applied_immediately" as const,
             targetUserId: targetActor.id,
             accountTier: input.accountTier,
-            switchEligible: input.switchEligible,
+            switchEligible: false,
             status: nextStatus,
             authzEpoch: nextEpoch,
             version: nextVersion,
@@ -1925,6 +2783,8 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         proposedTier: input.accountTier,
         proposedSwitchEligible: input.switchEligible,
         proposedHomeGrantId: input.homeGrantId,
+        ...(input.status ? { proposedStatus: input.status } : {}),
+        ...(input.grants ? { proposedGrants: input.grants } : {}),
         expectedUserVersion: targetActor.version,
         expectedAuthzEpoch: targetActor.authzEpoch,
       };
@@ -1941,6 +2801,8 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           proposedTier: input.accountTier,
           proposedSwitchEligible: input.switchEligible,
           proposedHomeGrantId: input.homeGrantId,
+          proposedStatus: input.status ?? null,
+          proposedGrants: input.grants ?? null,
           proposalHash,
           expectedUserVersion: targetActor.version,
           expectedAuthzEpoch: targetActor.authzEpoch,
@@ -1962,6 +2824,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         redactedDiff: {
           targetUserId: targetActor.id,
           proposedTier: input.accountTier,
+          proposedStatus: input.status ?? null,
           proposedSwitchEligible: input.switchEligible,
           proposalHash,
         },
@@ -1976,6 +2839,167 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           expectedUserVersion: targetActor.version,
           expectedAuthzEpoch: targetActor.authzEpoch,
           expiresAt: expiresAt.toISOString(),
+        },
+      };
+    });
+
+    if (!txResult.ok) {
+      if (txResult.audit) {
+        await recordAuditFailClosed(deps.db, txResult.audit);
+      }
+      throw txResult.error;
+    }
+
+    return txResult.data;
+  }
+
+  async function revokeUserSessions(
+    ctx: AuthenticatedContext,
+    input: {
+      targetUserId: string;
+      reason: string;
+      expectedVersion: number;
+    },
+  ) {
+    const txResult = await deps.db.transaction(async (tx) => {
+      const authz = await lockAndAuthorizeInTx(tx, ctx, "roles.manage", {
+        targetUserId: input.targetUserId,
+        requireStepUp: true,
+        auditAction: "user.sessions.revoke",
+        auditTargetType: "user",
+        auditTargetId: input.targetUserId,
+      });
+      if (!authz.allowed) {
+        return { ok: false as const, error: authz.error, audit: authz.audit };
+      }
+
+      if (authz.activeGrant.role !== "owner") {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "DELEGATION_DENIED",
+            "Only an active Owner can revoke another user's sessions.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "user.sessions.revoke",
+            targetType: "user",
+            targetId: input.targetUserId,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "DELEGATION_DENIED" },
+          },
+        };
+      }
+
+      if (authz.actor.id === input.targetUserId) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "SELF_ACTION_DENIED",
+            "Owner cannot use administrative target revocation on themselves; use sign-out.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "user.sessions.revoke",
+            targetType: "user",
+            targetId: input.targetUserId,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "SELF_ACTION_DENIED" },
+          },
+        };
+      }
+
+      const targetRow = authz.usersById.get(input.targetUserId);
+      if (!targetRow) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(404, "NOT_FOUND", "Target user not found."),
+          audit: null,
+        };
+      }
+      if (targetRow.accountTier === "owner") {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "DELEGATION_DENIED",
+            "Sole Owner account sessions cannot be revoked via normal target admin API.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "user.sessions.revoke",
+            targetType: "user",
+            targetId: targetRow.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "DELEGATION_DENIED" },
+          },
+        };
+      }
+      if (targetRow.version !== input.expectedVersion) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "VERSION_CONFLICT",
+            "Target user version mismatch.",
+          ),
+          audit: null,
+        };
+      }
+
+      const revokedRows = await tx
+        .update(sessions)
+        .set({ revokedAt: authz.now, updatedAt: authz.now })
+        .where(
+          and(eq(sessions.userId, targetRow.id), isNull(sessions.revokedAt)),
+        )
+        .returning({ id: sessions.id });
+
+      const nextEpoch = targetRow.authzEpoch + 1;
+      const nextVersion = targetRow.version + 1;
+      await tx
+        .update(users)
+        .set({
+          authzEpoch: nextEpoch,
+          version: nextVersion,
+          updatedAt: authz.now,
+        })
+        .where(eq(users.id, targetRow.id));
+
+      await recordAuditFailClosed(tx, {
+        actorUserId: authz.actor.id,
+        actorActiveGrantId: authz.activeGrant.id,
+        actorActiveRole: authz.activeGrant.role,
+        action: "user.sessions.revoke",
+        targetType: "user",
+        targetId: targetRow.id,
+        outcome: "allowed",
+        traceId: ctx.requestId,
+        redactedDiff: {
+          revokedSessionCount: revokedRows.length,
+          authzEpoch: nextEpoch,
+          reason: input.reason,
+        },
+      });
+
+      return {
+        ok: true as const,
+        data: {
+          targetUserId: targetRow.id,
+          revokedSessionCount: revokedRows.length,
+          authzEpoch: nextEpoch,
+          version: nextVersion,
         },
       };
     });
@@ -2006,8 +3030,23 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         : "authorization_change.approve";
 
     const txResult = await deps.db.transaction(async (tx) => {
-      const authz = await lockAndAuthorizeInTx(tx, ctx, "roles.manage", {
+      const [changeSnapshot] = await tx
+        .select({
+          requesterUserId: authorizationChanges.requesterUserId,
+          requesterGrantId: authorizationChanges.requesterGrantId,
+        })
+        .from(authorizationChanges)
+        .where(eq(authorizationChanges.id, input.changeId))
+        .limit(1);
+
+      const authz = await lockAndAuthorizeInTx(tx, ctx, "governance.confirm", {
         targetUserId: input.targetUserId,
+        ...(changeSnapshot
+          ? {
+              extraUserIds: [changeSnapshot.requesterUserId],
+              extraGrantIds: [changeSnapshot.requesterGrantId],
+            }
+          : {}),
         requireStepUp: true,
         auditAction: decisionAuditAction,
         auditTargetType: "authorization_change",
@@ -2102,16 +3141,34 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         };
       }
 
+      const targetRow = authz.usersById.get(changeRow.targetUserId);
+      if (!targetRow) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(404, "NOT_FOUND", "Target user not found."),
+          audit: null,
+        };
+      }
+
+      const requesterRow = authz.usersById.get(changeRow.requesterUserId);
+      const requesterGrantRow = authz.grantsById.get(
+        changeRow.requesterGrantId,
+      );
       if (
-        changeRow.changeKind === "account_policy" &&
-        authz.activeGrant.role !== "owner"
+        !requesterRow ||
+        requesterRow.status !== "active" ||
+        requesterRow.accountTier !== "owner" ||
+        !requesterGrantRow ||
+        requesterGrantRow.userId !== changeRow.requesterUserId ||
+        requesterGrantRow.role !== "owner" ||
+        requesterGrantRow.revokedAt !== null
       ) {
         return {
           ok: false as const,
           error: new AuthHttpError(
-            403,
-            "DELEGATION_DENIED",
-            "Only an active Owner can decide account policy changes.",
+            409,
+            "REQUESTER_AUTHORITY_INVALID",
+            "Requester Owner authority is no longer active for this proposal.",
           ),
           audit: {
             actorUserId: authz.actor.id,
@@ -2122,17 +3179,8 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             targetId: changeRow.id,
             outcome: "denied" as const,
             traceId: ctx.requestId,
-            redactedDiff: { code: "DELEGATION_DENIED" },
+            redactedDiff: { code: "REQUESTER_AUTHORITY_INVALID" },
           },
-        };
-      }
-
-      const targetRow = authz.usersById.get(changeRow.targetUserId);
-      if (!targetRow) {
-        return {
-          ok: false as const,
-          error: new AuthHttpError(404, "NOT_FOUND", "Target user not found."),
-          audit: null,
         };
       }
 
@@ -2154,7 +3202,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         actor: authz.actor,
         session: authz.session,
         activeGrant: authz.activeGrant,
-        permission: "roles.manage",
+        permission: "governance.confirm",
         requireStepUp: true,
         now: decisionNow,
       });
@@ -2232,31 +3280,33 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       const proposedSpecs = (changeRow.proposedGrants ??
         []) as ProposedGrantSpec[];
 
-      if (changeRow.changeKind === "grant_set") {
-        const delegation = validateDelegatedGrantChange({
-          actorId: authz.actor.id,
-          actorGrant: authz.activeGrant,
-          targetUser: targetActor,
-          currentGrants: liveGrants,
-          proposedGrants: proposedSpecs,
-        });
-        if (!delegation.allowed) {
-          return {
-            ok: false as const,
-            error: mapDenyDecisionToHttp(delegation),
-            audit: {
-              actorUserId: authz.actor.id,
-              actorActiveGrantId: authz.activeGrant.id,
-              actorActiveRole: authz.activeGrant.role,
-              action: decisionAuditAction,
-              targetType: "authorization_change",
-              targetId: changeRow.id,
-              outcome: "denied" as const,
-              traceId: ctx.requestId,
-              redactedDiff: { code: delegation.code },
-            },
-          };
-        }
+      const confirmationDecision = validateGovernanceConfirmation({
+        approverActor: authz.actor,
+        approverGrant: authz.activeGrant,
+        requesterUserId: changeRow.requesterUserId,
+        targetUserId: changeRow.targetUserId,
+        targetTier: targetActor.accountTier,
+        proposedTier: changeRow.proposedTier as AccountTier | null,
+        targetCurrentGrants: liveGrants,
+        proposedGrants:
+          changeRow.proposedGrants !== null ? proposedSpecs : null,
+      });
+      if (!confirmationDecision.allowed) {
+        return {
+          ok: false as const,
+          error: mapDenyDecisionToHttp(confirmationDecision),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: decisionAuditAction,
+            targetType: "authorization_change",
+            targetId: changeRow.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: confirmationDecision.code },
+          },
+        };
       }
 
       if (input.decision === "rejected") {
@@ -2340,7 +3390,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
                 role: spec.role,
                 scopeType: spec.scopeType,
                 scopeKey: spec.scopeKey,
-                grantedByUserId: authz.actor.id,
+                grantedByUserId: changeRow.requesterUserId,
               })
               .returning();
             if (inserted) activeIdsAfter.push(inserted.id);
@@ -2366,12 +3416,22 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       } else {
         const nextTier = (changeRow.proposedTier ??
           targetActor.accountTier) as AccountTier;
-        const nextSwitch =
-          changeRow.proposedSwitchEligible ?? targetActor.switchEligible;
+        const hasProposedGrants = changeRow.proposedGrants !== null;
+        const desiredKeys = hasProposedGrants
+          ? new Set(proposedSpecs.map(normalizeGrantSpecKey))
+          : null;
 
         const validGrantIds: string[] = [];
         for (const row of liveGrantRows) {
-          if (!canTierHoldRole(nextTier, row.role as Role)) {
+          const specKey = normalizeGrantSpecKey({
+            role: row.role as Role,
+            scopeType: row.scopeType as ScopeType,
+            scopeKey: row.scopeKey,
+          });
+          const keep =
+            canTierHoldRole(nextTier, row.role as Role) &&
+            (desiredKeys === null || desiredKeys.has(specKey));
+          if (!keep) {
             await tx
               .update(roleGrants)
               .set({
@@ -2386,22 +3446,61 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           }
         }
 
+        await tx
+          .update(users)
+          .set({
+            accountTier: nextTier,
+            switchEligible: false,
+            authzEpoch: nextEpoch,
+            version: nextVersion,
+            updatedAt: decisionNow,
+          })
+          .where(eq(users.id, targetActor.id));
+
+        if (hasProposedGrants) {
+          const existingKeptKeys = new Set(
+            liveGrantRows
+              .filter((r) => validGrantIds.includes(r.id))
+              .map((r) =>
+                normalizeGrantSpecKey({
+                  role: r.role as Role,
+                  scopeType: r.scopeType as ScopeType,
+                  scopeKey: r.scopeKey,
+                }),
+              ),
+          );
+          for (const spec of proposedSpecs) {
+            if (!existingKeptKeys.has(normalizeGrantSpecKey(spec))) {
+              const [inserted] = await tx
+                .insert(roleGrants)
+                .values({
+                  userId: targetActor.id,
+                  role: spec.role,
+                  scopeType: spec.scopeType,
+                  scopeKey: spec.scopeKey,
+                  grantedByUserId: changeRow.requesterUserId,
+                })
+                .returning();
+              if (inserted) validGrantIds.push(inserted.id);
+            }
+          }
+        }
+
         const requestedHome =
           changeRow.proposedHomeGrantId ?? targetActor.homeGrantId;
         const nextHomeGrantId =
           requestedHome && validGrantIds.includes(requestedHome)
             ? requestedHome
             : (validGrantIds[0] ?? null);
+        const nextStatus: UserStatus =
+          (changeRow.proposedStatus as UserStatus | null) ??
+          (nextHomeGrantId === null ? "suspended" : targetActor.status);
 
         await tx
           .update(users)
           .set({
-            accountTier: nextTier,
-            switchEligible: nextSwitch,
             homeGrantId: nextHomeGrantId,
-            status: nextHomeGrantId === null ? "suspended" : targetActor.status,
-            authzEpoch: nextEpoch,
-            version: nextVersion,
+            status: nextStatus,
             updatedAt: decisionNow,
           })
           .where(eq(users.id, targetActor.id));
@@ -2425,6 +3524,20 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           version: changeRow.version + 1,
         })
         .where(eq(authorizationChanges.id, changeRow.id));
+
+      await tx
+        .update(authorizationChanges)
+        .set({
+          decision: "cancelled",
+          decisionReason: "Superseded by approved authorization change.",
+          decidedAt: decisionNow,
+        })
+        .where(
+          and(
+            eq(authorizationChanges.targetUserId, targetActor.id),
+            eq(authorizationChanges.decision, "pending"),
+          ),
+        );
 
       await recordAuditFailClosed(tx, {
         actorUserId: authz.actor.id,
@@ -2474,10 +3587,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       targetId: "audit_events",
     });
 
-    const isOwnOnly =
-      ctx.activeGrant.role === "editor" ||
-      ctx.activeGrant.role === "reporter" ||
-      ctx.activeGrant.role === "marketing";
+    const isOwnOnly = ctx.activeGrant.role === "staff";
 
     let rows;
     if (isOwnOnly) {
@@ -2487,7 +3597,22 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         .where(eq(auditEvents.actorUserId, ctx.actor.id))
         .orderBy(desc(auditEvents.createdAt))
         .limit(input.limit);
-    } else if (ctx.activeGrant.role === "chief") {
+    } else if (
+      ctx.activeGrant.role === "admin" &&
+      ctx.activeGrant.scopeType === "desk"
+    ) {
+      rows = await deps.db
+        .select()
+        .from(auditEvents)
+        .where(
+          or(
+            eq(auditEvents.actorUserId, ctx.actor.id),
+            sql`${auditEvents.redactedDiff}->>'scopeKey' = ${ctx.activeGrant.scopeKey}`,
+          ),
+        )
+        .orderBy(desc(auditEvents.createdAt))
+        .limit(input.limit);
+    } else if (ctx.activeGrant.role === "admin") {
       rows = await deps.db
         .select()
         .from(auditEvents)
@@ -2503,21 +3628,6 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
               "legal",
               "editorial_profile",
             ]),
-          ),
-        )
-        .orderBy(desc(auditEvents.createdAt))
-        .limit(input.limit);
-    } else if (
-      ctx.activeGrant.role === "admin" &&
-      ctx.activeGrant.scopeType === "desk"
-    ) {
-      rows = await deps.db
-        .select()
-        .from(auditEvents)
-        .where(
-          or(
-            eq(auditEvents.actorUserId, ctx.actor.id),
-            sql`${auditEvents.redactedDiff}->>'scopeKey' = ${ctx.activeGrant.scopeKey}`,
           ),
         )
         .orderBy(desc(auditEvents.createdAt))
@@ -2573,13 +3683,16 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     authorizeCmsOperation,
     authorizeScopedObjectAccess,
     bootstrapOwner,
+    provisionFirstAdmin,
     createInvitation,
+    confirmAdminInvitation,
     acceptInvitation,
     verifyStepUpMfa,
     getMe,
     switchActiveRole,
     proposeOrApplyGrantChange,
     proposeOrApplyAccountPolicyChange,
+    revokeUserSessions,
     approveAuthorizationChange,
     listAuditEvents,
   };

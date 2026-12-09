@@ -6,6 +6,6 @@ export async function POST(request: Request) {
     const ctx = await requireAuth();
     const body = await parseJsonBody(request, createInvitationSchema);
     const data = await runtime.authService.createInvitation(ctx, body);
-    return jsonSuccess(data, requestId, 201);
+    return jsonSuccess(data, requestId, data.approvalRequired ? 202 : 201);
   });
 }
