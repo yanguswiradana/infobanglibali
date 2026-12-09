@@ -208,15 +208,21 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       throw mapDenyDecisionToHttp(decision);
     }
 
-    await deps.db
+    const [updatedSession] = await deps.db
       .update(sessions)
-      .set({ lastActivityAt: now, updatedAt: now })
-      .where(eq(sessions.id, loaded.session.id));
+      .set({
+        lastActivityAt: sql`GREATEST(${sessions.lastActivityAt}, ${now.toISOString()}::timestamptz)`,
+        updatedAt: sql`GREATEST(${sessions.updatedAt}, ${now.toISOString()}::timestamptz)`,
+      })
+      .where(eq(sessions.id, loaded.session.id))
+      .returning({ lastActivityAt: sessions.lastActivityAt });
+
+    const effectiveLastActivity = updatedSession?.lastActivityAt ?? now;
 
     return {
       requestId,
       actor: loaded.actor,
-      session: { ...loaded.session, lastActivityAt: now },
+      session: { ...loaded.session, lastActivityAt: effectiveLastActivity },
       activeGrant: loaded.activeGrant!,
       now,
     };
@@ -320,6 +326,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       ? (grantsById.get(sessionRow.activeGrantId) ?? null)
       : null;
     const activeGrant = activeGrantRow ? toGrantRecord(activeGrantRow) : null;
+    const authNow = nowFn();
 
     const decision = permission
       ? authorizeAction({
@@ -329,9 +336,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           permission,
           ...(options?.target ? { target: options.target } : {}),
           ...(options?.requireStepUp ? { requireStepUp: true } : {}),
-          now: ctx.now,
+          now: authNow,
         })
-      : validateSessionState(actor, session, activeGrant, ctx.now);
+      : validateSessionState(actor, session, activeGrant, authNow);
 
     if (!decision.allowed) {
       return {
@@ -358,6 +365,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       activeGrant: activeGrant!,
       usersById,
       grantsById,
+      now: authNow,
     };
   }
 
@@ -618,9 +626,6 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     const normalizedEmail = input.email.trim().toLowerCase();
     const rawToken = generateOpaqueToken(32);
     const tokenHash = hashToken(rawToken);
-    const expiresAt = new Date(
-      ctx.now.getTime() + input.expiresInHours * 60 * 60 * 1000,
-    );
 
     const txResult = await deps.db.transaction(async (tx) => {
       const authz = await lockAndAuthorizeInTx(tx, ctx, "users.invite", {
@@ -635,6 +640,10 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           audit: authz.audit,
         };
       }
+
+      const expiresAt = new Date(
+        authz.now.getTime() + input.expiresInHours * 60 * 60 * 1000,
+      );
 
       if (authz.activeGrant.role === "admin") {
         if (
@@ -689,6 +698,59 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             };
           }
         }
+      }
+
+      if (
+        input.accountTier === "owner" ||
+        input.grants.some((grant) => grant.role === "owner")
+      ) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "DELEGATION_DENIED",
+            "Owner tier and Owner role grants cannot be provisioned via invitation.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "user.invitation.create",
+            targetType: "invitation",
+            targetId: normalizedEmail,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: {
+              code: "DELEGATION_DENIED",
+              accountTier: input.accountTier,
+            },
+          },
+        };
+      }
+
+      if (input.switchEligible) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "APPROVAL_REQUIRED",
+            "Invitations must be created as fixed accounts; switch eligibility requires approved account policy change.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "user.invitation.create",
+            targetType: "invitation",
+            targetId: normalizedEmail,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: {
+              code: "APPROVAL_REQUIRED",
+              switchEligible: true,
+            },
+          },
+        };
       }
 
       const existingUser = await tx
@@ -768,7 +830,6 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     requestId: string;
   }) {
     const tokenHash = hashToken(input.token);
-    const now = nowFn();
     const passwordHash = await hashPassword(input.password);
 
     const txResult = await deps.db.transaction(async (tx) => {
@@ -779,11 +840,13 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         .for("update")
         .limit(1);
 
+      const txNow = nowFn();
+
       if (
         !invitation ||
         invitation.acceptedAt !== null ||
         invitation.revokedAt !== null ||
-        invitation.expiresAt.getTime() <= now.getTime()
+        invitation.expiresAt.getTime() <= txNow.getTime()
       ) {
         return {
           ok: false as const,
@@ -802,6 +865,34 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             outcome: "denied" as const,
             traceId: input.requestId,
             redactedDiff: { code: "INVALID_INVITATION" },
+          },
+        };
+      }
+
+      const invitationGrants = (invitation.proposedGrants ??
+        []) as ProposedGrantSpec[];
+      if (
+        invitation.accountTier === "owner" ||
+        invitationGrants.some((grant) => grant.role === "owner") ||
+        invitation.switchEligible
+      ) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "APPROVAL_REQUIRED",
+            "Privileged owner or switch-eligible accounts require an approved authorization change.",
+          ),
+          audit: {
+            actorUserId: null,
+            actorActiveGrantId: null,
+            actorActiveRole: null,
+            action: "user.invitation.accept",
+            targetType: "invitation",
+            targetId: invitation.id,
+            outcome: "denied" as const,
+            traceId: input.requestId,
+            redactedDiff: { code: "APPROVAL_REQUIRED" },
           },
         };
       }
@@ -889,9 +980,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       await tx
         .update(userInvitations)
         .set({
-          acceptedAt: now,
+          acceptedAt: txNow,
           acceptedUserId: userRow.id,
-          updatedAt: now,
+          updatedAt: txNow,
           version: invitation.version + 1,
         })
         .where(eq(userInvitations.id, invitation.id));
@@ -1239,7 +1330,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         session: authz.session,
         currentGrant: authz.activeGrant,
         targetGrant,
-        now: ctx.now,
+        now: authz.now,
       });
 
       if (!decision.allowed) {
@@ -1262,7 +1353,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
 
       await tx
         .update(sessions)
-        .set({ revokedAt: ctx.now, updatedAt: ctx.now })
+        .set({ revokedAt: authz.now, updatedAt: authz.now })
         .where(eq(sessions.id, authz.session.id));
 
       const [newSessionRow] = await tx
@@ -1277,7 +1368,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           activeGrantId: targetGrant!.id,
           authzEpoch: authz.actor.authzEpoch,
           mfaVerifiedAt: authz.session.mfaVerifiedAt,
-          lastActivityAt: ctx.now,
+          lastActivityAt: authz.now,
           revokedAt: null,
         })
         .returning();
@@ -1311,6 +1402,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           activeGrant: targetGrant!,
           authzEpoch: authz.actor.authzEpoch,
           absoluteExpiresAt: authz.session.absoluteExpiresAt,
+          now: authz.now,
         },
       };
     });
@@ -1321,7 +1413,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     }
 
     const maxAgeSeconds = Math.floor(
-      (txResult.data.absoluteExpiresAt.getTime() - ctx.now.getTime()) / 1000,
+      (txResult.data.absoluteExpiresAt.getTime() -
+        txResult.data.now.getTime()) /
+        1000,
     );
     const signedCookieValue = await signSessionCookieValue(
       newRawToken,
@@ -1454,9 +1548,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             await tx
               .update(roleGrants)
               .set({
-                revokedAt: ctx.now,
+                revokedAt: authz.now,
                 revokedByUserId: authz.actor.id,
-                updatedAt: ctx.now,
+                updatedAt: authz.now,
                 version: existingRow.version + 1,
               })
               .where(eq(roleGrants.id, existingRow.id));
@@ -1482,13 +1576,13 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             status: nextStatus,
             authzEpoch: nextEpoch,
             version: nextVersion,
-            updatedAt: ctx.now,
+            updatedAt: authz.now,
           })
           .where(eq(users.id, targetActor.id));
 
         await tx
           .update(sessions)
-          .set({ revokedAt: ctx.now, updatedAt: ctx.now })
+          .set({ revokedAt: authz.now, updatedAt: authz.now })
           .where(
             and(
               eq(sessions.userId, targetActor.id),
@@ -1501,7 +1595,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           .set({
             decision: "cancelled",
             decisionReason: "Superseded by grant reduction.",
-            decidedAt: ctx.now,
+            decidedAt: authz.now,
           })
           .where(
             and(
@@ -1548,7 +1642,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         expectedAuthzEpoch: targetActor.authzEpoch,
       };
       const proposalHash = hashProposal(proposalPayload);
-      const expiresAt = new Date(ctx.now.getTime() + 24 * 60 * 60 * 1000);
+      const expiresAt = new Date(authz.now.getTime() + 24 * 60 * 60 * 1000);
 
       const [changeRow] = await tx
         .insert(authorizationChanges)
@@ -1735,9 +1829,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             await tx
               .update(roleGrants)
               .set({
-                revokedAt: ctx.now,
+                revokedAt: authz.now,
                 revokedByUserId: authz.actor.id,
-                updatedAt: ctx.now,
+                updatedAt: authz.now,
                 version: grantRow.version + 1,
               })
               .where(eq(roleGrants.id, grantRow.id));
@@ -1764,13 +1858,13 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             status: nextStatus,
             authzEpoch: nextEpoch,
             version: nextVersion,
-            updatedAt: ctx.now,
+            updatedAt: authz.now,
           })
           .where(eq(users.id, targetActor.id));
 
         await tx
           .update(sessions)
-          .set({ revokedAt: ctx.now, updatedAt: ctx.now })
+          .set({ revokedAt: authz.now, updatedAt: authz.now })
           .where(
             and(
               eq(sessions.userId, targetActor.id),
@@ -1783,7 +1877,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           .set({
             decision: "cancelled",
             decisionReason: "Superseded by account policy reduction.",
-            decidedAt: ctx.now,
+            decidedAt: authz.now,
           })
           .where(
             and(
@@ -1835,7 +1929,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         expectedAuthzEpoch: targetActor.authzEpoch,
       };
       const proposalHash = hashProposal(proposalPayload);
-      const expiresAt = new Date(ctx.now.getTime() + 24 * 60 * 60 * 1000);
+      const expiresAt = new Date(authz.now.getTime() + 24 * 60 * 60 * 1000);
 
       const [changeRow] = await tx
         .insert(authorizationChanges)
@@ -1906,11 +2000,16 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       reason?: string;
     },
   ) {
+    const decisionAuditAction =
+      input.decision === "rejected"
+        ? "authorization_change.reject"
+        : "authorization_change.approve";
+
     const txResult = await deps.db.transaction(async (tx) => {
       const authz = await lockAndAuthorizeInTx(tx, ctx, "roles.manage", {
         targetUserId: input.targetUserId,
         requireStepUp: true,
-        auditAction: "authorization_change.approve",
+        auditAction: decisionAuditAction,
         auditTargetType: "authorization_change",
         auditTargetId: input.changeId,
       });
@@ -1948,39 +2047,13 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             actorUserId: authz.actor.id,
             actorActiveGrantId: authz.activeGrant.id,
             actorActiveRole: authz.activeGrant.role,
-            action: "authorization_change.approve",
+            action: decisionAuditAction,
             targetType: "authorization_change",
             targetId: changeRow.id,
             outcome: "denied" as const,
             traceId: ctx.requestId,
             redactedDiff: { code: "APPROVAL_REPLAY" },
           },
-        };
-      }
-      if (changeRow.expiresAt.getTime() <= ctx.now.getTime()) {
-        await tx
-          .update(authorizationChanges)
-          .set({ decision: "expired", decidedAt: ctx.now })
-          .where(eq(authorizationChanges.id, changeRow.id));
-        await recordAuditFailClosed(tx, {
-          actorUserId: authz.actor.id,
-          actorActiveGrantId: authz.activeGrant.id,
-          actorActiveRole: authz.activeGrant.role,
-          action: "authorization_change.approve",
-          targetType: "authorization_change",
-          targetId: changeRow.id,
-          outcome: "denied",
-          traceId: ctx.requestId,
-          redactedDiff: { code: "PROPOSAL_EXPIRED" },
-        });
-        return {
-          ok: false as const,
-          error: new AuthHttpError(
-            409,
-            "PROPOSAL_EXPIRED",
-            "Authorization change proposal has expired.",
-          ),
-          audit: null,
         };
       }
       if (changeRow.proposalHash !== input.proposalHash) {
@@ -1995,7 +2068,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             actorUserId: authz.actor.id,
             actorActiveGrantId: authz.activeGrant.id,
             actorActiveRole: authz.activeGrant.role,
-            action: "authorization_change.approve",
+            action: decisionAuditAction,
             targetType: "authorization_change",
             targetId: changeRow.id,
             outcome: "denied" as const,
@@ -2019,7 +2092,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             actorUserId: authz.actor.id,
             actorActiveGrantId: authz.activeGrant.id,
             actorActiveRole: authz.activeGrant.role,
-            action: "authorization_change.approve",
+            action: decisionAuditAction,
             targetType: "authorization_change",
             targetId: changeRow.id,
             outcome: "denied" as const,
@@ -2038,52 +2111,18 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           error: new AuthHttpError(
             403,
             "DELEGATION_DENIED",
-            "Only an active Owner can approve account policy changes.",
+            "Only an active Owner can decide account policy changes.",
           ),
           audit: {
             actorUserId: authz.actor.id,
             actorActiveGrantId: authz.activeGrant.id,
             actorActiveRole: authz.activeGrant.role,
-            action: "authorization_change.approve",
+            action: decisionAuditAction,
             targetType: "authorization_change",
             targetId: changeRow.id,
             outcome: "denied" as const,
             traceId: ctx.requestId,
             redactedDiff: { code: "DELEGATION_DENIED" },
-          },
-        };
-      }
-
-      if (input.decision === "rejected") {
-        await tx
-          .update(authorizationChanges)
-          .set({
-            decision: "rejected",
-            approverUserId: authz.actor.id,
-            approverGrantId: authz.activeGrant.id,
-            decisionReason: input.reason ?? "Rejected by independent approver.",
-            decidedAt: ctx.now,
-            version: changeRow.version + 1,
-          })
-          .where(eq(authorizationChanges.id, changeRow.id));
-
-        await recordAuditFailClosed(tx, {
-          actorUserId: authz.actor.id,
-          actorActiveGrantId: authz.activeGrant.id,
-          actorActiveRole: authz.activeGrant.role,
-          action: "authorization_change.reject",
-          targetType: "authorization_change",
-          targetId: changeRow.id,
-          outcome: "allowed",
-          traceId: ctx.requestId,
-          redactedDiff: { targetUserId: changeRow.targetUserId },
-        });
-
-        return {
-          ok: true as const,
-          data: {
-            changeId: changeRow.id,
-            decision: "rejected" as const,
           },
         };
       }
@@ -2096,6 +2135,74 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           audit: null,
         };
       }
+
+      const liveGrantRows = await tx
+        .select()
+        .from(roleGrants)
+        .where(
+          and(
+            eq(roleGrants.userId, targetRow.id),
+            isNull(roleGrants.revokedAt),
+          ),
+        )
+        .orderBy(asc(roleGrants.id))
+        .for("update");
+      const liveGrants = liveGrantRows.map(toGrantRecord);
+
+      const decisionNow = nowFn();
+      const postLockDecision = authorizeAction({
+        actor: authz.actor,
+        session: authz.session,
+        activeGrant: authz.activeGrant,
+        permission: "roles.manage",
+        requireStepUp: true,
+        now: decisionNow,
+      });
+      if (!postLockDecision.allowed) {
+        return {
+          ok: false as const,
+          error: mapDenyDecisionToHttp(postLockDecision),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: decisionAuditAction,
+            targetType: "authorization_change",
+            targetId: changeRow.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: postLockDecision.code },
+          },
+        };
+      }
+
+      if (changeRow.expiresAt.getTime() <= decisionNow.getTime()) {
+        await tx
+          .update(authorizationChanges)
+          .set({ decision: "expired", decidedAt: decisionNow })
+          .where(eq(authorizationChanges.id, changeRow.id));
+        await recordAuditFailClosed(tx, {
+          actorUserId: authz.actor.id,
+          actorActiveGrantId: authz.activeGrant.id,
+          actorActiveRole: authz.activeGrant.role,
+          action: decisionAuditAction,
+          targetType: "authorization_change",
+          targetId: changeRow.id,
+          outcome: "denied",
+          traceId: ctx.requestId,
+          redactedDiff: { code: "PROPOSAL_EXPIRED" },
+        });
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "PROPOSAL_EXPIRED",
+            "Authorization change proposal has expired.",
+          ),
+          audit: null,
+        };
+      }
+
       if (
         targetRow.version !== changeRow.expectedUserVersion ||
         targetRow.authzEpoch !== changeRow.expectedAuthzEpoch
@@ -2111,7 +2218,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             actorUserId: authz.actor.id,
             actorActiveGrantId: authz.activeGrant.id,
             actorActiveRole: authz.activeGrant.role,
-            action: "authorization_change.approve",
+            action: decisionAuditAction,
             targetType: "authorization_change",
             targetId: changeRow.id,
             outcome: "denied" as const,
@@ -2122,25 +2229,10 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       }
 
       const targetActor = toActorRecord(targetRow);
-      const nextEpoch = targetActor.authzEpoch + 1;
-      const nextVersion = targetActor.version + 1;
-
-      const liveGrantRows = await tx
-        .select()
-        .from(roleGrants)
-        .where(
-          and(
-            eq(roleGrants.userId, targetActor.id),
-            isNull(roleGrants.revokedAt),
-          ),
-        )
-        .orderBy(asc(roleGrants.id))
-        .for("update");
-      const liveGrants = liveGrantRows.map(toGrantRecord);
+      const proposedSpecs = (changeRow.proposedGrants ??
+        []) as ProposedGrantSpec[];
 
       if (changeRow.changeKind === "grant_set") {
-        const proposedSpecs = (changeRow.proposedGrants ??
-          []) as ProposedGrantSpec[];
         const delegation = validateDelegatedGrantChange({
           actorId: authz.actor.id,
           actorGrant: authz.activeGrant,
@@ -2156,7 +2248,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
               actorUserId: authz.actor.id,
               actorActiveGrantId: authz.activeGrant.id,
               actorActiveRole: authz.activeGrant.role,
-              action: "authorization_change.approve",
+              action: decisionAuditAction,
               targetType: "authorization_change",
               targetId: changeRow.id,
               outcome: "denied" as const,
@@ -2165,7 +2257,49 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             },
           };
         }
+      }
 
+      if (input.decision === "rejected") {
+        await tx
+          .update(authorizationChanges)
+          .set({
+            decision: "rejected",
+            approverUserId: authz.actor.id,
+            approverGrantId: authz.activeGrant.id,
+            decisionReason: input.reason ?? "Rejected by independent approver.",
+            decidedAt: decisionNow,
+            version: changeRow.version + 1,
+          })
+          .where(eq(authorizationChanges.id, changeRow.id));
+
+        await recordAuditFailClosed(tx, {
+          actorUserId: authz.actor.id,
+          actorActiveGrantId: authz.activeGrant.id,
+          actorActiveRole: authz.activeGrant.role,
+          action: "authorization_change.reject",
+          targetType: "authorization_change",
+          targetId: changeRow.id,
+          outcome: "allowed",
+          traceId: ctx.requestId,
+          redactedDiff: {
+            changeKind: changeRow.changeKind,
+            targetUserId: changeRow.targetUserId,
+          },
+        });
+
+        return {
+          ok: true as const,
+          data: {
+            changeId: changeRow.id,
+            decision: "rejected" as const,
+          },
+        };
+      }
+
+      const nextEpoch = targetActor.authzEpoch + 1;
+      const nextVersion = targetActor.version + 1;
+
+      if (changeRow.changeKind === "grant_set") {
         const existingByKey = new Map(
           liveGrantRows.map((row) => [
             normalizeGrantSpecKey({
@@ -2185,9 +2319,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             await tx
               .update(roleGrants)
               .set({
-                revokedAt: ctx.now,
+                revokedAt: decisionNow,
                 revokedByUserId: authz.actor.id,
-                updatedAt: ctx.now,
+                updatedAt: decisionNow,
                 version: row.version + 1,
               })
               .where(eq(roleGrants.id, row.id));
@@ -2226,7 +2360,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             status: nextHomeGrantId === null ? "suspended" : targetActor.status,
             authzEpoch: nextEpoch,
             version: nextVersion,
-            updatedAt: ctx.now,
+            updatedAt: decisionNow,
           })
           .where(eq(users.id, targetActor.id));
       } else {
@@ -2241,9 +2375,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             await tx
               .update(roleGrants)
               .set({
-                revokedAt: ctx.now,
+                revokedAt: decisionNow,
                 revokedByUserId: authz.actor.id,
-                updatedAt: ctx.now,
+                updatedAt: decisionNow,
                 version: row.version + 1,
               })
               .where(eq(roleGrants.id, row.id));
@@ -2268,14 +2402,14 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             status: nextHomeGrantId === null ? "suspended" : targetActor.status,
             authzEpoch: nextEpoch,
             version: nextVersion,
-            updatedAt: ctx.now,
+            updatedAt: decisionNow,
           })
           .where(eq(users.id, targetActor.id));
       }
 
       await tx
         .update(sessions)
-        .set({ revokedAt: ctx.now, updatedAt: ctx.now })
+        .set({ revokedAt: decisionNow, updatedAt: decisionNow })
         .where(
           and(eq(sessions.userId, targetActor.id), isNull(sessions.revokedAt)),
         );
@@ -2287,7 +2421,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           approverUserId: authz.actor.id,
           approverGrantId: authz.activeGrant.id,
           decisionReason: input.reason ?? "Approved by independent approver.",
-          decidedAt: ctx.now,
+          decidedAt: decisionNow,
           version: changeRow.version + 1,
         })
         .where(eq(authorizationChanges.id, changeRow.id));

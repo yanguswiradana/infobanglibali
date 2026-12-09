@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyM01AuthMigration,
   createServerDatabasePool,
+  roleGrants,
   users,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
@@ -359,7 +360,8 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       owner1Secret,
     );
 
-    const owner2Inv = await authService.createInvitation(
+    // Provision 2nd Owner as test fixture (createInvitation forbids owner tier & switchEligible=true in production)
+    const owner2SeedInv = await authService.createInvitation(
       await authService.requireAuthenticatedSession(
         new Headers({ cookie: owner1Auth.cookie }),
         "req-inv-owner2",
@@ -367,15 +369,15 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       {
         email: "owner2@infobanglibali.test",
         name: "Made Owner",
-        accountTier: "owner",
-        switchEligible: true,
-        grants: [{ role: "owner", scopeType: "org", scopeKey: "org" }],
+        accountTier: "admin",
+        switchEligible: false,
+        grants: [{ role: "admin", scopeType: "org", scopeKey: "org" }],
         homeGrantIndex: 0,
         expiresInHours: 72,
       },
     );
     const owner2 = await authService.acceptInvitation({
-      token: owner2Inv.token,
+      token: owner2SeedInv.token,
       password: "Owner2StrongPassword!99",
       requestId: "req-acc-owner2",
     });
@@ -420,6 +422,14 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       }),
     );
     expect(owner2VerifyEnroll.status).toBe(200);
+    await db
+      .update(users)
+      .set({ accountTier: "owner", switchEligible: true })
+      .where(eq(users.id, owner2.userId));
+    await db
+      .update(roleGrants)
+      .set({ role: "owner", scopeType: "org", scopeKey: "org" })
+      .where(eq(roleGrants.userId, owner2.userId));
     const owner2Cookie = extractCookiePair(
       owner2VerifyEnroll.headers.getSetCookie(),
       "better-auth.session_token",
@@ -514,7 +524,7 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
         email: "wira.chief@infobanglibali.test",
         name: "Wira Chief",
         accountTier: "chief",
-        switchEligible: true,
+        switchEligible: false,
         grants: [
           { role: "chief", scopeType: "org", scopeKey: "org" },
           { role: "editor", scopeType: "desk", scopeKey: "desk:bangli" },
@@ -626,8 +636,8 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
       }),
     ).rejects.toMatchObject({ status: 403, code: "SWITCH_NOT_ELIGIBLE" });
 
-    // 4. Chief accepts invitation + enrolls 2FA -> tests role switch + rotation + stale tab + step-up
-    await authService.acceptInvitation({
+    // 4. Chief accepts invitation + enrolls 2FA -> dual-Owner promotes switchEligible=true -> tests role switch + rotation + stale tab + step-up
+    const acceptedChief = await authService.acceptInvitation({
       token: chiefInv.token,
       password: "WiraChiefPass!2026",
       requestId: "req-accept-chief",
@@ -672,10 +682,43 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
         }),
       }),
     );
-    const chiefCookieTab1 = extractCookiePair(
-      chiefVerifyRes.headers.getSetCookie(),
-      "better-auth.session_token",
-    )!;
+    expect(chiefVerifyRes.status).toBe(200);
+    const chiefSwitchProposal =
+      await authService.proposeOrApplyAccountPolicyChange(
+        await authService.requireAuthenticatedSession(
+          new Headers({ cookie: owner1Auth.cookie }),
+          "req-o1-chief-switch",
+        ),
+        {
+          targetUserId: acceptedChief.userId,
+          accountTier: "chief",
+          switchEligible: true,
+          homeGrantId: acceptedChief.homeGrantId,
+          reason: "Enable dual-Owner approved role switching for Chief.",
+          expectedVersion: 1,
+        },
+      );
+    if (chiefSwitchProposal.mode !== "pending_approval") {
+      throw new Error("Expected pending_approval for switch eligibility.");
+    }
+    await authService.approveAuthorizationChange(
+      await authService.requireAuthenticatedSession(
+        new Headers({ cookie: owner2Cookie }),
+        "req-o2-chief-switch",
+      ),
+      {
+        targetUserId: acceptedChief.userId,
+        changeId: chiefSwitchProposal.changeId,
+        proposalHash: chiefSwitchProposal.proposalHash,
+        decision: "approved",
+      },
+    );
+    const chiefAuthSession = await signInWithMfa(
+      "wira.chief@infobanglibali.test",
+      "WiraChiefPass!2026",
+      chiefTotpSecret,
+    );
+    const chiefCookieTab1 = chiefAuthSession.cookie;
 
     const chiefCtx1 = await authService.requireAuthenticatedSession(
       new Headers({ cookie: chiefCookieTab1 }),
@@ -742,14 +785,14 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     expect(switchUp.activeGrant.role).toBe("chief");
 
     // 5. Account policy proposal + independent Owner approval + replay denial + epoch bump
-    // Refresh owner1 session & step-up
-    const owner1FreshAuth = await signInWithMfa(
-      "owner1@infobanglibali.test",
-      "Owner1StrongPassword!99",
-      owner1Secret,
+    // Refresh owner1 step-up verification
+    await authService.verifyStepUpMfa(
+      new Headers({ cookie: owner1Auth.cookie }),
+      { code: generateTotpCode(owner1Secret) },
+      "req-o1-refresh-stepup",
     );
     const owner1Ctx = await authService.requireAuthenticatedSession(
-      new Headers({ cookie: owner1FreshAuth.cookie }),
+      new Headers({ cookie: owner1Auth.cookie }),
       "req-o1-ctx",
     );
 
@@ -858,7 +901,7 @@ describe("M01 Auth/RBAC PostgreSQL integration (AUTH-01–05, SEC-01–04)", () 
     currentTime = new Date(baseTimeMs + 40 * 60 * 1000);
     await expect(
       authService.requireAuthenticatedSession(
-        new Headers({ cookie: owner1FreshAuth.cookie }),
+        new Headers({ cookie: owner1Auth.cookie }),
         "req-idle-expired",
       ),
     ).rejects.toMatchObject({ status: 401, code: "SESSION_IDLE_EXPIRED" });

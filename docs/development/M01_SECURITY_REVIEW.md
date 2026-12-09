@@ -174,3 +174,76 @@
 - **CSRF / Origin / Cache & Security headers:** `assertSameOriginAndCsrf` validates `Sec-Fetch-Site` and `Origin`/`Referer` against concrete allowlist origins on all mutating HTTP verbs; `http.ts`, `[...all]/route.ts`, and `apps/cms/next.config.ts` enforce `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
 - **PostgreSQL privilege isolation & `SECURITY DEFINER` safety:** `002-m01-auth-rbac.sql` assigns ownership to non-login roles (`core_owner`, `audit_owner`), locks `audit.record_auth_event` `search_path = pg_catalog, audit`, denies `UPDATE`/`DELETE`/`TRUNCATE` on `audit.audit_events` to `cms_runtime`, denies `SELECT` on `audit.audit_events` to `audit_writer`, and denies all M01 private/audit schema access (`SQLSTATE 42501`) to `portal_reader` and `worker_publisher`.
 - **Application & demo isolation:** Verified zero references to `@ibb/auth`, `CMS_AUTH_SECRET`, `BETTER_AUTH_SECRET`, or `CMS_RUNTIME_DATABASE_URL` in `apps/portal` and `apps/worker`; `check:demo-isolation` passes.
+
+---
+
+## 5. Final Security Closeout (`F01` – `F04`, verified review HEAD `a0d35a297ac0c50bd2d268972f4c4ebee3cc5d5d`)
+
+### F01 — Authorization time after transaction lock acquisition
+- **Disposition:** Confirmed defect — remediated and verified.
+- **Exact source references:**
+  - `packages/auth/src/service.ts:186-228` (`requireAuthenticatedSession` monotonic `lastActivityAt`), `249-367` (`lockAndAuthorizeInTx` post-lock `authNow`), `697-700` (`createInvitation` post-lock `expiresAt`), `826-880` (`acceptInvitation` post-lock `txNow`), `1303-1445` (`switchActiveRole`), `1466-1680` (`proposeOrApplyGrantChange`), `1716-1988` (`proposeOrApplyAccountPolicyChange`), `1994-2445` (`approveAuthorizationChange`).
+- **Applicable requirement:** `docs/architecture/RBAC_MATRIX.md` ("Every action verifies session, grant, authz epoch and object scope; transaction rechecks critical authorization"), strict 12h absolute / 30m idle lifetime and 5m step-up MFA enforcement.
+- **Reproduction evidence:** `lockAndAuthorizeInTx` previously passed `ctx.now` (captured before `FOR UPDATE` locks) into `authorizeAction`/`validateSessionState`. When a concurrent DB connection held a `FOR UPDATE` lock on `private_core.users` or `private_core.authorization_changes` while server clock crossed the 5-minute step-up boundary, 12-hour absolute expiry, or proposal `expiresAt`, the waiting transaction could evaluate stale `ctx.now` and succeed after actual expiration. Furthermore, `requireAuthenticatedSession` executed non-monotonic `last_activity_at = now` updates under concurrent requests.
+- **Minimal remediation:**
+  - Updated `requireAuthenticatedSession` (`service.ts:211-220`) to update `lastActivityAt` monotonically via `GREATEST(${sessions.lastActivityAt}, ${now.toISOString()}::timestamptz)` and return the resulting timestamp.
+  - Updated `lockAndAuthorizeInTx` (`service.ts:323-366`) to capture fresh `const authNow = nowFn()` AFTER acquiring all `FOR UPDATE` row locks (`users`, `sessions`, `roleGrants`), evaluate `authorizeAction`/`validateSessionState` against `authNow`, and return `now: authNow` to callers.
+  - Updated all locked mutations (`createInvitation`, `acceptInvitation`, `switchActiveRole`, `proposeOrApplyGrantChange`, `proposeOrApplyAccountPolicyChange`) to consume post-lock `authz.now` / `txNow`.
+  - In `approveAuthorizationChange`, after locking `changeRow` and `liveGrantRows` (`FOR UPDATE`), captured fresh `decisionNow = nowFn()` (`postLockDecision`), revalidated `roles.manage` + fresh step-up + session lifetime, and evaluated `changeRow.expiresAt <= decisionNow` using `decisionNow`. Preserved existing deterministic lock ordering (`users` sorted -> `sessions` -> `roleGrants` sorted -> `authorizationChanges` -> target `liveGrantRows`).
+- **Focused regression tests:** `tests/m01-security-audit.test.ts` (`M01-F01`) using controlled clock + separate `cmsConn2Pool` `FOR UPDATE` lock waits proving denial of expired absolute session (`401 SESSION_EXPIRED`), expired step-up (`403 STEP_UP_REQUIRED`), expired proposal (`409 PROPOSAL_EXPIRED` + durable `expired` row), clamped near-expiry role switching (`Max-Age=1`), and monotonic `lastActivityAt`.
+- **Residual risk:** Low; `authorizeCmsOperation` and read-only `authorizeScopedObjectAccess` execute outside write transactions using request-time `ctx.now`, which matches non-transactional read checks.
+
+### F02 — Owner invitation and privileged account provisioning
+- **Disposition:** Confirmed bypass defect on invitations (remediated); Owner bootstrap confirmed strictly one-time; open product-contract decision documented for provisioning additional Owners beyond initial bootstrap.
+- **Exact source references:**
+  - `packages/auth/src/service.ts:402-565` (`bootstrapOwner`), `569-820` (`createInvitation`), `826-925` (`acceptInvitation`).
+- **Applicable requirement:** `docs/architecture/API_CONTRACT.md:58` ("Invitations default to fixed account unless approved account policy permits switching; bootstrap Owner is separately audited"), `docs/architecture/RBAC_MATRIX.md:45` ("Only an Owner operating in active Owner grant can propose tier/eligibility/home-grant changes for another account. A distinct authorized Owner approves any increase in authority after fresh MFA... First Owner bootstrap out-of-band audited; if independent Owner unavailable, elevation waits for separately authorized recovery procedure, never hidden bypass").
+- **Reproduction evidence:**
+  - `bootstrapOwner` acquires `pg_advisory_xact_lock(72819401)`, checks global user count `> 0`, refuses repeated or concurrent bootstrap with `409 BOOTSTRAP_ALREADY_INITIALIZED`, and has zero HTTP route exposure.
+  - However, `createInvitation` and `acceptInvitation` previously allowed an Owner (or single compromised Owner session) to directly create an account with `accountTier: "owner"`, `owner` role grants, or `switchEligible: true` without independent dual-Owner `approveAuthorizationChange`.
+- **Minimal remediation:**
+  - Enforced inside `createInvitation` (`service.ts:756-805`) and `acceptInvitation` (`service.ts:862-887`):
+    - Inviting or accepting `accountTier === "owner"` or any grant containing `role === "owner"` is rejected (`403 DELEGATION_DENIED` on create, `403 APPROVAL_REQUIRED` on accept) with durable `denied` audit logging.
+    - Inviting or accepting `switchEligible: true` is rejected (`403 APPROVAL_REQUIRED` for Owner; `403 DELEGATION_DENIED` for Admin) with durable `denied` audit logging so invitations are strictly fixed (`switchEligible: false`) and switch eligibility requires an independently approved `account_policy` proposal (`proposeOrApplyAccountPolicyChange` + `approveAuthorizationChange`).
+  - Expired or revoked invitations continue to be locked `FOR UPDATE` and rejected (`400 INVALID_INVITATION`) with `denied` audit logging.
+- **Product-contract decision required (not invented in code):** Because `bootstrapOwner` provisions only 1 initial Owner and `createInvitation` now prohibits minting `owner` accounts without independent approval, onboarding a 2nd Owner from a 1-Owner deployment (e.g., initial out-of-band multi-Owner ceremony vs an explicit quorum recovery path when `< 2` active Owners exist) requires a formal client/product decision before production rollout or M02 integration (`RBAC_MATRIX.md:45` recovery clause preserved).
+- **Focused regression tests:** `tests/m01-security-audit.test.ts` (`M01-F02`) verifying one-time `bootstrapOwner`, denial of `owner` tier/role and `switchEligible: true` invitations (`createInvitation` & `acceptInvitation`), revoked/expired invitation rejection, and durable `denied` audit records. Also updated test helpers in `tests/m01-auth-rbac.test.ts` and `tests/m01-security-audit.test.ts` to seed synthetic 2nd Owners directly in test PostgreSQL fixtures and promote `chief` switch eligibility via real dual-Owner approval.
+- **Residual risk:** Initial multi-Owner onboarding / Owner quorum recovery remains an explicit pre-production governance item (`CLIENT_OPEN_ITEMS.md` / owner sign-off).
+
+### F03 — Authorization change rejection scope
+- **Disposition:** Confirmed defect — remediated and verified.
+- **Exact source references:**
+  - `packages/auth/src/service.ts:1994-2245` (`approveAuthorizationChange`), `packages/domain/src/authz.ts:654-743` (`validateDelegatedGrantChange`).
+- **Applicable requirement:** `docs/architecture/RBAC_MATRIX.md:45`, `docs/architecture/API_CONTRACT.md:10` ("independent authorized approver; Owner only for account policy; not requester/subject", desk/tier delegation boundaries).
+- **Reproduction evidence:** `approveAuthorizationChange` handled `if (input.decision === "rejected")` at lines 2057–2089 BEFORE loading `targetRow`, validating `VERSION_CONFLICT`, locking `liveGrantRows`, or calling `validateDelegatedGrantChange`. Consequently, a desk `Admin` could reject pending `grant_set` proposals belonging to another desk or targeting `Chief`/`Admin`/`Owner` accounts, bypassing delegation scope.
+- **Minimal remediation:**
+  - Moved `targetRow` lookup (`404`), `liveGrantRows` `.for("update")` lock, post-lock expiration/epoch/step-up recheck (`decisionNow`), `VERSION_CONFLICT` (`409`), and `grant_set` `validateDelegatedGrantChange` checks (`403 DELEGATION_DENIED`) BEFORE `if (input.decision === "rejected")` (`service.ts:2115-2218`), and used accurate `authorization_change.reject` vs `authorization_change.approve` audit actions on both denials and allowed decisions (`service.ts:2002-2245`).
+- **Focused regression tests:** `tests/m01-security-audit.test.ts` (`M01-F03`) covering cross-desk `Admin` rejection denial (`403`), `Admin` rejecting `Chief` tier proposal denial (`403`), requester/target self-rejection denial (`403 SELF_ACTION_DENIED`), replay denial (`409 APPROVAL_REPLAY`), proposal state preserved as `pending` on denial, durable `denied` audits, and valid independent rejection (`decision: "rejected"`).
+- **Residual risk:** Low.
+
+### F04 — Complete `better-auth@1.7.29` HTTP endpoint inventory & default-deny exposure
+- **Disposition:** Confirmed hardening gap (partial `SESSION_PROTECTED_BA_PATHS` allowlist left unused Better Auth routes like `/update-user`, `/change-email`, `/delete-user`, `/two-factor/get-totp-uri`, social/password/verification routes unblocked by an explicit HTTP allowlist, and `/change-password` + `/two-factor/generate-backup-codes` lacked explicit 5m step-up checks) — remediated and verified.
+- **Exact source references:**
+  - `packages/auth/src/better-auth.ts:46-165` (`BETTER_AUTH_ALLOWED_ENDPOINTS`, `BETTER_AUTH_DISABLED_PATHS`, `isAllowedBetterAuthHttpRequest`), `284` (`disabledPaths`), `419-535` (`hooks.before` allowlist + session/2FA/step-up policy), `apps/cms/src/app/api/auth/[...all]/route.ts:17-24` (catch-all HTTP default-deny filter), `packages/auth/node_modules/better-auth/dist/api/index.mjs:115-148`, `packages/auth/node_modules/better-auth/dist/plugins/two-factor/**`.
+
+#### Full `better-auth@1.7.29` Endpoint Inventory (`39` installed routes: `31` core + `8` twoFactor plugin)
+
+| Better Auth Path | Classification | Policy & Verification |
+|---|---|---|
+| `/ok`, `/error` | Public health/error entrypoint | Allowed `GET`; no PII leaked; security + `no-store` headers enforced by catch-all route |
+| `/sign-in/email` | Public authentication entrypoint | Allowed `POST`; rate-limited (5/60s); `disableSignUp: true`; strips incoming `trust_device` cookie; locked TOTP pre-checked |
+| `/two-factor/enable` | MFA enrollment entrypoint | Allowed `POST` with live authenticated session; blocks `method: "otp"` and blocks already-enrolled (`twoFactorEnabled: true` -> `403 MFA_ALREADY_ENABLED`) |
+| `/two-factor/verify-totp`, `/two-factor/verify-backup-code` | MFA challenge / initial enrollment verification | Allowed `POST`; blocks `trustDevice: true` (`403`); checks `lockedUntil`; blocks external HTTP once `twoFactorEnabled: true` (`403 USE_STEP_UP_ENDPOINT`) |
+| `/get-session` | Protected authenticated operation (read) | Allowed `GET`; `hooks.after` strips inactive/expired/idle/revoked/stale-epoch/suspended/invalid-grant sessions to `null` |
+| `/sign-out` | Protected authenticated operation | Allowed `POST`; enforces live session status when session cookie provided |
+| `/list-sessions`, `/revoke-session`, `/revoke-sessions`, `/revoke-other-sessions` | Protected authenticated operation (session mgmt) | Allowed (`GET` / `POST`); `hooks.before` enforces `status.live` (`401 SESSION_INVALID`) + `requireTwoFactor` (`403 MFA_REQUIRED`) |
+| `/change-password`, `/two-factor/generate-backup-codes` | Protected authenticated operation (high-sensitivity) | Allowed `POST`; `hooks.before` enforces `status.live` + `requireTwoFactor` + `requireStepUp` (`mfaVerifiedAt <= 5m` -> `403 STEP_UP_REQUIRED`) |
+| `/sign-up/email` | Explicitly disabled | In `BETTER_AUTH_DISABLED_PATHS`, `disableSignUp: true`, catch-all `404`, `hooks.before` `403` |
+| `/sign-in/social`, `/callback/:id`, `/link-social`, `/unlink-account`, `/list-accounts`, `/get-access-token`, `/refresh-token`, `/account-info` | Explicitly disabled (no OAuth/social providers configured) | In `BETTER_AUTH_DISABLED_PATHS` (`404`) + catch-all default-deny (`404`) + `hooks.before` (`403`) |
+| `/update-user`, `/update-session`, `/change-email`, `/verify-email`, `/send-verification-email`, `/delete-user`, `/delete-user/callback` | Explicitly disabled (prevent un-audited profile/account/email/session mutation) | In `BETTER_AUTH_DISABLED_PATHS` (`404`) + catch-all default-deny (`404`) + `hooks.before` (`403`) |
+| `/request-password-reset`, `/reset-password`, `/reset-password/:token`, `/set-password`, `/verify-password` | Explicitly disabled (unconfigured recovery / server-only routes) | In `BETTER_AUTH_DISABLED_PATHS` (`404`) + catch-all default-deny (`404`) + `hooks.before` (`403`) |
+| `/two-factor/disable`, `/two-factor/get-totp-uri`, `/two-factor/send-otp`, `/two-factor/verify-otp` | Explicitly disabled (mandatory TOTP policy; prevents secret re-export or disabling MFA) | In `BETTER_AUTH_DISABLED_PATHS` (`404`) + catch-all default-deny (`404`) + `hooks.before` (`403`) |
+| Any other plugin / unknown subpath | Unreachable (default-deny) | Rejected at `apps/cms/src/app/api/auth/[...all]/route.ts` (`404 ENDPOINT_NOT_FOUND`) and `hooks.before` (`403 OPERATION_FORBIDDEN`) |
+
+- **Focused regression tests:** `tests/m01-security-audit.test.ts` (`M01-F04`) exercising `betterAuthGetRoute` & `betterAuthPostRoute` across all disabled paths (`404`), unknown paths (`404`), wrong methods (`404`), `/two-factor/enable` re-enrollment block (`403`), `/list-sessions` & `/change-password` MFA enrollment requirement (`403`), and `/two-factor/generate-backup-codes` & `/change-password` 5m step-up enforcement (`403` stale -> `200` fresh).
+- **Residual risk:** Future Better Auth upgrades must re-audit `getEndpoints` against `BETTER_AUTH_ALLOWED_ENDPOINTS` (`14` allowed) and `BETTER_AUTH_DISABLED_PATHS` (`25` disabled). Any future password-recovery UX in M02+ requires separate threat modeling and explicit step-up/owner recovery design.

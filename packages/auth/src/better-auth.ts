@@ -23,6 +23,10 @@ import {
 import {
   SESSION_ABSOLUTE_LIFETIME_MS,
   SESSION_IDLE_TIMEOUT_MS,
+  canTierHoldRole,
+  isStepUpFresh,
+  type AccountTier,
+  type Role,
 } from "@ibb/domain";
 import { validateCmsAuthConfig } from "./security.js";
 
@@ -39,17 +43,125 @@ export interface CmsAuthConfig {
   clock?: () => Date;
 }
 
-const SESSION_PROTECTED_BA_PATHS = new Set([
+export interface BetterAuthEndpointPolicy {
+  path: string;
+  methods: readonly string[];
+  category: "public" | "mfa" | "authenticated";
+  requireTwoFactor?: boolean;
+  requireStepUp?: boolean;
+}
+
+export const BETTER_AUTH_ALLOWED_ENDPOINTS: readonly BetterAuthEndpointPolicy[] =
+  Object.freeze([
+    { path: "/ok", methods: ["GET"], category: "public" },
+    { path: "/error", methods: ["GET"], category: "public" },
+    { path: "/sign-in/email", methods: ["POST"], category: "public" },
+    { path: "/get-session", methods: ["GET"], category: "authenticated" },
+    { path: "/sign-out", methods: ["POST"], category: "authenticated" },
+    {
+      path: "/two-factor/enable",
+      methods: ["POST"],
+      category: "mfa",
+    },
+    {
+      path: "/two-factor/verify-totp",
+      methods: ["POST"],
+      category: "mfa",
+    },
+    {
+      path: "/two-factor/verify-backup-code",
+      methods: ["POST"],
+      category: "mfa",
+    },
+    {
+      path: "/two-factor/generate-backup-codes",
+      methods: ["POST"],
+      category: "authenticated",
+      requireTwoFactor: true,
+      requireStepUp: true,
+    },
+    {
+      path: "/list-sessions",
+      methods: ["GET"],
+      category: "authenticated",
+      requireTwoFactor: true,
+    },
+    {
+      path: "/revoke-session",
+      methods: ["POST"],
+      category: "authenticated",
+      requireTwoFactor: true,
+    },
+    {
+      path: "/revoke-sessions",
+      methods: ["POST"],
+      category: "authenticated",
+      requireTwoFactor: true,
+    },
+    {
+      path: "/revoke-other-sessions",
+      methods: ["POST"],
+      category: "authenticated",
+      requireTwoFactor: true,
+    },
+    {
+      path: "/change-password",
+      methods: ["POST"],
+      category: "authenticated",
+      requireTwoFactor: true,
+      requireStepUp: true,
+    },
+  ]);
+
+export const BETTER_AUTH_DISABLED_PATHS: readonly string[] = Object.freeze([
+  "/sign-up/email",
+  "/sign-in/social",
+  "/callback/:id",
+  "/link-social",
+  "/unlink-account",
+  "/list-accounts",
+  "/get-access-token",
+  "/refresh-token",
+  "/account-info",
+  "/update-user",
   "/update-session",
-  "/change-password",
-  "/list-sessions",
-  "/revoke-session",
-  "/revoke-sessions",
-  "/revoke-other-sessions",
-  "/two-factor/enable",
+  "/change-email",
+  "/verify-email",
+  "/send-verification-email",
+  "/delete-user",
+  "/delete-user/callback",
+  "/request-password-reset",
+  "/reset-password",
+  "/reset-password/:token",
+  "/set-password",
+  "/verify-password",
+  "/two-factor/disable",
   "/two-factor/get-totp-uri",
-  "/two-factor/generate-backup-codes",
+  "/two-factor/send-otp",
+  "/two-factor/verify-otp",
 ]);
+
+const ALLOWED_ENDPOINT_MAP = new Map<string, BetterAuthEndpointPolicy>(
+  BETTER_AUTH_ALLOWED_ENDPOINTS.map((entry) => [entry.path, entry]),
+);
+
+export function normalizeBetterAuthSubpath(pathname: string): string {
+  const withoutPrefix = pathname.startsWith("/api/auth")
+    ? pathname.slice("/api/auth".length)
+    : pathname;
+  const trimmed = withoutPrefix.replace(/\/+$/, "");
+  return trimmed === "" ? "/" : trimmed;
+}
+
+export function isAllowedBetterAuthHttpRequest(
+  method: string,
+  pathname: string,
+): boolean {
+  const subpath = normalizeBetterAuthSubpath(pathname);
+  const policy = ALLOWED_ENDPOINT_MAP.get(subpath);
+  if (!policy) return false;
+  return policy.methods.includes(method.toUpperCase());
+}
 
 function stripCookieFromHeader(
   cookieHeader: string,
@@ -122,6 +234,7 @@ export function createCmsAuth(config: CmsAuthConfig) {
     const [userRow] = await config.db
       .select({
         status: users.status,
+        accountTier: users.accountTier,
         authzEpoch: users.authzEpoch,
         twoFactorEnabled: users.twoFactorEnabled,
       })
@@ -133,9 +246,33 @@ export function createCmsAuth(config: CmsAuthConfig) {
     if (sessionRow.authzEpoch !== userRow.authzEpoch) {
       return { live: false as const };
     }
+    if (!sessionRow.activeGrantId) {
+      return { live: false as const };
+    }
+    const [grantRow] = await config.db
+      .select({
+        userId: roleGrants.userId,
+        role: roleGrants.role,
+        revokedAt: roleGrants.revokedAt,
+      })
+      .from(roleGrants)
+      .where(eq(roleGrants.id, sessionRow.activeGrantId))
+      .limit(1);
+    if (
+      !grantRow ||
+      grantRow.userId !== sessionRow.userId ||
+      grantRow.revokedAt !== null ||
+      !canTierHoldRole(
+        userRow.accountTier as AccountTier,
+        grantRow.role as Role,
+      )
+    ) {
+      return { live: false as const };
+    }
     return {
       live: true as const,
       twoFactorEnabled: userRow.twoFactorEnabled,
+      mfaVerifiedAt: sessionRow.mfaVerifiedAt,
     };
   }
 
@@ -144,6 +281,7 @@ export function createCmsAuth(config: CmsAuthConfig) {
     baseURL: validated.normalizedBaseURL,
     secret: config.secret.trim(),
     trustedOrigins: validated.normalizedTrustedOrigins,
+    disabledPaths: [...BETTER_AUTH_DISABLED_PATHS],
     database: drizzleAdapter(config.db, {
       provider: "pg",
       schema: {
@@ -280,14 +418,11 @@ export function createCmsAuth(config: CmsAuthConfig) {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         const reqPath = ctx.path ?? "";
-        if (
-          reqPath === "/two-factor/disable" ||
-          reqPath === "/two-factor/send-otp" ||
-          reqPath === "/two-factor/verify-otp"
-        ) {
+        const policy = reqPath ? ALLOWED_ENDPOINT_MAP.get(reqPath) : undefined;
+        if (reqPath && !policy) {
           throw APIError.from("FORBIDDEN", {
             code: "OPERATION_FORBIDDEN",
-            message: "Operation is disabled by CMS MFA policy.",
+            message: "Operation is disabled by CMS authentication policy.",
           });
         }
         if (
@@ -332,19 +467,44 @@ export function createCmsAuth(config: CmsAuthConfig) {
         const isTwoFactorVerifyPath =
           reqPath === "/two-factor/verify-totp" ||
           reqPath === "/two-factor/verify-backup-code";
-        const isSessionProtected =
-          SESSION_PROTECTED_BA_PATHS.has(reqPath) || isTwoFactorVerifyPath;
-        if (isSessionProtected && ctx.headers) {
+        const requiresSessionCheck =
+          Boolean(policy) &&
+          (policy!.category === "authenticated" ||
+            policy!.category === "mfa") &&
+          reqPath !== "/get-session";
+        if (requiresSessionCheck && ctx.headers) {
           const sessionToken = await ctx.getSignedCookie(
             ctx.context.authCookies.sessionToken.name,
             ctx.context.secret,
           );
           if (sessionToken) {
-            const status = await getStoredSessionStatus(sessionToken, nowFn());
+            const now = nowFn();
+            const status = await getStoredSessionStatus(sessionToken, now);
             if (!status.live) {
               throw APIError.from("UNAUTHORIZED", {
                 code: "SESSION_INVALID",
                 message: "Session is invalid, expired, idle, or revoked.",
+              });
+            }
+            if (reqPath === "/two-factor/enable" && status.twoFactorEnabled) {
+              throw APIError.from("FORBIDDEN", {
+                code: "MFA_ALREADY_ENABLED",
+                message: "MFA is already enabled on this account.",
+              });
+            }
+            if (policy?.requireTwoFactor && !status.twoFactorEnabled) {
+              throw APIError.from("FORBIDDEN", {
+                code: "MFA_REQUIRED",
+                message: "Active MFA enrollment is required for this endpoint.",
+              });
+            }
+            if (
+              policy?.requireStepUp &&
+              !isStepUpFresh(status.mfaVerifiedAt, now)
+            ) {
+              throw APIError.from("FORBIDDEN", {
+                code: "STEP_UP_REQUIRED",
+                message: "Fresh step-up MFA verification is required.",
               });
             }
             if (

@@ -2,6 +2,7 @@ import {
   AuthHttpError,
   assertSameOriginAndCsrf,
   createRequestId,
+  isAllowedBetterAuthHttpRequest,
   toNextJsHandler,
 } from "@ibb/auth";
 import { jsonError } from "@/lib/http";
@@ -12,6 +13,15 @@ async function handleAuth(request: Request): Promise<Response> {
   try {
     const runtime = getCmsRuntime();
     assertSameOriginAndCsrf(request, runtime.allowedOrigins);
+    const url = new URL(request.url);
+    if (!isAllowedBetterAuthHttpRequest(request.method, url.pathname)) {
+      return jsonError(
+        404,
+        "ENDPOINT_NOT_FOUND",
+        "Authentication endpoint is not enabled.",
+        requestId,
+      );
+    }
     const handler = toNextJsHandler(runtime.auth);
     const method = request.method.toUpperCase() as keyof typeof handler;
     const fn = handler[method];
