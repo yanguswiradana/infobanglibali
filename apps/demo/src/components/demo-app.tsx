@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   articleTypes,
   actors,
@@ -149,9 +149,14 @@ function PortalHeader({ route }: { route: string }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const suppressSearchOpenOnFocus = useRef(false);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
+  const mobileCloseButtonRef = useRef<HTMLButtonElement>(null);
   const directoryButtonRef = useRef<HTMLButtonElement>(null);
   const articlesButtonRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileSection, setMobileSection] = useState<
+    "directory" | "articles" | null
+  >(null);
   const [openDropdown, setOpenDropdown] = useState<
     "directory" | "articles" | null
   >(null);
@@ -168,17 +173,92 @@ function PortalHeader({ route }: { route: string }) {
     route.startsWith("kategori/") ||
     route.startsWith("wilayah/");
   const articlesActive = route.startsWith("jenis-artikel/");
-  const closeNavigation = () => {
+  const closeNavigation = useCallback(() => {
     setMenuOpen(false);
+    setMobileSection(null);
     setOpenDropdown(null);
     setSearchOpen(false);
-  };
+  }, []);
+  const closeMobileDrawer = useCallback((restoreFocus = false) => {
+    setMenuOpen(false);
+    setMobileSection(null);
+    if (restoreFocus) {
+      mobileMenuButtonRef.current?.focus();
+    }
+  }, []);
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setMobileSection(null);
+    setOpenDropdown(null);
+    setSearchOpen(false);
+  }, [route]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mql = window.matchMedia("(min-width: 851px)");
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setMenuOpen(false);
+        setMobileSection(null);
+        setOpenDropdown(null);
+      }
+    };
+    mql.addEventListener("change", handleMediaChange);
+    return () => mql.removeEventListener("change", handleMediaChange);
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    const rafId = requestAnimationFrame(() => {
+      mobileCloseButtonRef.current?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
+      if (menuOpen) return;
       if (!headerRef.current?.contains(event.target as Node)) closeNavigation();
     };
-    const closeOnEscape = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab" && menuOpen) {
+        const container = mobileDrawerRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter(
+          (el) => !el.closest("[hidden]") && el.getClientRects().length > 0,
+        );
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !container.contains(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && active === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          first.focus();
+        }
+        return;
+      }
       if (event.key !== "Escape") return;
       if (searchOpen) {
         event.preventDefault();
@@ -197,17 +277,16 @@ function PortalHeader({ route }: { route: string }) {
         ).current?.focus();
       } else if (menuOpen) {
         event.preventDefault();
-        setMenuOpen(false);
-        mobileMenuButtonRef.current?.focus();
+        closeMobileDrawer(true);
       }
     };
     document.addEventListener("pointerdown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("pointerdown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [menuOpen, openDropdown, searchOpen]);
+  }, [closeMobileDrawer, closeNavigation, menuOpen, openDropdown, searchOpen]);
 
   const toggleDropdown = (name: "directory" | "articles") => {
     setOpenDropdown((current) => (current === name ? null : name));
@@ -386,20 +465,37 @@ function PortalHeader({ route }: { route: string }) {
             ref={mobileMenuButtonRef}
             className="mobile-menu-button"
             type="button"
+            aria-label={menuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
             aria-expanded={menuOpen}
-            aria-controls="portal-menu"
+            aria-controls="portal-mobile-drawer"
+            aria-haspopup="dialog"
             onClick={() => {
-              setMenuOpen((open) => !open);
+              setSearchOpen(false);
               setOpenDropdown(null);
+              setMenuOpen((open) => !open);
             }}
           >
-            {menuOpen ? "Tutup menu" : "Menu"}
+            <svg
+              className="hamburger-icon"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <line x1="4" y1="6" x2="20" y2="6" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="18" x2="20" y2="18" />
+            </svg>
           </button>
         </div>
         <nav
           id="portal-menu"
           aria-label="Navigasi utama"
-          className={`portal-nav ${menuOpen ? "is-open" : ""}`}
+          className="portal-nav"
         >
           <div className="shell nav-inner">
             <Link
@@ -529,6 +625,240 @@ function PortalHeader({ route }: { route: string }) {
           </div>
         </nav>
       </header>
+      <div
+        id="portal-mobile-drawer"
+        className={`mobile-drawer-layer ${menuOpen ? "is-open" : ""}`}
+        aria-hidden={!menuOpen}
+        inert={!menuOpen ? true : undefined}
+      >
+        <div
+          className="mobile-drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => closeMobileDrawer(true)}
+        />
+        <div
+          ref={mobileDrawerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mobile-drawer-title"
+          className="mobile-drawer-panel"
+        >
+          <div className="mobile-drawer-brand">
+            <Link
+              href="/"
+              className="mobile-drawer-brand-link"
+              onClick={() => closeMobileDrawer(false)}
+            >
+              <Image
+                src="/logo-demo.png"
+                alt="Logo Info Bangli Bali"
+                width={86}
+                height={86}
+                priority
+                className="mobile-drawer-logo"
+              />
+              <span className="mobile-drawer-brand-copy">
+                <strong id="mobile-drawer-title">INFO BANGLI</strong>
+                <small>BALI</small>
+              </span>
+            </Link>
+            <button
+              ref={mobileCloseButtonRef}
+              type="button"
+              className="mobile-drawer-close"
+              aria-label="Tutup menu navigasi"
+              onClick={() => closeMobileDrawer(true)}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <line x1="6" y1="6" x2="18" y2="18" />
+                <line x1="18" y1="6" x2="6" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <nav
+            className="mobile-drawer-scroll"
+            aria-label="Navigasi seluler utama"
+          >
+            <ul className="mobile-drawer-list">
+              <li className="mobile-drawer-item">
+                <Link
+                  href="/"
+                  className="mobile-drawer-link"
+                  aria-current={currentPath === "/" ? "page" : undefined}
+                  onClick={() => closeMobileDrawer(false)}
+                >
+                  Beranda
+                </Link>
+              </li>
+              <li className="mobile-drawer-item">
+                <Link
+                  href="/indeks"
+                  className="mobile-drawer-link"
+                  aria-current={currentPath === "/indeks" ? "page" : undefined}
+                  onClick={() => closeMobileDrawer(false)}
+                >
+                  Bali Terkini
+                </Link>
+              </li>
+              <li
+                className={`mobile-drawer-item ${directoryActive ? "is-current" : ""}`}
+              >
+                <button
+                  type="button"
+                  className="mobile-drawer-accordion"
+                  aria-expanded={mobileSection === "directory"}
+                  aria-controls="mobile-directory-panel"
+                  onClick={() =>
+                    setMobileSection((current) =>
+                      current === "directory" ? null : "directory",
+                    )
+                  }
+                >
+                  <span>Direktori Berita</span>
+                  <svg
+                    className="mobile-drawer-chevron"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div
+                  id="mobile-directory-panel"
+                  className="mobile-submenu"
+                  hidden={mobileSection !== "directory"}
+                >
+                  <div className="mobile-submenu-group">
+                    <h3 className="mobile-submenu-heading">Kategori berita</h3>
+                    <ul>
+                      {directoryCategories.map((category) => (
+                        <li key={category}>
+                          <Link
+                            href={`/kategori/${encodeURIComponent(category)}`}
+                            aria-current={
+                              route === `kategori/${category}`
+                                ? "page"
+                                : undefined
+                            }
+                            onClick={() => closeMobileDrawer(false)}
+                          >
+                            {category}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="mobile-submenu-group">
+                    <h3 className="mobile-submenu-heading">
+                      Jelajah wilayah Bangli
+                    </h3>
+                    <ul>
+                      {regions.map((region) => (
+                        <li key={region}>
+                          <Link
+                            href={`/wilayah/${encodeURIComponent(region)}`}
+                            aria-current={
+                              route === `wilayah/${region}` ? "page" : undefined
+                            }
+                            onClick={() => closeMobileDrawer(false)}
+                          >
+                            {region}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </li>
+              <li
+                className={`mobile-drawer-item ${articlesActive ? "is-current" : ""}`}
+              >
+                <button
+                  type="button"
+                  className="mobile-drawer-accordion"
+                  aria-expanded={mobileSection === "articles"}
+                  aria-controls="mobile-articles-panel"
+                  onClick={() =>
+                    setMobileSection((current) =>
+                      current === "articles" ? null : "articles",
+                    )
+                  }
+                >
+                  <span>Artikel</span>
+                  <svg
+                    className="mobile-drawer-chevron"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div
+                  id="mobile-articles-panel"
+                  className="mobile-submenu"
+                  hidden={mobileSection !== "articles"}
+                >
+                  <div className="mobile-submenu-group">
+                    <h3 className="mobile-submenu-heading">
+                      Jenis artikel · simulasi
+                    </h3>
+                    <ul>
+                      {articleTypes.map((type) => (
+                        <li key={type.slug}>
+                          <Link
+                            href={`/jenis-artikel/${type.slug}`}
+                            aria-current={
+                              route === `jenis-artikel/${type.slug}`
+                                ? "page"
+                                : undefined
+                            }
+                            onClick={() => closeMobileDrawer(false)}
+                          >
+                            {type.label}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </li>
+              <li className="mobile-drawer-item">
+                <Link
+                  href="/tentang"
+                  className="mobile-drawer-link"
+                  aria-current={currentPath === "/tentang" ? "page" : undefined}
+                  onClick={() => closeMobileDrawer(false)}
+                >
+                  Penerbit
+                </Link>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </div>
     </>
   );
 }
