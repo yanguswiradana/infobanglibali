@@ -1453,13 +1453,23 @@ describe("M01 security audit verification & regression suite", () => {
       currentTime = new Date(t0 + 5 * 60 * 1000 + 2000);
       await lockConn.query("COMMIT");
 
-      await expect(waitingInv).rejects.toMatchObject({
-        status: 403,
-        code: "STEP_UP_REQUIRED",
+      // Attach rejection handlers synchronously: both mutations settle
+      // rejected within microtasks of each other after COMMIT, so awaiting
+      // them sequentially can leave the second rejection unhandled and fail
+      // the run even though both assertions would pass.
+      const [invResult, proposalResult] = await Promise.allSettled([
+        waitingInv,
+        stepUpWaitingProposal,
+      ]);
+      expect(invResult.status).toBe("rejected");
+      expect(proposalResult.status).toBe("rejected");
+      expect(invResult).toMatchObject({
+        status: "rejected",
+        reason: { status: 403, code: "STEP_UP_REQUIRED" },
       });
-      await expect(stepUpWaitingProposal).rejects.toMatchObject({
-        status: 403,
-        code: "STEP_UP_REQUIRED",
+      expect(proposalResult).toMatchObject({
+        status: "rejected",
+        reason: { status: 403, code: "STEP_UP_REQUIRED" },
       });
     } finally {
       lockConn.release();
