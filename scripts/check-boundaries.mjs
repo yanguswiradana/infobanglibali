@@ -59,6 +59,12 @@ function isRestrictedModuleSpecifier(specifier) {
   return false;
 }
 
+// Human-readable messages are reported with POSIX separators so that output is
+// identical across platforms. Detection logic must use the native path helpers.
+export function toPortablePath(value) {
+  return value.split(path.sep).join("/");
+}
+
 function isInside(basePath, candidatePath) {
   const relativePath = path.relative(basePath, candidatePath);
   return (
@@ -338,7 +344,7 @@ export function checkWorkspace(workspaceRoot) {
     const manifest = JSON.parse(
       readFileSync(path.join(root, "package.json"), "utf8"),
     );
-    const relativeRoot = path.relative(workspaceRoot, root);
+    const relativeRoot = toPortablePath(path.relative(workspaceRoot, root));
     for (const name of inspectPortalManifest(manifest)) {
       errors.push(
         `${relativeRoot}/package.json declares forbidden dependency ${name}`,
@@ -361,7 +367,9 @@ export function checkWorkspace(workspaceRoot) {
 
     for (const filePath of sourceFiles(root)) {
       const sourceText = readFileSync(filePath, "utf8");
-      const relativeFile = path.relative(workspaceRoot, filePath);
+      const relativeFile = toPortablePath(
+        path.relative(workspaceRoot, filePath),
+      );
       for (const specifier of inspectPortalFile(
         filePath,
         sourceText,
