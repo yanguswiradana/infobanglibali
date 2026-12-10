@@ -1,18 +1,38 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { APIError } from "better-auth/api";
+import type { ZodError } from "zod";
 import {
   bootstrapOwnerSchema,
+  createArticleSchema,
   provisionFirstAdminSchema,
+  saveRevisionSchema,
 } from "@ibb/validation";
 import {
+  articleRevisions,
+  articles,
   auditEvents,
   authAccounts,
   authTwoFactors,
   authorizationChanges,
+  editorialProfiles,
   recordAuthAuditEvent,
+  revisionAuthors,
+  revisionContributors,
+  revisionWorkflow,
   roleGrants,
   sessions,
   systemInitializationState,
@@ -25,6 +45,8 @@ import {
   authorizeAction,
   canRoleHoldScope,
   canTierHoldRole,
+  canonicalJson,
+  canonicalSnapshotJson,
   evaluateRoleSwitch,
   isAccountPolicyReductionOnly,
   isAccountSwitchEligible,
@@ -40,6 +62,8 @@ import {
   type AuthActor,
   type AuthSessionState,
   type AuthzDecision,
+  type CanonicalDoc,
+  type CanonicalSnapshotInput,
   type GrantRecord,
   type ObjectScopeTarget,
   type Permission,
@@ -132,6 +156,62 @@ export interface M01AuthServiceDeps {
   secret: string;
   secureCookies: boolean;
   clock?: () => Date;
+}
+
+interface ArticleRow {
+  id: string;
+  slug: string;
+  ownerUserId: string;
+  deskScopeKey: string;
+  workingRevisionId: string | null;
+  version: number;
+}
+
+export interface ArticleMetaDto {
+  id: string;
+  slug: string;
+  deskScopeKey: string;
+  ownerUserId: string;
+  workingRevisionId: string | null;
+  workingRevisionNo: number | null;
+  version: number;
+  publicationState: string;
+  updatedAt: string;
+}
+
+export interface RevisionAuthorDto {
+  profileId: string;
+  publicName: string;
+  slug: string;
+  order: number;
+}
+
+export interface RevisionDto {
+  id: string;
+  articleId: string;
+  revisionNo: number;
+  baseRevisionId: string | null;
+  schemaVersion: string;
+  title: string;
+  summary: string;
+  seoTitle: string;
+  seoDescription: string;
+  articleType: string;
+  riskFlags: string[];
+  embargoAt: string | null;
+  contentHash: string;
+  creatorUserId: string;
+  createdAt: string;
+  authors: RevisionAuthorDto[];
+  contributorUserIds: string[];
+  content?: unknown;
+}
+
+export interface DiffChange {
+  field: string;
+  kind: "added" | "removed" | "modified";
+  before?: unknown;
+  after?: unknown;
 }
 
 export function createM01AuthService(deps: M01AuthServiceDeps) {
@@ -3670,6 +3750,1117 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     return resource;
   }
 
+  // ---- M03 Article Studio (ART-01/ART-03/ART-04 service surface) ----
+  // Lock order inside article mutations: articles (by id) -> users (sorted)
+  // -> sessions -> grants (sorted), matching lockAndAuthorizeInTx. Article
+  // mutations never require step-up; the login-time MFA session plus
+  // post-lock authorization is the gate (autosave compatibility).
+
+  type ArticleTx = AuditTx;
+
+  function toArticleScopeTarget(row: {
+    ownerUserId: string;
+    deskScopeKey: string;
+  }): ObjectScopeTarget {
+    return { ownerId: row.ownerUserId, deskKey: row.deskScopeKey };
+  }
+
+  function articleHash(input: CanonicalSnapshotInput): string {
+    return createHash("sha256")
+      .update(canonicalSnapshotJson(input))
+      .digest("hex");
+  }
+
+  function slugifyPublicName(name: string): string {
+    const base = name
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40);
+    return base.length >= 3 ? base : "kontributor";
+  }
+
+  async function ensureEditorialProfile(
+    tx: ArticleTx,
+    userId: string,
+    publicName: string,
+  ): Promise<{ id: string }> {
+    const [existing] = await tx
+      .select({ id: editorialProfiles.id })
+      .from(editorialProfiles)
+      .where(eq(editorialProfiles.userId, userId))
+      .limit(1);
+    if (existing) return { id: existing.id };
+    let candidate = slugifyPublicName(publicName);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const slug = attempt === 0 ? candidate : `${candidate}-${attempt + 1}`;
+      try {
+        const [created] = await tx
+          .insert(editorialProfiles)
+          .values({ userId, publicName, slug })
+          .returning({ id: editorialProfiles.id });
+        if (created) return { id: created.id };
+      } catch {
+        candidate = `${slugifyPublicName(publicName)}-${attempt + 2}`;
+      }
+    }
+    throw new AuthHttpError(
+      503,
+      "PROFILE_UNAVAILABLE",
+      "Author profile is unavailable.",
+    );
+  }
+
+  function invalidInput(fieldErrors: Record<string, string[]>): AuthHttpError {
+    const error = new AuthHttpError(
+      422,
+      "INVALID_INPUT",
+      "Article input is invalid.",
+    );
+    (error as { fieldErrors?: Record<string, string[]> }).fieldErrors =
+      fieldErrors;
+    return error;
+  }
+
+  function zodFieldErrors(error: ZodError): Record<string, string[]> {
+    const fields: Record<string, string[]> = {};
+    for (const issue of error.issues) {
+      const key = issue.path.map(String).join(".") || "input";
+      (fields[key] ??= []).push(issue.message);
+    }
+    return fields;
+  }
+
+  async function denyArticle(
+    ctx: AuthenticatedContext,
+    action: string,
+    targetId: string,
+    code: string,
+    status: 401 | 403 | 404 | 409 = 403,
+  ): Promise<never> {
+    await recordAuditFailClosed(deps.db, {
+      actorUserId: ctx.actor.id,
+      actorActiveGrantId: ctx.activeGrant.id,
+      actorActiveRole: ctx.activeGrant.role,
+      action,
+      targetType: "article",
+      targetId,
+      outcome: "denied",
+      traceId: ctx.requestId,
+      redactedDiff: { code },
+    });
+    throw new AuthHttpError(status, code, "Article access is not available.");
+  }
+
+  async function createArticle(
+    ctx: AuthenticatedContext,
+    input: {
+      slug: string;
+      deskScopeKey: string;
+      title: string;
+      summary?: string;
+      articleType?: "news" | "feature" | "opinion" | "interview" | "analysis";
+      authorProfileIds?: string[];
+      content?: unknown;
+    },
+  ) {
+    const parsed = createArticleSchema.safeParse({
+      slug: input.slug,
+      deskScopeKey: input.deskScopeKey,
+      title: input.title,
+      summary: input.summary ?? "",
+      articleType: input.articleType ?? "news",
+      authorProfileIds: input.authorProfileIds ?? [],
+      requestId: ctx.requestId,
+    });
+    if (!parsed.success) throw invalidInput(zodFieldErrors(parsed.error));
+
+    const outcome = await deps.db.transaction(async (tx) => {
+      const authz = await lockAndAuthorizeInTx(tx, ctx, "article.create", {
+        targetUserId: ctx.actor.id,
+        target: { ownerId: ctx.actor.id, deskKey: parsed.data.deskScopeKey },
+        auditAction: "article.create",
+        auditTargetType: "article",
+        auditTargetId: parsed.data.slug,
+      });
+      if (!authz.allowed)
+        return { ok: false as const, error: authz.error, audit: authz.audit };
+
+      const [slugTaken] = await tx
+        .select({ id: articles.id })
+        .from(articles)
+        .where(eq(articles.slug, parsed.data.slug))
+        .limit(1);
+      if (slugTaken) {
+        return {
+          ok: false as const,
+          error: (() => {
+            const error = new AuthHttpError(
+              409,
+              "SLUG_TAKEN",
+              "Article slug is already used.",
+            );
+            (error as { fieldErrors?: Record<string, string[]> }).fieldErrors =
+              { slug: ["Slug is already used."] };
+            return error;
+          })(),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "article.create",
+            targetType: "article",
+            targetId: parsed.data.slug,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "SLUG_TAKEN" },
+          },
+        };
+      }
+
+      const creatorProfile = await ensureEditorialProfile(
+        tx,
+        ctx.actor.id,
+        authz.actor.name,
+      );
+      const requestedAuthors =
+        parsed.data.authorProfileIds.length > 0
+          ? parsed.data.authorProfileIds
+          : [creatorProfile.id];
+      if (requestedAuthors.length > 8) {
+        return {
+          ok: false as const,
+          error: invalidInput({ authorProfileIds: ["Too many authors."] }),
+          audit: null,
+        };
+      }
+      const profileRows =
+        requestedAuthors.length > 0
+          ? await tx
+              .select({
+                id: editorialProfiles.id,
+                userId: editorialProfiles.userId,
+              })
+              .from(editorialProfiles)
+              .where(inArray(editorialProfiles.id, requestedAuthors))
+          : [];
+      const foundIds = new Set(profileRows.map((row) => row.id));
+      const missing = requestedAuthors.filter((id) => !foundIds.has(id));
+      if (missing.length > 0) {
+        return {
+          ok: false as const,
+          error: invalidInput({
+            authorProfileIds: ["Unknown author profile."],
+          }),
+          audit: null,
+        };
+      }
+      const foreign = profileRows.filter(
+        (row) => row.userId !== null && row.userId !== ctx.actor.id,
+      );
+      if (foreign.length > 0) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "ATTRIBUTION_DENIED",
+            "Author attribution is not permitted.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "article.create",
+            targetType: "article",
+            targetId: parsed.data.slug,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "ATTRIBUTION_DENIED" },
+          },
+        };
+      }
+
+      let articleRow:
+        | {
+            id: string;
+            slug: string;
+            ownerUserId: string;
+            deskScopeKey: string;
+            workingRevisionId: string | null;
+            version: number;
+          }
+        | undefined;
+      try {
+        [articleRow] = await tx
+          .insert(articles)
+          .values({
+            slug: parsed.data.slug,
+            ownerUserId: ctx.actor.id,
+            deskScopeKey: parsed.data.deskScopeKey,
+          })
+          .returning({
+            id: articles.id,
+            slug: articles.slug,
+            ownerUserId: articles.ownerUserId,
+            deskScopeKey: articles.deskScopeKey,
+            workingRevisionId: articles.workingRevisionId,
+            version: articles.version,
+          });
+      } catch (error) {
+        if ((error as { code?: string }).code === "23505") {
+          return {
+            ok: false as const,
+            error: (() => {
+              const taken = new AuthHttpError(
+                409,
+                "SLUG_TAKEN",
+                "Article slug is already used.",
+              );
+              (
+                taken as { fieldErrors?: Record<string, string[]> }
+              ).fieldErrors = { slug: ["Slug is already used."] };
+              return taken;
+            })(),
+            audit: {
+              actorUserId: authz.actor.id,
+              actorActiveGrantId: authz.activeGrant.id,
+              actorActiveRole: authz.activeGrant.role,
+              action: "article.create",
+              targetType: "article",
+              targetId: parsed.data.slug,
+              outcome: "denied" as const,
+              traceId: ctx.requestId,
+              redactedDiff: { code: "SLUG_TAKEN" },
+            },
+          };
+        }
+        throw error;
+      }
+      if (!articleRow) {
+        throw new AuthHttpError(
+          503,
+          "ARTICLE_UNAVAILABLE",
+          "Article creation failed.",
+        );
+      }
+
+      const initialContent: CanonicalDoc = {
+        version: 1,
+        blocks: [{ type: "paragraph", text: [] }],
+      };
+      const snapshot = {
+        title: parsed.data.title,
+        summary: parsed.data.summary,
+        seoTitle: "",
+        seoDescription: "",
+        articleType: parsed.data.articleType,
+        riskFlags: [] as string[],
+        embargoAt: null as string | null,
+        content: initialContent,
+      };
+      const [revisionRow] = await tx
+        .insert(articleRevisions)
+        .values({
+          articleId: articleRow.id,
+          revisionNo: 1,
+          schemaVersion: "cms-blocks/1",
+          content: snapshot.content,
+          title: snapshot.title,
+          summary: snapshot.summary,
+          seoTitle: snapshot.seoTitle,
+          seoDescription: snapshot.seoDescription,
+          articleType: snapshot.articleType,
+          riskFlags: snapshot.riskFlags,
+          embargoAt: null,
+          contentHash: articleHash(snapshot),
+          creatorUserId: ctx.actor.id,
+        })
+        .returning({
+          id: articleRevisions.id,
+          revisionNo: articleRevisions.revisionNo,
+        });
+      if (!revisionRow) {
+        throw new AuthHttpError(
+          503,
+          "ARTICLE_UNAVAILABLE",
+          "Initial revision failed.",
+        );
+      }
+
+      await tx.insert(revisionWorkflow).values({ revisionId: revisionRow.id });
+      await tx
+        .insert(revisionContributors)
+        .values({ revisionId: revisionRow.id, userId: ctx.actor.id });
+      for (let order = 0; order < requestedAuthors.length; order += 1) {
+        await tx.insert(revisionAuthors).values({
+          revisionId: revisionRow.id,
+          profileId: requestedAuthors[order]!,
+          authorOrder: order,
+        });
+      }
+      await tx
+        .update(articles)
+        .set({ workingRevisionId: revisionRow.id, updatedAt: authz.now })
+        .where(eq(articles.id, articleRow.id));
+
+      await recordAuditFailClosed(tx, {
+        actorUserId: authz.actor.id,
+        actorActiveGrantId: authz.activeGrant.id,
+        actorActiveRole: authz.activeGrant.role,
+        action: "article.create",
+        targetType: "article",
+        targetId: articleRow.id,
+        outcome: "allowed",
+        traceId: ctx.requestId,
+        redactedDiff: { slug: parsed.data.slug, revisionNo: 1 },
+      });
+
+      return {
+        ok: true as const,
+        value: {
+          id: articleRow.id,
+          slug: articleRow.slug,
+          deskScopeKey: articleRow.deskScopeKey,
+          workingRevisionId: revisionRow.id,
+          workingRevisionNo: 1,
+          version: 1,
+        },
+      };
+    });
+
+    if (!outcome.ok) {
+      if (outcome.audit) await recordAuditFailClosed(deps.db, outcome.audit);
+      throw outcome.error;
+    }
+    return outcome.value;
+  }
+
+  async function saveRevision(
+    ctx: AuthenticatedContext,
+    articleId: string,
+    input: {
+      expectedVersion: number;
+      baseRevisionId: string;
+      content: unknown;
+      metadata: {
+        title: string;
+        summary?: string;
+        seoTitle?: string;
+        seoDescription?: string;
+        articleType?: "news" | "feature" | "opinion" | "interview" | "analysis";
+        riskFlags?: string[];
+        embargoAt?: string | null;
+      };
+      authorProfileIds?: string[];
+    },
+  ) {
+    const parsed = saveRevisionSchema.safeParse({
+      expectedVersion: input.expectedVersion,
+      baseRevisionId: input.baseRevisionId,
+      content: input.content,
+      metadata: {
+        title: input.metadata.title,
+        summary: input.metadata.summary ?? "",
+        seoTitle: input.metadata.seoTitle ?? "",
+        seoDescription: input.metadata.seoDescription ?? "",
+        articleType: input.metadata.articleType ?? "news",
+        riskFlags: input.metadata.riskFlags ?? [],
+        embargoAt: input.metadata.embargoAt ?? null,
+      },
+      authorProfileIds: input.authorProfileIds ?? [],
+      requestId: ctx.requestId,
+    });
+    if (!parsed.success) throw invalidInput(zodFieldErrors(parsed.error));
+
+    const outcome = await deps.db.transaction(async (tx) => {
+      const [lockedArticle] = await tx
+        .select()
+        .from(articles)
+        .where(eq(articles.id, articleId))
+        .for("update")
+        .limit(1);
+      if (!lockedArticle) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            404,
+            "NOT_FOUND",
+            "Article is not available.",
+          ),
+          audit: null,
+        };
+      }
+
+      const authz = await lockAndAuthorizeInTx(tx, ctx, "article.edit", {
+        targetUserId: lockedArticle.ownerUserId,
+        target: toArticleScopeTarget(lockedArticle),
+        auditAction: "article.revision.create",
+        auditTargetType: "article",
+        auditTargetId: lockedArticle.id,
+      });
+      if (!authz.allowed)
+        return { ok: false as const, error: authz.error, audit: authz.audit };
+
+      if (lockedArticle.version !== parsed.data.expectedVersion) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "VERSION_CONFLICT",
+            "Article version mismatch.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "article.revision.create",
+            targetType: "article",
+            targetId: lockedArticle.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "VERSION_CONFLICT" },
+          },
+        };
+      }
+      if (lockedArticle.workingRevisionId !== parsed.data.baseRevisionId) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            409,
+            "STALE_REVISION",
+            "Base revision is no longer current.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "article.revision.create",
+            targetType: "article",
+            targetId: lockedArticle.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "STALE_REVISION" },
+          },
+        };
+      }
+
+      const [working] = await tx
+        .select()
+        .from(articleRevisions)
+        .where(eq(articleRevisions.id, lockedArticle.workingRevisionId!))
+        .limit(1);
+      if (!working) {
+        throw new AuthHttpError(
+          503,
+          "ARTICLE_UNAVAILABLE",
+          "Working revision is missing.",
+        );
+      }
+
+      const snapshot = {
+        title: parsed.data.metadata.title,
+        summary: parsed.data.metadata.summary,
+        seoTitle: parsed.data.metadata.seoTitle,
+        seoDescription: parsed.data.metadata.seoDescription,
+        articleType: parsed.data.metadata.articleType,
+        riskFlags: [...parsed.data.metadata.riskFlags].sort(),
+        embargoAt: parsed.data.metadata.embargoAt,
+        content: parsed.data.content as CanonicalSnapshotInput["content"],
+      };
+      const nextHash = articleHash(snapshot);
+      const sameContent =
+        working.contentHash === nextHash &&
+        working.title === snapshot.title &&
+        working.summary === snapshot.summary &&
+        working.seoTitle === snapshot.seoTitle &&
+        working.seoDescription === snapshot.seoDescription &&
+        working.articleType === snapshot.articleType &&
+        JSON.stringify([...(working.riskFlags as string[])].sort()) ===
+          JSON.stringify(snapshot.riskFlags) &&
+        (working.embargoAt?.toISOString() ?? null) === snapshot.embargoAt;
+
+      const baseContributorRows = await tx
+        .select({ userId: revisionContributors.userId })
+        .from(revisionContributors)
+        .where(eq(revisionContributors.revisionId, working.id));
+      const contributorIds = Array.from(
+        new Set([
+          ...baseContributorRows.map((row) => row.userId),
+          ctx.actor.id,
+        ]),
+      ).sort();
+
+      const creatorProfile = await ensureEditorialProfile(
+        tx,
+        ctx.actor.id,
+        authz.actor.name,
+      );
+      const requestedAuthors =
+        parsed.data.authorProfileIds.length > 0
+          ? [...parsed.data.authorProfileIds].sort()
+          : [creatorProfile.id];
+      if (requestedAuthors.length > 8) {
+        return {
+          ok: false as const,
+          error: invalidInput({ authorProfileIds: ["Too many authors."] }),
+          audit: null,
+        };
+      }
+      const profileRows = await tx
+        .select({ id: editorialProfiles.id, userId: editorialProfiles.userId })
+        .from(editorialProfiles)
+        .where(inArray(editorialProfiles.id, requestedAuthors));
+      if (profileRows.length !== requestedAuthors.length) {
+        return {
+          ok: false as const,
+          error: invalidInput({
+            authorProfileIds: ["Unknown author profile."],
+          }),
+          audit: null,
+        };
+      }
+      const contributorSet = new Set(contributorIds);
+      const foreignAuthor = profileRows.find(
+        (row) => row.userId === null || !contributorSet.has(row.userId),
+      );
+      if (foreignAuthor) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "ATTRIBUTION_DENIED",
+            "Author attribution is not permitted.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "article.revision.create",
+            targetType: "article",
+            targetId: lockedArticle.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "ATTRIBUTION_DENIED" },
+          },
+        };
+      }
+
+      if (sameContent) {
+        const [workflowRow] = await tx
+          .select()
+          .from(revisionWorkflow)
+          .where(eq(revisionWorkflow.revisionId, working.id))
+          .limit(1);
+        return {
+          ok: true as const,
+          value: {
+            id: working.id,
+            articleId: lockedArticle.id,
+            revisionNo: working.revisionNo,
+            version: lockedArticle.version,
+            noop: true,
+            reviewState: workflowRow?.reviewState ?? "draft",
+          },
+        };
+      }
+
+      const nextRevisionNo = working.revisionNo + 1;
+      const [revisionRow] = await tx
+        .insert(articleRevisions)
+        .values({
+          articleId: lockedArticle.id,
+          revisionNo: nextRevisionNo,
+          baseRevisionId: working.id,
+          schemaVersion: "cms-blocks/1",
+          content: snapshot.content,
+          title: snapshot.title,
+          summary: snapshot.summary,
+          seoTitle: snapshot.seoTitle,
+          seoDescription: snapshot.seoDescription,
+          articleType: snapshot.articleType,
+          riskFlags: snapshot.riskFlags,
+          embargoAt: snapshot.embargoAt ? new Date(snapshot.embargoAt) : null,
+          contentHash: nextHash,
+          creatorUserId: ctx.actor.id,
+        })
+        .returning({ id: articleRevisions.id });
+      if (!revisionRow) {
+        throw new AuthHttpError(
+          503,
+          "ARTICLE_UNAVAILABLE",
+          "Revision creation failed.",
+        );
+      }
+
+      await tx.insert(revisionWorkflow).values({ revisionId: revisionRow.id });
+      for (const userId of contributorIds) {
+        await tx
+          .insert(revisionContributors)
+          .values({ revisionId: revisionRow.id, userId });
+      }
+      for (let order = 0; order < requestedAuthors.length; order += 1) {
+        await tx.insert(revisionAuthors).values({
+          revisionId: revisionRow.id,
+          profileId: requestedAuthors[order]!,
+          authorOrder: order,
+        });
+      }
+      const nextVersion = lockedArticle.version + 1;
+      await tx
+        .update(articles)
+        .set({
+          workingRevisionId: revisionRow.id,
+          version: nextVersion,
+          updatedAt: authz.now,
+        })
+        .where(eq(articles.id, lockedArticle.id));
+
+      await recordAuditFailClosed(tx, {
+        actorUserId: authz.actor.id,
+        actorActiveGrantId: authz.activeGrant.id,
+        actorActiveRole: authz.activeGrant.role,
+        action: "article.revision.create",
+        targetType: "article",
+        targetId: lockedArticle.id,
+        outcome: "allowed",
+        traceId: ctx.requestId,
+        redactedDiff: { revisionNo: nextRevisionNo },
+      });
+
+      return {
+        ok: true as const,
+        value: {
+          id: revisionRow.id,
+          articleId: lockedArticle.id,
+          revisionNo: nextRevisionNo,
+          version: nextVersion,
+          noop: false,
+          reviewState: "draft",
+        },
+      };
+    });
+
+    if (!outcome.ok) {
+      if (outcome.audit) await recordAuditFailClosed(deps.db, outcome.audit);
+      throw outcome.error;
+    }
+    return outcome.value;
+  }
+
+  function encodeCursor(value: { createdAt: string; id: string }): string {
+    return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+  }
+
+  function decodeCursor(
+    raw: string | undefined,
+  ): { createdAt: string; id: string } | null {
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(raw, "base64url").toString("utf8"),
+      ) as unknown;
+      const record =
+        parsed !== null && typeof parsed === "object"
+          ? (parsed as Record<string, unknown>)
+          : null;
+      const createdAt = record?.createdAt;
+      const id = record?.id;
+      if (typeof createdAt === "string" && typeof id === "string") {
+        return { createdAt, id };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function loadArticleMeta(
+    articleId: string,
+  ): Promise<(ArticleRow & { updatedAt: Date }) | null> {
+    const [row] = await deps.db
+      .select()
+      .from(articles)
+      .where(eq(articles.id, articleId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async function describeArticle(
+    row: ArticleRow & { updatedAt: Date },
+  ): Promise<ArticleMetaDto> {
+    let workingRevisionNo: number | null = null;
+    if (row.workingRevisionId) {
+      const [working] = await deps.db
+        .select({ revisionNo: articleRevisions.revisionNo })
+        .from(articleRevisions)
+        .where(eq(articleRevisions.id, row.workingRevisionId))
+        .limit(1);
+      workingRevisionNo = working?.revisionNo ?? null;
+    }
+    return {
+      id: row.id,
+      slug: row.slug,
+      deskScopeKey: row.deskScopeKey,
+      ownerUserId: row.ownerUserId,
+      workingRevisionId: row.workingRevisionId,
+      workingRevisionNo,
+      version: row.version,
+      publicationState: "draft",
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async function listArticles(
+    ctx: AuthenticatedContext,
+    input: { limit: number; cursor?: string; scope: "own" | "desk" | "all" },
+  ): Promise<{ items: ArticleMetaDto[]; nextCursor: string | null }> {
+    const limit = Math.min(Math.max(input.limit, 1), 50);
+    const cursor = decodeCursor(input.cursor);
+    if (input.cursor && !cursor) {
+      throw new AuthHttpError(
+        422,
+        "INVALID_CURSOR",
+        "Pagination cursor is invalid.",
+      );
+    }
+    const grant = ctx.activeGrant;
+    const conditions = [];
+    if (
+      grant.role === "owner" ||
+      (grant.scopeType === "org" && input.scope === "all")
+    ) {
+      // Owner oversight and org-wide admin listing: no row filter.
+    } else if (grant.scopeType === "desk") {
+      if (input.scope === "own") {
+        conditions.push(eq(articles.ownerUserId, ctx.actor.id));
+      } else {
+        conditions.push(eq(articles.deskScopeKey, grant.scopeKey));
+      }
+    } else if (grant.scopeType === "own") {
+      conditions.push(eq(articles.ownerUserId, ctx.actor.id));
+    } else {
+      return { items: [], nextCursor: null };
+    }
+    if (cursor) {
+      conditions.push(
+        or(
+          lt(articles.updatedAt, new Date(cursor.createdAt)),
+          and(
+            eq(articles.updatedAt, new Date(cursor.createdAt)),
+            lt(articles.id, cursor.id),
+          ),
+        )!,
+      );
+    }
+    const rows = await deps.db
+      .select()
+      .from(articles)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(articles.updatedAt), desc(articles.id))
+      .limit(limit + 1);
+    const page = rows.slice(0, limit);
+    const items: ArticleMetaDto[] = [];
+    for (const row of page) {
+      const decision = await (async () => {
+        const d = authorizeAction({
+          actor: ctx.actor,
+          session: ctx.session,
+          activeGrant: ctx.activeGrant,
+          permission: "article.read",
+          target: toArticleScopeTarget(row),
+          now: ctx.now,
+        });
+        return d;
+      })();
+      if (!decision.allowed) {
+        await denyArticle(ctx, "article.list", row.id, decision.code);
+      }
+      items.push(await describeArticle(row));
+    }
+    const last = page[page.length - 1];
+    const nextCursor =
+      rows.length > limit && last
+        ? encodeCursor({ createdAt: last.updatedAt.toISOString(), id: last.id })
+        : null;
+    return { items, nextCursor };
+  }
+
+  async function getArticle(
+    ctx: AuthenticatedContext,
+    articleId: string,
+  ): Promise<ArticleMetaDto> {
+    const row = await loadArticleMeta(articleId);
+    if (!row) {
+      throw new AuthHttpError(404, "NOT_FOUND", "Article is not available.");
+    }
+    const decision = authorizeAction({
+      actor: ctx.actor,
+      session: ctx.session,
+      activeGrant: ctx.activeGrant,
+      permission: "article.read",
+      target: toArticleScopeTarget(row),
+      now: ctx.now,
+    });
+    if (!decision.allowed) {
+      await denyArticle(ctx, "article.read", row.id, decision.code);
+    }
+    return describeArticle(row);
+  }
+
+  async function loadRevisionDto(
+    revisionRow: typeof articleRevisions.$inferSelect,
+    includeContent: boolean,
+  ): Promise<RevisionDto> {
+    const authorRows = await deps.db
+      .select({
+        profileId: revisionAuthors.profileId,
+        publicName: editorialProfiles.publicName,
+        slug: editorialProfiles.slug,
+        order: revisionAuthors.authorOrder,
+      })
+      .from(revisionAuthors)
+      .innerJoin(
+        editorialProfiles,
+        eq(revisionAuthors.profileId, editorialProfiles.id),
+      )
+      .where(eq(revisionAuthors.revisionId, revisionRow.id))
+      .orderBy(asc(revisionAuthors.authorOrder));
+    const contributorRows = await deps.db
+      .select({ userId: revisionContributors.userId })
+      .from(revisionContributors)
+      .where(eq(revisionContributors.revisionId, revisionRow.id));
+    return {
+      id: revisionRow.id,
+      articleId: revisionRow.articleId,
+      revisionNo: revisionRow.revisionNo,
+      baseRevisionId: revisionRow.baseRevisionId,
+      schemaVersion: revisionRow.schemaVersion,
+      title: revisionRow.title,
+      summary: revisionRow.summary,
+      seoTitle: revisionRow.seoTitle,
+      seoDescription: revisionRow.seoDescription,
+      articleType: revisionRow.articleType,
+      riskFlags: (revisionRow.riskFlags as string[]) ?? [],
+      embargoAt: revisionRow.embargoAt
+        ? revisionRow.embargoAt.toISOString()
+        : null,
+      contentHash: revisionRow.contentHash,
+      creatorUserId: revisionRow.creatorUserId,
+      createdAt: revisionRow.createdAt.toISOString(),
+      authors: authorRows.map((row) => ({
+        profileId: row.profileId,
+        publicName: row.publicName,
+        slug: row.slug,
+        order: row.order,
+      })),
+      contributorUserIds: contributorRows.map((row) => row.userId),
+      ...(includeContent ? { content: revisionRow.content } : {}),
+    };
+  }
+
+  async function requireReadableArticle(
+    ctx: AuthenticatedContext,
+    articleId: string,
+    action: string,
+  ): Promise<ArticleRow & { updatedAt: Date }> {
+    const row = await loadArticleMeta(articleId);
+    if (!row) {
+      throw new AuthHttpError(404, "NOT_FOUND", "Article is not available.");
+    }
+    const decision = authorizeAction({
+      actor: ctx.actor,
+      session: ctx.session,
+      activeGrant: ctx.activeGrant,
+      permission: "article.read",
+      target: toArticleScopeTarget(row),
+      now: ctx.now,
+    });
+    if (!decision.allowed) {
+      await denyArticle(ctx, action, row.id, decision.code);
+    }
+    if (ctx.activeGrant.role === "owner") {
+      await denyArticle(ctx, action, row.id, "SCOPE_DENIED");
+    }
+    return row;
+  }
+
+  async function getRevision(
+    ctx: AuthenticatedContext,
+    articleId: string,
+    revisionNo: number,
+  ): Promise<RevisionDto> {
+    await requireReadableArticle(ctx, articleId, "article.revision.read");
+    const [revisionRow] = await deps.db
+      .select()
+      .from(articleRevisions)
+      .where(
+        and(
+          eq(articleRevisions.articleId, articleId),
+          eq(articleRevisions.revisionNo, revisionNo),
+        ),
+      )
+      .limit(1);
+    if (!revisionRow) {
+      throw new AuthHttpError(404, "NOT_FOUND", "Revision is not available.");
+    }
+    return loadRevisionDto(revisionRow, true);
+  }
+
+  async function listRevisions(
+    ctx: AuthenticatedContext,
+    articleId: string,
+    input: { limit: number; cursor?: string },
+  ): Promise<{ items: RevisionDto[]; nextCursor: string | null }> {
+    await requireReadableArticle(ctx, articleId, "article.revision.list");
+    const limit = Math.min(Math.max(input.limit, 1), 50);
+    const after = input.cursor ? Number.parseInt(input.cursor, 10) : Number.NaN;
+    if (input.cursor && (!Number.isInteger(after) || after < 1)) {
+      throw new AuthHttpError(
+        422,
+        "INVALID_CURSOR",
+        "Pagination cursor is invalid.",
+      );
+    }
+    const rows = await deps.db
+      .select()
+      .from(articleRevisions)
+      .where(
+        and(
+          eq(articleRevisions.articleId, articleId),
+          Number.isInteger(after)
+            ? lt(articleRevisions.revisionNo, after)
+            : undefined,
+        ),
+      )
+      .orderBy(desc(articleRevisions.revisionNo))
+      .limit(limit + 1);
+    const page = rows.slice(0, limit);
+    const items: RevisionDto[] = [];
+    for (const row of page) {
+      items.push(await loadRevisionDto(row, false));
+    }
+    const last = page[page.length - 1];
+    return {
+      items,
+      nextCursor: rows.length > limit && last ? String(last.revisionNo) : null,
+    };
+  }
+
+  async function getPreview(
+    ctx: AuthenticatedContext,
+    articleId: string,
+    revisionNo?: number,
+  ): Promise<RevisionDto & { reviewState: string; draftState: true }> {
+    const row = await requireReadableArticle(ctx, articleId, "article.preview");
+    let revisionRow: typeof articleRevisions.$inferSelect | undefined;
+    if (revisionNo === undefined) {
+      if (!row.workingRevisionId) {
+        throw new AuthHttpError(404, "NOT_FOUND", "Article is not available.");
+      }
+      [revisionRow] = await deps.db
+        .select()
+        .from(articleRevisions)
+        .where(eq(articleRevisions.id, row.workingRevisionId))
+        .limit(1);
+    } else {
+      [revisionRow] = await deps.db
+        .select()
+        .from(articleRevisions)
+        .where(
+          and(
+            eq(articleRevisions.articleId, articleId),
+            eq(articleRevisions.revisionNo, revisionNo),
+          ),
+        )
+        .limit(1);
+    }
+    if (!revisionRow || revisionRow.articleId !== articleId) {
+      throw new AuthHttpError(404, "NOT_FOUND", "Revision is not available.");
+    }
+    const [workflowRow] = await deps.db
+      .select()
+      .from(revisionWorkflow)
+      .where(eq(revisionWorkflow.revisionId, revisionRow.id))
+      .limit(1);
+    const dto = await loadRevisionDto(revisionRow, true);
+    return {
+      ...dto,
+      reviewState: workflowRow?.reviewState ?? "draft",
+      draftState: true,
+    };
+  }
+
+  async function diffRevisions(
+    ctx: AuthenticatedContext,
+    articleId: string,
+    fromRevisionNo: number,
+    toRevisionNo: number,
+  ): Promise<{
+    fromRevisionNo: number;
+    toRevisionNo: number;
+    changes: DiffChange[];
+  }> {
+    await requireReadableArticle(ctx, articleId, "article.diff");
+    const fetchRevision = async (revisionNo: number) => {
+      const [revisionRow] = await deps.db
+        .select()
+        .from(articleRevisions)
+        .where(
+          and(
+            eq(articleRevisions.articleId, articleId),
+            eq(articleRevisions.revisionNo, revisionNo),
+          ),
+        )
+        .limit(1);
+      if (!revisionRow) {
+        throw new AuthHttpError(404, "NOT_FOUND", "Revision is not available.");
+      }
+      return revisionRow;
+    };
+    const fromRow = await fetchRevision(fromRevisionNo);
+    const toRow = await fetchRevision(toRevisionNo);
+    const changes: DiffChange[] = [];
+    const pushScalar = (field: string, before: unknown, after: unknown) => {
+      if (canonicalJson(before) !== canonicalJson(after)) {
+        changes.push({ field, kind: "modified", before, after });
+      }
+    };
+    pushScalar("title", fromRow.title, toRow.title);
+    pushScalar("summary", fromRow.summary, toRow.summary);
+    pushScalar("seoTitle", fromRow.seoTitle, toRow.seoTitle);
+    pushScalar("seoDescription", fromRow.seoDescription, toRow.seoDescription);
+    pushScalar("articleType", fromRow.articleType, toRow.articleType);
+    pushScalar("riskFlags", fromRow.riskFlags, toRow.riskFlags);
+    pushScalar(
+      "embargoAt",
+      fromRow.embargoAt?.toISOString() ?? null,
+      toRow.embargoAt?.toISOString() ?? null,
+    );
+    const fromBlocks = ((fromRow.content as { blocks?: unknown[] }).blocks ??
+      []) as unknown[];
+    const toBlocks = ((toRow.content as { blocks?: unknown[] }).blocks ??
+      []) as unknown[];
+    const maxIndex = Math.max(fromBlocks.length, toBlocks.length);
+    for (let index = 0; index < maxIndex && changes.length < 200; index += 1) {
+      const before = fromBlocks[index];
+      const after = toBlocks[index];
+      if (before === undefined) {
+        changes.push({ field: `blocks[${index}]`, kind: "added", after });
+      } else if (after === undefined) {
+        changes.push({ field: `blocks[${index}]`, kind: "removed", before });
+      } else if (canonicalJson(before) !== canonicalJson(after)) {
+        changes.push({
+          field: `blocks[${index}]`,
+          kind: "modified",
+          before,
+          after,
+        });
+      }
+    }
+    return { fromRevisionNo, toRevisionNo, changes };
+  }
+
   return {
     requireAuthenticatedSession,
     authorizeCmsOperation,
@@ -3687,6 +4878,14 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     revokeUserSessions,
     approveAuthorizationChange,
     listAuditEvents,
+    createArticle,
+    saveRevision,
+    listArticles,
+    getArticle,
+    getRevision,
+    listRevisions,
+    getPreview,
+    diffRevisions,
   };
 }
 
