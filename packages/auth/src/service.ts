@@ -3924,10 +3924,13 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         ctx.actor.id,
         authz.actor.name,
       );
-      const requestedAuthors =
-        parsed.data.authorProfileIds.length > 0
-          ? parsed.data.authorProfileIds
-          : [creatorProfile.id];
+      const requestedAuthors = Array.from(
+        new Set(
+          parsed.data.authorProfileIds.length > 0
+            ? parsed.data.authorProfileIds
+            : [creatorProfile.id],
+        ),
+      );
       if (requestedAuthors.length > 8) {
         return {
           ok: false as const,
@@ -3957,7 +3960,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         };
       }
       const foreign = profileRows.filter(
-        (row) => row.userId !== null && row.userId !== ctx.actor.id,
+        (row) => row.userId === null || row.userId !== ctx.actor.id,
       );
       if (foreign.length > 0) {
         return {
@@ -4258,6 +4261,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         );
       }
 
+      const embargoAt = parsed.data.metadata.embargoAt
+        ? new Date(parsed.data.metadata.embargoAt).toISOString()
+        : null;
       const snapshot = {
         title: parsed.data.metadata.title,
         summary: parsed.data.metadata.summary,
@@ -4265,7 +4271,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         seoDescription: parsed.data.metadata.seoDescription,
         articleType: parsed.data.metadata.articleType,
         riskFlags: [...parsed.data.metadata.riskFlags].sort(),
-        embargoAt: parsed.data.metadata.embargoAt,
+        embargoAt,
         content: parsed.data.content as CanonicalSnapshotInput["content"],
       };
       const nextHash = articleHash(snapshot);
@@ -4291,24 +4297,54 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         ]),
       ).sort();
 
-      const creatorProfile = await ensureEditorialProfile(
-        tx,
-        ctx.actor.id,
-        authz.actor.name,
-      );
       const baseAuthorRows = await tx
         .select({ profileId: revisionAuthors.profileId })
         .from(revisionAuthors)
         .where(eq(revisionAuthors.revisionId, working.id))
         .orderBy(asc(revisionAuthors.authorOrder));
       const baseAuthorIds = baseAuthorRows.map((row) => row.profileId);
-      const requestedAuthors =
-        parsed.data.authorProfileIds.length > 0
-          ? [...parsed.data.authorProfileIds].sort()
+      const requestedAuthors = Array.from(
+        new Set(parsed.data.authorProfileIds),
+      );
+      // Attribution is stored per revision, so an explicit author list that
+      // differs from the base revision is a real edit even when content is
+      // unchanged; otherwise the request would be silently discarded.
+      const authorsUnchanged =
+        requestedAuthors.length === 0 ||
+        JSON.stringify([...requestedAuthors].sort()) ===
+          JSON.stringify([...baseAuthorIds].sort());
+
+      if (sameContent && authorsUnchanged) {
+        const [workflowRow] = await tx
+          .select()
+          .from(revisionWorkflow)
+          .where(eq(revisionWorkflow.revisionId, working.id))
+          .limit(1);
+        return {
+          ok: true as const,
+          value: {
+            id: working.id,
+            articleId: lockedArticle.id,
+            revisionNo: working.revisionNo,
+            version: lockedArticle.version,
+            noop: true,
+            reviewState: workflowRow?.reviewState ?? "draft",
+          },
+        };
+      }
+
+      const creatorProfile = await ensureEditorialProfile(
+        tx,
+        ctx.actor.id,
+        authz.actor.name,
+      );
+      const nextAuthors =
+        requestedAuthors.length > 0
+          ? requestedAuthors
           : baseAuthorIds.length > 0
             ? baseAuthorIds
             : [creatorProfile.id];
-      if (requestedAuthors.length > 8) {
+      if (nextAuthors.length > 8) {
         return {
           ok: false as const,
           error: invalidInput({ authorProfileIds: ["Too many authors."] }),
@@ -4318,8 +4354,8 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       const profileRows = await tx
         .select({ id: editorialProfiles.id, userId: editorialProfiles.userId })
         .from(editorialProfiles)
-        .where(inArray(editorialProfiles.id, requestedAuthors));
-      if (profileRows.length !== requestedAuthors.length) {
+        .where(inArray(editorialProfiles.id, nextAuthors));
+      if (profileRows.length !== nextAuthors.length) {
         return {
           ok: false as const,
           error: invalidInput({
@@ -4350,25 +4386,6 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             outcome: "denied" as const,
             traceId: ctx.requestId,
             redactedDiff: { code: "ATTRIBUTION_DENIED" },
-          },
-        };
-      }
-
-      if (sameContent) {
-        const [workflowRow] = await tx
-          .select()
-          .from(revisionWorkflow)
-          .where(eq(revisionWorkflow.revisionId, working.id))
-          .limit(1);
-        return {
-          ok: true as const,
-          value: {
-            id: working.id,
-            articleId: lockedArticle.id,
-            revisionNo: working.revisionNo,
-            version: lockedArticle.version,
-            noop: true,
-            reviewState: workflowRow?.reviewState ?? "draft",
           },
         };
       }
@@ -4407,10 +4424,10 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           .insert(revisionContributors)
           .values({ revisionId: revisionRow.id, userId });
       }
-      for (let order = 0; order < requestedAuthors.length; order += 1) {
+      for (let order = 0; order < nextAuthors.length; order += 1) {
         await tx.insert(revisionAuthors).values({
           revisionId: revisionRow.id,
-          profileId: requestedAuthors[order]!,
+          profileId: nextAuthors[order]!,
           authorOrder: order,
         });
       }
@@ -4464,23 +4481,27 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     raw: string | undefined,
   ): { createdAt: string; id: string } | null {
     if (!raw) return null;
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(
+      parsed = JSON.parse(
         Buffer.from(raw, "base64url").toString("utf8"),
       ) as unknown;
-      const record =
-        parsed !== null && typeof parsed === "object"
-          ? (parsed as Record<string, unknown>)
-          : null;
-      const createdAt = record?.createdAt;
-      const id = record?.id;
-      if (typeof createdAt === "string" && typeof id === "string") {
-        return { createdAt, id };
-      }
-      return null;
     } catch {
       return null;
     }
+    if (parsed === null || typeof parsed !== "object") return null;
+    const record = parsed as Record<string, unknown>;
+    const { createdAt, id } = record;
+    if (typeof createdAt !== "string" || typeof id !== "string") return null;
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        id,
+      )
+    ) {
+      return null;
+    }
+    if (Number.isNaN(Date.parse(createdAt))) return null;
+    return { createdAt, id };
   }
 
   async function loadArticleMeta(
@@ -4722,7 +4743,11 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
   ): Promise<{ items: RevisionDto[]; nextCursor: string | null }> {
     await requireReadableArticle(ctx, articleId, "article.revision.list");
     const limit = Math.min(Math.max(input.limit, 1), 50);
-    const after = input.cursor ? Number.parseInt(input.cursor, 10) : Number.NaN;
+    const rawCursor = input.cursor;
+    const after =
+      rawCursor !== undefined && /^[1-9][0-9]{0,9}$/.test(rawCursor)
+        ? Number.parseInt(rawCursor, 10)
+        : Number.NaN;
     if (input.cursor && (!Number.isInteger(after) || after < 1)) {
       throw new AuthHttpError(
         422,

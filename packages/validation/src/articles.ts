@@ -9,6 +9,39 @@ import {
   isValidSlug,
 } from "@ibb/domain";
 
+/**
+ * Upper bound for monotonic counters (article version, revision number) that are
+ * stored in 32-bit integer columns. Prevents absurd numeric input from reaching
+ * the database layer.
+ */
+const MAX_COUNTER_VALUE = 2_147_483_647;
+
+/**
+ * Cursor tokens are base64url-encoded JSON. A real article cursor is ~116
+ * characters; anything outside the base64url alphabet or substantially longer
+ * is not a token this service could have issued.
+ */
+const articleListCursorSchema = z
+  .string()
+  .max(160)
+  .regex(/^[A-Za-z0-9_-]+$/, { message: "Invalid pagination cursor." });
+
+/** Revision list cursors are positive decimal revision numbers. */
+const revisionListCursorSchema = z
+  .string()
+  .max(10)
+  .regex(/^[1-9][0-9]*$/, { message: "Invalid pagination cursor." });
+
+const boundedText = (max: number, min = 0) =>
+  z
+    .string()
+    .trim()
+    .min(min)
+    .max(max)
+    .refine((value) => !hasDisallowedControlChars(value), {
+      message: "Text contains disallowed control characters.",
+    });
+
 const textRunSchema = z
   .object({
     text: z
@@ -107,6 +140,13 @@ export const canonicalDocSchema = z
     let nodes = 0;
     let chars = 0;
     const visit = (value: unknown, depth: number): void => {
+      // Primitive leaves (text strings, numbers, booleans) carry no structural
+      // nesting and must not consume the depth budget.
+      if (value === null || typeof value !== "object") return;
+      if (Array.isArray(value)) {
+        for (const entry of value) visit(entry, depth);
+        return;
+      }
       if (depth > ARTICLE_LIMITS.maxDepth) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -114,11 +154,7 @@ export const canonicalDocSchema = z
         });
         return;
       }
-      if (Array.isArray(value)) {
-        for (const entry of value) visit(entry, depth);
-        return;
-      }
-      if (value !== null && typeof value === "object") {
+      {
         const record = value as Record<string, unknown>;
         nodes += 1;
         if (nodes > ARTICLE_LIMITS.maxNodes) {
@@ -131,17 +167,6 @@ export const canonicalDocSchema = z
         if (typeof record.text === "string") {
           chars += record.text.length;
         }
-        if (Array.isArray(record.text)) {
-          for (const run of record.text) {
-            if (
-              run !== null &&
-              typeof run === "object" &&
-              typeof (run as Record<string, unknown>).text === "string"
-            ) {
-              chars += ((run as Record<string, unknown>).text as string).length;
-            }
-          }
-        }
         if (chars > ARTICLE_LIMITS.maxTextLength) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -149,9 +174,12 @@ export const canonicalDocSchema = z
           });
           return;
         }
-        for (const key of ["blocks", "items", "children", "text"]) {
-          if (key in record) visit(record[key], depth + 1);
+        for (const key of ["blocks", "items", "text"]) {
+          if (key in record) visit(record[key], depth);
         }
+        // Only nested blocks consume the structural depth budget; list items,
+        // marks and text runs are bounded by their own array caps.
+        if ("children" in record) visit(record.children, depth + 1);
       }
     };
     visit(doc.blocks, 0);
@@ -159,21 +187,15 @@ export const canonicalDocSchema = z
 
 export const articleMetadataSchema = z
   .object({
-    title: z.string().trim().min(1).max(ARTICLE_LIMITS.maxTitleLength),
-    summary: z.string().trim().max(ARTICLE_LIMITS.maxSummaryLength).default(""),
-    seoTitle: z
-      .string()
-      .trim()
-      .max(ARTICLE_LIMITS.maxSeoTitleLength)
-      .default(""),
-    seoDescription: z
-      .string()
-      .trim()
-      .max(ARTICLE_LIMITS.maxSeoDescriptionLength)
-      .default(""),
+    title: boundedText(ARTICLE_LIMITS.maxTitleLength, 1),
+    summary: boundedText(ARTICLE_LIMITS.maxSummaryLength).default(""),
+    seoTitle: boundedText(ARTICLE_LIMITS.maxSeoTitleLength).default(""),
+    seoDescription: boundedText(ARTICLE_LIMITS.maxSeoDescriptionLength).default(
+      "",
+    ),
     articleType: z.enum(ARTICLE_TYPES).default("news"),
     riskFlags: z
-      .array(z.string().trim().min(1).max(64))
+      .array(boundedText(64, 1))
       .max(ARTICLE_LIMITS.maxRiskFlags)
       .default([]),
     embargoAt: z.string().datetime({ offset: true }).nullable().default(null),
@@ -198,8 +220,8 @@ export const createArticleSchema = z
   .object({
     slug: articleSlugSchema,
     deskScopeKey: articleDeskSchema,
-    title: z.string().trim().min(1).max(ARTICLE_LIMITS.maxTitleLength),
-    summary: z.string().trim().max(ARTICLE_LIMITS.maxSummaryLength).default(""),
+    title: boundedText(ARTICLE_LIMITS.maxTitleLength, 1),
+    summary: boundedText(ARTICLE_LIMITS.maxSummaryLength).default(""),
     articleType: z.enum(ARTICLE_TYPES).default("news"),
     authorProfileIds: z
       .array(z.string().uuid())
@@ -211,7 +233,7 @@ export const createArticleSchema = z
 
 export const saveRevisionSchema = z
   .object({
-    expectedVersion: z.number().int().min(1),
+    expectedVersion: z.number().int().min(1).max(MAX_COUNTER_VALUE),
     baseRevisionId: z.string().uuid(),
     content: canonicalDocSchema,
     metadata: articleMetadataSchema,
@@ -231,7 +253,7 @@ export const articleListQuerySchema = z
       .min(1)
       .max(ARTICLE_LIMITS.maxPageSize)
       .default(ARTICLE_LIMITS.pageSize),
-    cursor: z.string().max(256).optional(),
+    cursor: articleListCursorSchema.optional(),
     scope: z.enum(["own", "desk", "all"]).default("own"),
   })
   .strict();
@@ -255,11 +277,15 @@ export const revisionListQuerySchema = z
       .min(1)
       .max(ARTICLE_LIMITS.maxPageSize)
       .default(ARTICLE_LIMITS.pageSize),
-    cursor: z.string().max(64).optional(),
+    cursor: revisionListCursorSchema.optional(),
   })
   .strict();
 
-export const revisionNumberParamSchema = z.coerce.number().int().min(1);
+export const revisionNumberParamSchema = z.coerce
+  .number()
+  .int()
+  .min(1)
+  .max(MAX_COUNTER_VALUE);
 
 export const previewQuerySchema = z
   .object({

@@ -1,19 +1,46 @@
 import { describe, expect, it } from "vitest";
 import {
+  ARTICLE_LIMITS,
   canonicalSnapshotJson,
   isAllowedArticleUrl,
   isValidDeskScopeKey,
   isValidSlug,
 } from "../packages/domain/src/articles.js";
 import {
+  articleListQuerySchema,
   articleMetadataSchema,
   canonicalDocSchema,
   createArticleSchema,
+  revisionListQuerySchema,
+  revisionNumberParamSchema,
+  saveRevisionSchema,
 } from "../packages/validation/src/articles.js";
 
 const para = (text: string) => ({
   type: "paragraph",
   text: [{ text, marks: [] }],
+});
+
+const VALID_UUID = "123e4567-e89b-12d3-a456-426614174000";
+
+const validMetadata = {
+  title: "Valid",
+  summary: "",
+  seoTitle: "",
+  seoDescription: "",
+  articleType: "news" as const,
+  riskFlags: [] as string[],
+  embargoAt: null,
+};
+
+const validSave = (overrides: Record<string, unknown> = {}) => ({
+  expectedVersion: 1,
+  baseRevisionId: VALID_UUID,
+  content: { version: 1, blocks: [para("x")] },
+  metadata: { ...validMetadata },
+  authorProfileIds: [],
+  requestId: "r1",
+  ...overrides,
 });
 
 describe("M03 canonical schema", () => {
@@ -242,5 +269,105 @@ describe("M03 canonical schema", () => {
         embargoAt: null,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("M03 bounded input hardening", () => {
+  it("accepts bounded nested list content and rejects deeper nesting", () => {
+    const nesting = (levels: number): Record<string, unknown> => {
+      let block: Record<string, unknown> = para("Leaf");
+      for (let level = 0; level < levels; level += 1) {
+        block = {
+          type: "bulletList",
+          items: [{ text: [], children: [block] }],
+        };
+      }
+      return block;
+    };
+
+    const allowedLevels = ARTICLE_LIMITS.maxDepth;
+    expect(
+      canonicalDocSchema.safeParse({
+        version: 1,
+        blocks: [nesting(allowedLevels)],
+      }).success,
+    ).toBe(true);
+    expect(
+      canonicalDocSchema.safeParse({
+        version: 1,
+        blocks: [nesting(allowedLevels + 1)],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects control characters in metadata fields", () => {
+    for (const metadata of [
+      { ...validMetadata, title: "Bad\u0000title" },
+      { ...validMetadata, summary: "ok\u0007" },
+      { ...validMetadata, seoTitle: "x\u007f" },
+      { ...validMetadata, seoDescription: "x\u001f" },
+      { ...validMetadata, riskFlags: ["ok", "bad\u0001"] },
+    ]) {
+      expect(articleMetadataSchema.safeParse(metadata).success).toBe(false);
+    }
+    expect(articleMetadataSchema.safeParse(validMetadata).success).toBe(true);
+  });
+
+  it("caps oversized metadata collections", () => {
+    expect(
+      articleMetadataSchema.safeParse({
+        ...validMetadata,
+        riskFlags: Array.from({ length: 11 }, (_, i) => `flag-${i}`),
+      }).success,
+    ).toBe(false);
+    expect(
+      createArticleSchema.safeParse({
+        slug: "berita-pagi-1",
+        deskScopeKey: "desk:bangli",
+        title: "Berita",
+        authorProfileIds: Array.from({ length: 9 }, () => VALID_UUID),
+        requestId: "r1",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("bounds pagination cursors by format and length", () => {
+    const validArticleCursor = "A".repeat(116);
+    expect(
+      articleListQuerySchema.safeParse({ cursor: validArticleCursor }).success,
+    ).toBe(true);
+    for (const cursor of [
+      "A".repeat(200),
+      "abc+def",
+      "abc/def",
+      "eyJhIjoxfQ==",
+      "has space",
+      "x".repeat(160) + "-",
+    ]) {
+      expect(articleListQuerySchema.safeParse({ cursor }).success).toBe(false);
+    }
+
+    expect(revisionListQuerySchema.safeParse({ cursor: "3" }).success).toBe(
+      true,
+    );
+    for (const cursor of ["0", "12a", "1.5", "1".repeat(11), " 1"]) {
+      expect(revisionListQuerySchema.safeParse({ cursor }).success).toBe(false);
+    }
+  });
+
+  it("bounds numeric version and revision parameters", () => {
+    expect(revisionNumberParamSchema.safeParse("3").success).toBe(true);
+    expect(revisionNumberParamSchema.safeParse("0").success).toBe(false);
+    expect(revisionNumberParamSchema.safeParse("2147483648").success).toBe(
+      false,
+    );
+    expect(saveRevisionSchema.safeParse(validSave()).success).toBe(true);
+    expect(
+      saveRevisionSchema.safeParse(validSave({ expectedVersion: 2147483648 }))
+        .success,
+    ).toBe(false);
+    expect(
+      saveRevisionSchema.safeParse(validSave({ expectedVersion: 1.5 })).success,
+    ).toBe(false);
   });
 });

@@ -27,7 +27,7 @@
     "demo:dev": "pnpm --filter @ibb/demo dev",
     "demo:build": "pnpm --filter @ibb/demo build",
     "test:m02": "vitest run tests/m02-navigation.test.ts tests/m02-login-redirect.test.ts tests/m02-palette-focus.test.ts",
-    "test:m03": "vitest run tests/m03-article-schema.test.ts tests/m03-tiptap-mapping.test.ts tests/m03-renderer.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m03-article-service.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m03-article-api.test.ts",
+    "test:m03": "vitest run tests/m03-article-schema.test.ts tests/m03-tiptap-mapping.test.ts tests/m03-renderer.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m03-article-service.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m03-article-api.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m03-article-scope.test.ts",
     "test:database": "node scripts/with-local-env.mjs database-test node node_modules/vitest/vitest.mjs run tests/database-privileges.test.ts",
     "test:m01": "vitest run tests/m01-domain-authz.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m01-auth-rbac.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m01-security-audit.test.ts",
     "build": "pnpm --recursive --if-present build",

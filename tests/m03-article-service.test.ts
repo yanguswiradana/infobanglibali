@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -246,6 +246,16 @@ const docV1 = (text: string) => ({
   version: 1,
   blocks: [{ type: "paragraph", text: [{ text, marks: [] }] }],
 });
+
+async function profileIdFor(userId: string): Promise<string> {
+  const [row] = await db
+    .select({ id: editorialProfiles.id })
+    .from(editorialProfiles)
+    .where(eq(editorialProfiles.userId, userId))
+    .limit(1);
+  expect(row).toBeTruthy();
+  return row!.id;
+}
 
 async function resetM03Tables() {
   const client = await migratorPool.connect();
@@ -781,5 +791,190 @@ describe("M03 article service against disposable PostgreSQL", () => {
     await expect(
       authService.getPreview(ownerCtx, created.id),
     ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED" });
+  });
+
+  it("denies unattributed (user-less) author profiles on create", async () => {
+    const [orphan] = await db
+      .insert(editorialProfiles)
+      .values({
+        publicName: "Unattributed Writer",
+        slug: `unattributed-${randomBytes(3).toString("hex")}`,
+      })
+      .returning({ id: editorialProfiles.id });
+    expect(orphan).toBeTruthy();
+    const slug = `orphan-author-${randomBytes(3).toString("hex")}`;
+    await expect(
+      authService.createArticle(adminCtx, {
+        slug,
+        deskScopeKey: "desk:bangli",
+        title: "Orphan author",
+        authorProfileIds: [orphan!.id],
+      }),
+    ).rejects.toMatchObject({ status: 403, code: "ATTRIBUTION_DENIED" });
+    const rows = await db
+      .select({ id: articles.id })
+      .from(articles)
+      .where(eq(articles.slug, slug));
+    expect(rows).toHaveLength(0);
+  });
+
+  it("deduplicates author profiles and rejects unknown profiles", async () => {
+    const adminProfileId = await profileIdFor(adminCtx.actor.id);
+    const created = await authService.createArticle(adminCtx, {
+      slug: "author-dedup",
+      deskScopeKey: "desk:bangli",
+      title: "Dedup",
+      authorProfileIds: [adminProfileId, adminProfileId],
+    });
+    const createdRev = await authService.getRevision(adminCtx, created.id, 1);
+    expect(createdRev.authors).toHaveLength(1);
+
+    const saved = await authService.saveRevision(adminCtx, created.id, {
+      expectedVersion: 1,
+      baseRevisionId: created.workingRevisionId,
+      content: docV1("Isi dedup."),
+      metadata: { title: "Dedup" },
+      authorProfileIds: [adminProfileId, adminProfileId],
+    });
+    expect(saved.noop).toBe(false);
+    expect(saved.revisionNo).toBe(2);
+    const savedRev = await authService.getRevision(adminCtx, created.id, 2);
+    expect(savedRev.authors).toHaveLength(1);
+
+    await expect(
+      authService.saveRevision(adminCtx, created.id, {
+        expectedVersion: 2,
+        baseRevisionId: saved.id,
+        content: docV1("Isi dedup."),
+        metadata: { title: "Dedup" },
+        authorProfileIds: [randomUUID()],
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+    const revisions = await db
+      .select({ id: articleRevisions.id })
+      .from(articleRevisions)
+      .where(eq(articleRevisions.articleId, created.id));
+    expect(revisions).toHaveLength(2);
+  });
+
+  it("rejects base revisions that belong to another article", async () => {
+    const first = await authService.createArticle(adminCtx, {
+      slug: "ancestry-a",
+      deskScopeKey: "desk:bangli",
+      title: "Ancestry A",
+    });
+    const second = await authService.createArticle(adminCtx, {
+      slug: "ancestry-b",
+      deskScopeKey: "desk:bangli",
+      title: "Ancestry B",
+    });
+    await expect(
+      authService.saveRevision(adminCtx, first.id, {
+        expectedVersion: 1,
+        baseRevisionId: second.workingRevisionId,
+        content: docV1("Wrong base."),
+        metadata: { title: "Ancestry A" },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "STALE_REVISION" });
+    const revisions = await db
+      .select({ id: articleRevisions.id })
+      .from(articleRevisions)
+      .where(eq(articleRevisions.articleId, first.id));
+    expect(revisions).toHaveLength(1);
+  });
+
+  it("records an attribution change as a new revision, not a silent no-op", async () => {
+    const contributor = await enrollStaffViaInvitation({
+      ownerCookie,
+      email: "made.contributor@infobanglibali.test",
+      name: "Made Contributor",
+      password: "MadeContribPass!2026",
+    });
+    const contributorCtx = await sessionContext(contributor.cookie);
+    const created = await authService.createArticle(adminCtx, {
+      slug: "author-change",
+      deskScopeKey: "desk:bangli",
+      title: "Author change",
+    });
+    const contributed = await authService.saveRevision(
+      contributorCtx,
+      created.id,
+      {
+        expectedVersion: 1,
+        baseRevisionId: created.workingRevisionId,
+        content: docV1("Kontribusi staff."),
+        metadata: { title: "Author change" },
+      },
+    );
+    expect(contributed.noop).toBe(false);
+    expect(contributed.revisionNo).toBe(2);
+    const contributorProfileId = await profileIdFor(contributor.userId);
+    const rev2 = await authService.getRevision(adminCtx, created.id, 2);
+    expect(rev2.contributorUserIds).toEqual(
+      expect.arrayContaining([adminCtx.actor.id, contributor.userId]),
+    );
+    expect(rev2.authors.map((author) => author.profileId)).toEqual([
+      await profileIdFor(adminCtx.actor.id),
+    ]);
+
+    const reattributed = await authService.saveRevision(adminCtx, created.id, {
+      expectedVersion: 2,
+      baseRevisionId: contributed.id,
+      content: docV1("Kontribusi staff."),
+      metadata: { title: "Author change" },
+      authorProfileIds: [contributorProfileId],
+    });
+    expect(reattributed.noop).toBe(false);
+    expect(reattributed.revisionNo).toBe(3);
+    const rev3 = await authService.getRevision(adminCtx, created.id, 3);
+    expect(rev3.authors.map((author) => author.profileId)).toEqual([
+      contributorProfileId,
+    ]);
+    expect(rev3.contributorUserIds).toEqual(
+      expect.arrayContaining([adminCtx.actor.id, contributor.userId]),
+    );
+
+    const repeat = await authService.saveRevision(adminCtx, created.id, {
+      expectedVersion: 3,
+      baseRevisionId: reattributed.id,
+      content: docV1("Kontribusi staff."),
+      metadata: { title: "Author change" },
+      authorProfileIds: [contributorProfileId],
+    });
+    expect(repeat.noop).toBe(true);
+    expect(repeat.revisionNo).toBe(3);
+  });
+
+  it("normalizes embargo instants for hash binding and no-op detection", async () => {
+    const created = await authService.createArticle(adminCtx, {
+      slug: "embargo-noop",
+      deskScopeKey: "desk:bangli",
+      title: "Embargo",
+    });
+    const saved = await authService.saveRevision(adminCtx, created.id, {
+      expectedVersion: 1,
+      baseRevisionId: created.workingRevisionId,
+      content: docV1("Terjadwal."),
+      metadata: {
+        title: "Embargo",
+        embargoAt: "2027-03-01T08:30:00+08:00",
+      },
+    });
+    expect(saved.noop).toBe(false);
+    expect(saved.revisionNo).toBe(2);
+    const rev = await authService.getRevision(adminCtx, created.id, 2);
+    expect(rev.embargoAt).toBe("2027-03-01T00:30:00.000Z");
+
+    const repeat = await authService.saveRevision(adminCtx, created.id, {
+      expectedVersion: 2,
+      baseRevisionId: saved.id,
+      content: docV1("Terjadwal."),
+      metadata: {
+        title: "Embargo",
+        embargoAt: "2027-03-01T08:30:00+08:00",
+      },
+    });
+    expect(repeat.noop).toBe(true);
+    expect(repeat.revisionNo).toBe(2);
   });
 });

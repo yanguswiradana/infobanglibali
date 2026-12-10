@@ -1,4 +1,5 @@
 import {
+  ARTICLE_LIMITS,
   isAllowedArticleUrl,
   type CanonicalBlock,
   type CanonicalDoc,
@@ -15,12 +16,52 @@ export interface TiptapNode {
   content?: TiptapNode[];
 }
 
-function toInlineText(nodes: TiptapNode[] | undefined): InlineText[] {
+/**
+ * Structural caps mirrored from `canonicalDocSchema`. Keep in sync with
+ * packages/validation/src/articles.ts; the server revalidates every save, these
+ * caps only prevent the client from emitting obviously oversized documents.
+ */
+const MAX_PARAGRAPH_RUNS = 64;
+const MAX_HEADING_RUNS = 16;
+const MAX_LIST_ITEM_RUNS = 32;
+const MAX_LIST_ITEMS = 32;
+const MAX_LIST_ITEM_CHILDREN = 8;
+const MAX_BLOCKQUOTE_PARAGRAPHS = 16;
+const MAX_MARKS = 32;
+
+/**
+ * Nested list blocks are the only user-controlled block nesting, so the
+ * canonical maximum depth maps directly onto list nesting.
+ */
+const MAX_LIST_NESTING = ARTICLE_LIMITS.maxDepth;
+
+interface Budget {
+  text: number;
+  nodes: number;
+}
+
+function takeText(budget: Budget, text: string): string {
+  const limit = Math.min(ARTICLE_LIMITS.maxBlockTextLength, budget.text);
+  if (limit <= 0) return "";
+  const clipped = text.length > limit ? text.slice(0, limit) : text;
+  budget.text -= clipped.length;
+  return clipped;
+}
+
+function toInlineText(
+  nodes: TiptapNode[] | undefined,
+  maxRuns: number,
+  budget: Budget,
+): InlineText[] {
   const runs: InlineText[] = [];
   for (const node of nodes ?? []) {
+    if (runs.length >= maxRuns || budget.nodes <= 0 || budget.text <= 0) {
+      break;
+    }
     if (node.type === "text") {
       const marks: InlineText["marks"] = [];
       for (const mark of node.marks ?? []) {
+        if (marks.length >= MAX_MARKS) break;
         if (mark.type === "bold") marks.push({ type: "bold" });
         else if (mark.type === "italic") marks.push({ type: "italic" });
         else if (mark.type === "link") {
@@ -29,63 +70,102 @@ function toInlineText(nodes: TiptapNode[] | undefined): InlineText[] {
           if (isAllowedArticleUrl(href)) marks.push({ type: "link", href });
         }
       }
-      const text = typeof node.text === "string" ? node.text : "";
+      const text = takeText(
+        budget,
+        typeof node.text === "string" ? node.text : "",
+      );
       if (text.length > 0 || marks.length > 0) {
+        budget.nodes -= 1;
         runs.push({ text, marks });
       }
     } else if (node.type === "hardBreak") {
-      runs.push({ text: "\n", marks: [] });
+      const text = takeText(budget, "\n");
+      if (text.length === 0) break;
+      budget.nodes -= 1;
+      runs.push({ text, marks: [] });
     }
   }
   return runs;
 }
 
-function toBlock(node: TiptapNode, depth: number): CanonicalBlock | null {
-  if (depth > 4) return null;
+function toBlock(
+  node: TiptapNode,
+  depth: number,
+  budget: Budget,
+): CanonicalBlock | null {
+  if (budget.nodes <= 0) return null;
+  const block = buildBlock(node, depth, budget);
+  if (block !== null) budget.nodes -= 1;
+  return block;
+}
+
+function buildBlock(
+  node: TiptapNode,
+  depth: number,
+  budget: Budget,
+): CanonicalBlock | null {
   switch (node.type) {
     case "paragraph":
-      return { type: "paragraph", text: toInlineText(node.content) };
+      return {
+        type: "paragraph",
+        text: toInlineText(node.content, MAX_PARAGRAPH_RUNS, budget),
+      };
     case "heading": {
       const level = node.attrs?.level;
       const clamped = level === 1 || level === 2 || level === 3 ? level : 1;
       return {
         type: "heading",
         level: clamped,
-        text: toInlineText(node.content),
+        text: toInlineText(node.content, MAX_HEADING_RUNS, budget),
       };
     }
     case "bulletList":
     case "orderedList": {
-      const items = (node.content ?? [])
-        .filter((child) => child.type === "listItem")
-        .map((child) => {
-          const textSources = (child.content ?? []).flatMap((grand) =>
-            grand.type === "paragraph" ? (grand.content ?? []) : [grand],
-          );
-          const text = toInlineText(
-            textSources.filter(
-              (grand) =>
-                grand.type !== "bulletList" && grand.type !== "orderedList",
-            ),
-          );
-          const children = (child.content ?? [])
-            .filter(
-              (grand) =>
-                grand.type === "bulletList" || grand.type === "orderedList",
-            )
-            .map((grand) => toBlock(grand, depth + 1))
-            .filter((block): block is CanonicalBlock => block !== null);
-          return { text, ...(children.length > 0 ? { children } : {}) };
+      if (depth > MAX_LIST_NESTING || budget.nodes <= 0) return null;
+      const items: { text: InlineText[]; children?: CanonicalBlock[] }[] = [];
+      for (const child of node.content ?? []) {
+        if (items.length >= MAX_LIST_ITEMS || budget.nodes <= 0) break;
+        if (child.type !== "listItem") continue;
+        const textSources = (child.content ?? []).flatMap((grand) =>
+          grand.type === "paragraph" ? (grand.content ?? []) : [grand],
+        );
+        const itemText = toInlineText(
+          textSources.filter(
+            (grand) =>
+              grand.type !== "bulletList" && grand.type !== "orderedList",
+          ),
+          MAX_LIST_ITEM_RUNS,
+          budget,
+        );
+        const children: CanonicalBlock[] = [];
+        for (const grand of (child.content ?? []).filter(
+          (candidate) =>
+            candidate.type === "bulletList" || candidate.type === "orderedList",
+        )) {
+          if (children.length >= MAX_LIST_ITEM_CHILDREN) break;
+          const block = toBlock(grand, depth + 1, budget);
+          if (block !== null) children.push(block);
+        }
+        budget.nodes -= 1;
+        items.push({
+          text: itemText,
+          ...(children.length > 0 ? { children } : {}),
         });
+      }
       return { type: node.type, items };
     }
     case "blockquote": {
-      const paragraphs = (node.content ?? [])
-        .filter((child) => child.type === "paragraph")
-        .map((child) => ({
-          type: "paragraph" as const,
-          text: toInlineText(child.content),
-        }));
+      const paragraphs: { type: "paragraph"; text: InlineText[] }[] = [];
+      for (const child of node.content ?? []) {
+        if (paragraphs.length >= MAX_BLOCKQUOTE_PARAGRAPHS) break;
+        if (budget.nodes <= 0) break;
+        if (child.type !== "paragraph") continue;
+        budget.nodes -= 1;
+        paragraphs.push({
+          type: "paragraph",
+          text: toInlineText(child.content, MAX_PARAGRAPH_RUNS, budget),
+        });
+      }
       if (paragraphs.length === 0) return null;
       return { type: "blockquote", blocks: paragraphs };
     }
@@ -99,9 +179,17 @@ export function tiptapToCanonical(root: unknown): CanonicalDoc {
     return { version: 1, blocks: [] };
   const node = root as TiptapNode;
   const content = node.type === "doc" ? (node.content ?? []) : [node];
-  const blocks = content
-    .map((child) => toBlock(child, 0))
-    .filter((block): block is CanonicalBlock => block !== null);
+  const budget: Budget = {
+    text: ARTICLE_LIMITS.maxTextLength,
+    nodes: ARTICLE_LIMITS.maxNodes,
+  };
+  const blocks: CanonicalBlock[] = [];
+  for (const child of content) {
+    if (blocks.length >= ARTICLE_LIMITS.maxBlocks || budget.nodes <= 0) break;
+    const block = toBlock(child, 0, budget);
+    if (block === null) continue;
+    blocks.push(block);
+  }
   return { version: 1, blocks };
 }
 

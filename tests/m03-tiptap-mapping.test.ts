@@ -3,6 +3,8 @@ import {
   canonicalToTiptap,
   tiptapToCanonical,
 } from "../apps/cms/src/lib/article-content";
+import { ARTICLE_LIMITS } from "../packages/domain/src/articles.js";
+import { canonicalDocSchema } from "../packages/validation/src/articles.js";
 
 describe("Tiptap canonical mapping", () => {
   it("maps allowed blocks and preserves marks", () => {
@@ -161,5 +163,179 @@ describe("Tiptap canonical mapping", () => {
     expect(paragraph?.content?.some((node) => node.type === "hardBreak")).toBe(
       true,
     );
+  });
+});
+
+function nestedList(
+  levels: number,
+  leaf: string,
+): {
+  type: string;
+  content: unknown[];
+} {
+  let node: { type: string; content: unknown[] } = {
+    type: "paragraph",
+    content: [{ type: "text", text: leaf }],
+  };
+  for (let level = 0; level < levels; level += 1) {
+    node = {
+      type: "bulletList",
+      content: [
+        {
+          type: "listItem",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: `L${level}` }],
+            },
+            node,
+          ],
+        },
+      ],
+    };
+  }
+  return node;
+}
+
+interface NestableBlock {
+  type: string;
+  items?: { children?: NestableBlock[] }[];
+}
+
+function maxListNesting(blocks: NestableBlock[]): number {
+  let max = 0;
+  for (const block of blocks) {
+    if (block.type !== "bulletList" && block.type !== "orderedList") continue;
+    for (const item of block.items ?? []) {
+      max = Math.max(max, 1 + maxListNesting(item.children ?? []));
+    }
+  }
+  return max;
+}
+
+describe("Tiptap mapping bounds", () => {
+  it("clips oversized text runs and keeps the document valid", () => {
+    const doc = tiptapToCanonical({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "x".repeat(60_000) }],
+        },
+      ],
+    });
+    expect(canonicalDocSchema.safeParse(doc).success).toBe(true);
+    const block = doc.blocks[0];
+    expect(block?.type).toBe("paragraph");
+    if (block?.type === "paragraph") {
+      expect(block.text[0]?.text.length).toBeLessThanOrEqual(
+        ARTICLE_LIMITS.maxBlockTextLength,
+      );
+    }
+  });
+
+  it("bounds total document text and block count", () => {
+    const bigDoc = tiptapToCanonical({
+      type: "doc",
+      content: Array.from({ length: 150 }, (_, i) => ({
+        type: "paragraph",
+        content: [{ type: "text", text: "y".repeat(5_000) + i }],
+      })),
+    });
+    expect(canonicalDocSchema.safeParse(bigDoc).success).toBe(true);
+    expect(bigDoc.blocks.length).toBeLessThanOrEqual(ARTICLE_LIMITS.maxBlocks);
+    let textLength = 0;
+    for (const block of bigDoc.blocks) {
+      if (block.type === "paragraph" || block.type === "heading") {
+        for (const run of block.text) textLength += run.text.length;
+      } else if (block.type === "blockquote") {
+        for (const paragraph of block.blocks) {
+          for (const run of paragraph.text) textLength += run.text.length;
+        }
+      }
+    }
+    expect(textLength).toBeLessThanOrEqual(ARTICLE_LIMITS.maxTextLength);
+  });
+
+  it("caps runs and marks per block", () => {
+    const manyRuns = tiptapToCanonical({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: Array.from({ length: 100 }, () => ({
+            type: "text",
+            text: "a",
+          })),
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "b",
+              marks: Array.from({ length: 40 }, () => ({ type: "bold" })),
+            },
+          ],
+        },
+      ],
+    });
+    expect(canonicalDocSchema.safeParse(manyRuns).success).toBe(true);
+    const first = manyRuns.blocks[0];
+    if (first?.type === "paragraph") {
+      expect(first.text.length).toBeLessThanOrEqual(64);
+    }
+    const second = manyRuns.blocks[1];
+    if (second?.type === "paragraph") {
+      expect(second.text[0]?.marks.length).toBeLessThanOrEqual(32);
+    }
+  });
+
+  it("keeps one level of nested lists and truncates deeper nesting", () => {
+    const oneLevel = tiptapToCanonical({
+      type: "doc",
+      content: [nestedList(2, "child paragraph")],
+    });
+    expect(canonicalDocSchema.safeParse(oneLevel).success).toBe(true);
+    const outer = oneLevel.blocks[0];
+    expect(outer?.type).toBe("bulletList");
+    if (outer?.type === "bulletList") {
+      expect(outer.items[0]?.children).toHaveLength(1);
+    }
+
+    const deep = tiptapToCanonical({
+      type: "doc",
+      content: [nestedList(6, "deep text")],
+    });
+    expect(canonicalDocSchema.safeParse(deep).success).toBe(true);
+    expect(maxListNesting(deep.blocks as NestableBlock[])).toBeLessThanOrEqual(
+      ARTICLE_LIMITS.maxDepth + 1,
+    );
+  });
+
+  it("drops disallowed wrappers but keeps inline text", () => {
+    const doc = tiptapToCanonical({
+      type: "doc",
+      content: [
+        {
+          type: "section",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "wrapped" }] },
+          ],
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "image", attrs: { src: "https://evil.test/x.png" } },
+            { type: "text", text: "kept" },
+          ],
+        },
+      ],
+    });
+    expect(doc.blocks).toHaveLength(1);
+    expect(doc.blocks[0]).toEqual({
+      type: "paragraph",
+      text: [{ text: "kept", marks: [] }],
+    });
   });
 });

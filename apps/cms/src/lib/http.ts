@@ -49,15 +49,35 @@ export function jsonError(
   );
 }
 
+const MAX_JSON_BODY_BYTES = 1_048_576;
+
 export async function parseJsonBody<T>(
   request: Request,
   schema: ZodType<T>,
 ): Promise<T> {
+  const declaredLength = request.headers.get("content-length");
+  if (
+    declaredLength !== null &&
+    Number.parseInt(declaredLength, 10) > MAX_JSON_BODY_BYTES
+  ) {
+    throw new AuthHttpError(
+      413,
+      "PAYLOAD_TOO_LARGE",
+      "Request body is too large.",
+    );
+  }
   let raw: unknown;
   try {
     raw = await request.json();
   } catch {
     throw new AuthHttpError(400, "MALFORMED_JSON", "Invalid JSON body.");
+  }
+  if (JSON.stringify(raw)?.length > MAX_JSON_BODY_BYTES * 4) {
+    throw new AuthHttpError(
+      413,
+      "PAYLOAD_TOO_LARGE",
+      "Request body is too large.",
+    );
   }
 
   const parsed = schema.safeParse(raw);
