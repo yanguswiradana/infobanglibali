@@ -1,5 +1,5 @@
 # M02 — CMS workspace
-Status: NOT STARTED. P0. Owner: development team. Dependencies: M01.
+Status: AUTHORIZED for local synthetic implementation; see ../decisions/M02_AUTHORIZATION.md. P0. Owner: development team. Dependencies: M01.
 ## Tasks
 CMS-01 accessible responsive shell/sidebar and active role indicator; CMS-02 scoped dashboard, command palette and quick actions; CMS-03 assignment list/board/calendar and notification UI with safe placeholders until services ready.
 ## Exit and acceptance

@@ -6,6 +6,7 @@ import {
   checkWorkspace,
   inspectPortalFile,
   inspectPortalManifest,
+  toPortablePath,
 } from "../scripts/check-boundaries.mjs";
 
 const workspaceRoot = process.cwd();
@@ -121,6 +122,41 @@ describe("portal package boundary", () => {
   });
   it("checks the actual portal workspace", () => {
     expect(checkWorkspace(workspaceRoot)).toEqual([]);
+  });
+
+  it("normalizes native path separators to portable forward slashes", () => {
+    const nativePath = ["packages", "inner", "src", "index.ts"].join(path.sep);
+    expect(toPortablePath(nativePath)).toBe("packages/inner/src/index.ts");
+    expect(toPortablePath("packages/inner/src/index.ts")).toBe(
+      "packages/inner/src/index.ts",
+    );
+  });
+
+  it("reports boundary violations with portable path separators", () => {
+    const manifestErrors = fixtureWorkspace(
+      'export { value } from "@ibb/inner";',
+      "export {}",
+      { "@ibb/db": "workspace:*" },
+    );
+    const sourceErrors = fixtureWorkspace(
+      'export { value } from "@ibb/inner";',
+      'export { value } from "@ibb/db/server";',
+    );
+    const errors = [...manifestErrors, ...sourceErrors];
+    expect(errors.length).toBeGreaterThan(0);
+    for (const error of errors) {
+      expect(error).not.toContain("\\");
+    }
+    expect(manifestErrors).toContain(
+      "packages/inner/package.json declares forbidden dependency @ibb/db",
+    );
+    expect(
+      sourceErrors.some((error) =>
+        error.includes(
+          "packages/inner/src/index.ts imports privileged module @ibb/db/server",
+        ),
+      ),
+    ).toBe(true);
   });
 
   it("allows public-safe shared package imports", () => {

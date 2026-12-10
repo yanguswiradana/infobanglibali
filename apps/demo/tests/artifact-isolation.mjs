@@ -72,7 +72,9 @@ for (const file of serverFiles) {
 }
 
 const publicFiles = filesUnder(path.join(appRoot, "public"))
-  .map((file) => path.relative(path.join(appRoot, "public"), file))
+  .map((file) =>
+    path.relative(path.join(appRoot, "public"), file).split(path.sep).join("/"),
+  )
   .sort();
 assert.deepEqual(publicFiles, [
   "favicon.ico",

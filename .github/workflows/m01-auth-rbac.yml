@@ -60,6 +60,8 @@ jobs:
 
       - name: Test M01 Auth and RBAC against PostgreSQL
         run: pnpm test:m01
+      - name: Check CMS workspace navigation
+        run: pnpm test:m02
 
       - name: Build portal, CMS, and worker independently
         run: >-
