@@ -210,12 +210,13 @@ describe("cross-platform spawn planning", () => {
   });
 
   it("quotes spaced batch targets and arguments for the interpreter", () => {
+    const inner = '"C:\\Program Files\\pnpm.cmd" run "my script"';
     expect(
       resolveSpawnPlan(
         "C:\\Program Files\\pnpm.cmd",
         ["run", "my script"],
         windows,
       ).args[3],
-    ).toBe("\"\"C:\\Program Files\\pnpm.cmd\" run \"my script\"\"");
+    ).toBe(`"${inner}"`);
   });
 });
