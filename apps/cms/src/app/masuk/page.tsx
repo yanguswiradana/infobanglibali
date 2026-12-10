@@ -1,3 +1,6 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { probeLoginSession, resolveLoginTarget } from "@/lib/login";
 import { SignIn } from "./sign-in";
 
 export default async function Login({
@@ -6,14 +9,19 @@ export default async function Login({
   searchParams: Promise<{ status?: string }>;
 }) {
   const { status } = await searchParams;
+  const probe = await probeLoginSession(await headers());
+  const target = resolveLoginTarget(probe);
+  if (target) redirect(target);
+  const effectiveStatus =
+    status ?? (probe === "unavailable" ? "layanan" : undefined);
   const message =
-    status === "sesi"
+    effectiveStatus === "sesi"
       ? "Masuk untuk melanjutkan. Sesi sebelumnya mungkin telah berakhir."
-      : status === "mfa"
+      : effectiveStatus === "mfa"
         ? "Masuk kembali untuk menyelesaikan verifikasi dua langkah."
-        : status === "akses"
+        : effectiveStatus === "akses"
           ? "Akun atau izin Anda tidak dapat digunakan."
-          : status === "layanan"
+          : effectiveStatus === "layanan"
             ? "Layanan CMS sementara tidak tersedia."
             : "";
   return (
