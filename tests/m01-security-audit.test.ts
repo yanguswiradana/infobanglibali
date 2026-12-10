@@ -2787,6 +2787,8 @@ describe("M01 security audit verification & regression suite", () => {
       },
     ]);
 
+    // M01 trigger catalog is scoped to M01-owned tables so additive
+    // later milestones (e.g. M03 article tables) do not alter M01 gates.
     const triggerMeta = await migratorPool.query<{
       table_name: string;
       tgname: string;
@@ -2796,25 +2798,10 @@ describe("M01 security audit verification & regression suite", () => {
       JOIN pg_class c ON c.oid = t.tgrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'private_core' AND NOT t.tgisinternal
+        AND c.relname IN ('role_grants', 'system_initialization_state', 'users')
       ORDER BY 1, 2
     `);
     expect(triggerMeta.rows).toEqual([
-      {
-        table_name: "article_revisions",
-        tgname: "article_revisions_immutable_trg",
-      },
-      {
-        table_name: "articles",
-        tgname: "articles_revision_scope_trg",
-      },
-      {
-        table_name: "revision_authors",
-        tgname: "revision_authors_immutable_trg",
-      },
-      {
-        table_name: "revision_contributors",
-        tgname: "revision_contributors_immutable_trg",
-      },
       {
         table_name: "role_grants",
         tgname: "role_grants_enforce_tier_invariants_trg",

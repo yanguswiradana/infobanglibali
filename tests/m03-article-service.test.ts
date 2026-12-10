@@ -619,6 +619,46 @@ describe("M03 article service against disposable PostgreSQL", () => {
     ).rejects.toMatchObject({ status: 403, code: "ATTRIBUTION_DENIED" });
   });
 
+  it("verifies the M03 trigger catalog and function security mode", async () => {
+    const triggers = await migratorPool.query<{
+      table_name: string;
+      tgname: string;
+    }>(`
+      SELECT c.relname AS table_name, t.tgname
+      FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'private_core' AND NOT t.tgisinternal
+        AND c.relname IN ('articles', 'article_revisions', 'revision_contributors', 'revision_authors')
+      ORDER BY 1, 2
+    `);
+    const pairs = triggers.rows.map((row) => [row.table_name, row.tgname]);
+    expect(pairs).toEqual([
+      ["article_revisions", "article_revisions_immutable_trg"],
+      ["articles", "articles_revision_scope_trg"],
+      ["revision_authors", "revision_authors_immutable_trg"],
+      ["revision_contributors", "revision_contributors_immutable_trg"],
+    ]);
+    const fns = await migratorPool.query<{
+      proname: string;
+      prosecdef: boolean;
+      owner: string;
+    }>(`
+      SELECT p.proname, p.prosecdef, r.rolname AS owner
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      JOIN pg_roles r ON r.oid = p.proowner
+      WHERE n.nspname = 'private_core' AND p.proname = 'enforce_article_revision_invariants'
+    `);
+    expect(fns.rows).toEqual([
+      {
+        proname: "enforce_article_revision_invariants",
+        prosecdef: false,
+        owner: "core_owner",
+      },
+    ]);
+  });
+
   it("denies portal, worker and DDL access to drafts", async () => {
     await expect(
       portalPool.query("SELECT id FROM private_core.articles LIMIT 1"),
