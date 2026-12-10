@@ -37,3 +37,9 @@ Scope: ART-01–ART-05 on `feature/m03-article-studio`. D024, Single-Owner, M01 
 - Attribution editing UI is read-only; API supports explicit author lists (contributor-membership enforced).
 - Physical-device and screen-reader verification remain open, as do M04+ security gates (approval independence, publish transactions, media isolation, taxonomy binding).
 - No new secrets, credentials, or network egress introduced; no production data involved.
+
+## Accelerated closeout review (2026-12-10)
+
+- Independent review found one blocking defect (NULL-profile author attribution at create), fixed in-cycle with regression coverage; all other areas passed.
+- Residual hardening backlog (non-blocking): DB trigger asserting same-article `base_revision_id` (service already enforces); read-path post-lock session recheck; contributor-UUID redaction for non-privileged readers; credentialed-URL (`user:pass@`) rejection in link policy.
+- `parseJsonBody` now enforces a 1 MiB body cap; pagination cursors are format-locked at validation, service, and client layers.

@@ -51,6 +51,17 @@ Branch `feature/m03-article-studio` from merged main `1b8436899a650207bb24fdce18
 - Regression gates on this branch: `pnpm test` 101/101, `test:m01` 20/20 (incl. RA-F01 trigger-catalog update for the 4 new M03 triggers), `test:m02` incl. updated Berita expectation, `test:database` 12/12, `test:demo` 25/25 + isolation/headers/artifacts, full `typecheck`, all four `build`s (CMS routes include new `/berita*` and `/api/v1/articles*`), `audit` (1 pre-existing low), Gitleaks 0 findings, Semgrep `p/default` 0 findings. Hosted M03 workflow added (`.github/workflows/m03-article-studio.yml`, pinned SHAs mirrored from M01); CI verification pending push.
 - SEC-05 (script/HTML/unsafe URL in blocks): rejected at schema + inert at render; verified by unit, integration and live paste tests. SEC-09 (private IP/media URL fetch): no server fetch exists; verified by code inspection + no outbound requests in tests. SEC-17 (legitimate gambling journalism): synthetic crime-report content saves and renders; no keyword lists anywhere in the stack.
 
+## Hardening lanes R01–R06 (accelerated closeout — 2026-12-10)
+
+Four parallel lanes with disjoint file ownership, reconciled at integration; no M04 implementation.
+
+- Lane A (revision integrity/attribution/ancestry/no-op): fixed duplicate `authorProfileIds` 500/422 paths (dedupe before validation), author-only changes now create a revision instead of being swallowed as no-op (author set compared, order preserved), `embargoAt` normalized to UTC instant before hashing/comparison (killed redundant autosave revisions), profile provisioning moved off the no-op path, base-revision ancestry regression test added.
+- Lane B (staff scope matrix, new `tests/m03-article-scope.test.ts`, 9 tests): staff own read/edit/history/preview, cross-owner denial, cross-desk denial, unassigned-scope empty, desk/org admin matrix, owner metadata-only, unauthenticated 401 on all routes, malformed IDs/cursors, route identity forwarding. No route/service holes found — enforcement already in service.
+- Lane C (bounded input/structural validation): control characters now rejected in all metadata fields (PostgreSQL-safe), counters capped at 2³¹−1, cursors tightened (article base64url ≤160 chars charset-locked, revision `^[1-9][0-9]*$` ≤10 chars), validator double-counting of text length and depth-budget consumption by string leaves fixed, client Tiptap mapping now emits bounded output (run/block/node budgets, depth cap).
+- Lane D (independent security review, read-only): PASS on integrity/URL policy/renderer/session regression; one BLOCKER found and fixed in-cycle — `createArticle` accepted `user_id IS NULL` profiles as authors while `saveRevision` denied them (aligned to deny; no migration, house profiles remain possible but unattributed).
+- Orchestrator follow-ups from Lane C notes: `parseJsonBody` hard body cap (1 MiB declared, post-parse guard), `decodeCursor` now requires UUID `id` + ISO `createdAt`, revision cursor rejects trailing junk (`^[1-9][0-9]*$`).
+- M01 `RA-F01` trigger catalog scoped to M01-owned tables (exactness preserved across schema growth); M03 catalog covered by its own service test.
+
 ## Deferred and residual
 
 - M04: approvals, transitions, assignment persistence/queue, scheduling, publish/outbox, corrections. M05: uploads/processing. M06: taxonomy/regions/tags binding (desk keys free-form `desk:<slug>` until then; slug collisions across desks possible by design, uniqueness is global). M07: public projection (no public draft route exists; verified portal cannot read private tables).
