@@ -54,7 +54,13 @@ Lint warning classification: the apps/demo `<a>`/`<img>` warnings are pre-existi
 
 `apps/cms/AGENTS.md` is an auto-generated Next.js file produced by `next dev` (see its header); it is not committed and is now ignored via `.gitignore` so it never becomes part of the tree.
 
-Still required: physical-device and screen-reader verification (non-blocking palette focus-restoration follow-up recorded), independent acceptance review, owner merge decision. M03+, merge and deployment remain separately authorized.
+Still required: physical-device and screen-reader verification, independent acceptance review, owner merge decision. M03+, merge and deployment remain separately authorized.
+
+## Focus restoration closeout — 2026-12-10
+
+The documented follow-up (Escape from the command palette dropped focus to `document.body`) is resolved on this branch. Root cause: the palette (`apps/cms/src/app/(workspace)/controls.tsx`, native `<dialog>` + `showModal()`) never captured the originating element, so dismissal fell back to browser default focus handling, which lands on body after the dialog's state reset. Fix: `openPalette()` records the focused control (excluding body/document), moves focus to the search input, and `onClose` restores via `resolveFocusTarget(origin, trigger)` (`apps/cms/src/lib/focus.ts`), with the trigger button as the meaningful fallback; unusable origins (detached, hidden, disabled) resolve safely to the fallback or null. An explicit Tab/Shift+Tab wrap (`trapsFocus`/`nextTrapIndex`) was added after live testing showed native dialog Tab order escaping to the page behind the modal. No navigation-focus stealing (form submit performs a full document navigation), reduced-motion behavior unchanged, no new dependencies, listeners cleaned up as before.
+
+Verified live (owner session, 1440px and 390px): button-open → search focused; Escape → trigger focused; Ctrl+K from the account control → Escape → that control focused; dismiss-button close → trigger focused; Tab wraps last→first and Shift+Tab first→last inside the modal; typed search + Enter navigates to `/audit`; three repeated open/close cycles; palette lists only role-permitted destinations (no unauthorized exposure). Automated coverage: `tests/m02-palette-focus.test.ts` (8 tests). Evidence screenshot `owner-390-palette.png` added to `docs/development/evidence/m02-qa/` and reviewed.
 
 ## Executed checks
 

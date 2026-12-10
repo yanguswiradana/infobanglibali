@@ -8,6 +8,7 @@
 - staff-1440-board.png — papan penugasan staff (Terbuka/Dikerjakan/Selesai + "Layanan penugasan belum tersedia")
 - staff-390-dashboard.png — dashboard staff 390px, mode drawer ("Menu")
 - admin-1440-audit.png — audit admin ("Belum ada aktivitas…" = filter scope org-admin, by design)
+- owner-390-palette.png — dashboard owner 390px setelah dismiss palette via Escape (fokus kembali ke pemicu; perilaku dibuktikan via snapshot/eval)
 
 Alur yang dibuktikan: login TOTP 3 peran, kode cadangan, undangan→enrolmen UI,
 palette Ctrl+K, daftar/papan/kalender, notifikasi unavailable, denial tanpa disclosure,
