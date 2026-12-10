@@ -216,6 +216,6 @@ describe("cross-platform spawn planning", () => {
         ["run", "my script"],
         windows,
       ).args[3],
-    ).toBe('"C:\\Program Files\\pnpm.cmd" run "my script"');
+    ).toBe("\"\"C:\\Program Files\\pnpm.cmd\" run \"my script\"\"");
   });
 });
