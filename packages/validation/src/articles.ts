@@ -238,3 +238,38 @@ export const articleListQuerySchema = z
 
 export const articleSchemaVersion = ARTICLE_SCHEMA_VERSION;
 export type { Block, ListItem };
+
+export const createArticleHttpSchema = createArticleSchema.omit({
+  requestId: true,
+});
+
+export const saveRevisionHttpSchema = saveRevisionSchema.omit({
+  requestId: true,
+});
+
+export const revisionListQuerySchema = z
+  .object({
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(ARTICLE_LIMITS.maxPageSize)
+      .default(ARTICLE_LIMITS.pageSize),
+    cursor: z.string().max(64).optional(),
+  })
+  .strict();
+
+export const revisionNumberParamSchema = z.coerce.number().int().min(1);
+
+export const previewQuerySchema = z
+  .object({
+    revision: revisionNumberParamSchema.optional(),
+  })
+  .strict();
+
+export const diffQuerySchema = z
+  .object({
+    from: revisionNumberParamSchema,
+    to: revisionNumberParamSchema,
+  })
+  .strict();
