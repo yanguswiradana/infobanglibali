@@ -27,7 +27,9 @@ describe("CMS navigation under D024", () => {
           : ["berita", "penugasan", "audit", "notifikasi"],
       );
     }
-    expect(destinations("owner").map((item) => item.id)).not.toContain("berita");
+    expect(destinations("owner").map((item) => item.id)).not.toContain(
+      "berita",
+    );
     expect(destinations("admin").map((item) => item.id)).toContain("berita");
     expect(destinations("staff").map((item) => item.id)).toContain("berita");
   });
