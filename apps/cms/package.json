@@ -10,6 +10,7 @@
   "dependencies": {
     "@ibb/auth": "workspace:*",
     "@ibb/config": "workspace:*",
+    "@ibb/content-renderer": "workspace:*",
     "@ibb/db": "workspace:*",
     "@ibb/domain": "workspace:*",
     "@ibb/observability": "workspace:*",

@@ -232,6 +232,82 @@ dialog li a {
   padding: 0.65rem;
   border: 1px solid var(--line);
 }
+.studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1rem;
+  align-items: start;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+.toolbar button {
+  min-height: 44px;
+}
+.editor-surface {
+  border: 1px solid var(--forest);
+  border-radius: 4px;
+  padding: 1rem;
+  min-height: 22rem;
+  background: white;
+}
+.editor-surface:focus-within {
+  outline: 3px solid #496b28;
+  outline-offset: 3px;
+}
+.editor-surface p,
+.editor-surface h1,
+.editor-surface h2,
+.editor-surface h3,
+.editor-surface ul,
+.editor-surface ol,
+.editor-surface blockquote {
+  margin: 0.6rem 0;
+}
+.editor-surface blockquote {
+  border-left: 3px solid var(--green);
+  padding-left: 0.8rem;
+}
+.article-body p,
+.article-body h1,
+.article-body h2,
+.article-body h3,
+.article-body ul,
+.article-body ol,
+.article-body blockquote {
+  margin: 0.7rem 0;
+}
+.article-body blockquote {
+  border-left: 3px solid var(--green);
+  padding-left: 0.8rem;
+}
+.diff {
+  list-style: none;
+  padding: 0;
+}
+.diff li {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.4rem;
+}
+.diff-add {
+  border-left: 4px solid var(--green);
+}
+.diff-del {
+  border-left: 4px solid #8c2f2f;
+}
+.diff-mod {
+  border-left: 4px solid var(--ink);
+}
+@media (max-width: 1100px) {
+  .studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 800px) {
   .workspace {
     display: block;

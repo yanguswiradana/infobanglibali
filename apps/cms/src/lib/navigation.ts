@@ -5,7 +5,7 @@ const modules = [
     id: "berita",
     label: "Berita",
     permission: "article.create",
-    available: false,
+    available: true,
   },
   {
     id: "tinjauan",

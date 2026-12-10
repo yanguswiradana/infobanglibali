@@ -5,7 +5,9 @@ import {
   type InlineText,
 } from "@ibb/domain";
 
-interface TiptapNode {
+export type { CanonicalBlock, CanonicalDoc };
+
+export interface TiptapNode {
   type?: string;
   attrs?: Record<string, unknown>;
   marks?: { type?: string; attrs?: Record<string, unknown> }[];
@@ -92,10 +94,13 @@ function toBlock(node: TiptapNode, depth: number): CanonicalBlock | null {
   }
 }
 
-export function tiptapToCanonical(root: TiptapNode): CanonicalDoc {
-  const content = root.type === "doc" ? (root.content ?? []) : [root];
+export function tiptapToCanonical(root: unknown): CanonicalDoc {
+  if (root === null || typeof root !== "object")
+    return { version: 1, blocks: [] };
+  const node = root as TiptapNode;
+  const content = node.type === "doc" ? (node.content ?? []) : [node];
   const blocks = content
-    .map((node) => toBlock(node, 0))
+    .map((child) => toBlock(child, 0))
     .filter((block): block is CanonicalBlock => block !== null);
   return { version: 1, blocks };
 }
@@ -159,10 +164,19 @@ function blockToTiptap(block: CanonicalBlock): TiptapNode | null {
   }
 }
 
-export function canonicalToTiptap(doc: CanonicalDoc): TiptapNode {
+export function canonicalToTiptap(doc: unknown): TiptapNode {
+  if (
+    doc === null ||
+    typeof doc !== "object" ||
+    (doc as { version?: unknown }).version !== 1 ||
+    !Array.isArray((doc as { blocks?: unknown }).blocks)
+  ) {
+    return { type: "doc", content: [] };
+  }
+  const canonical = doc as CanonicalDoc;
   return {
     type: "doc",
-    content: doc.blocks
+    content: canonical.blocks
       .map((block) => blockToTiptap(block))
       .filter((node): node is TiptapNode => node !== null),
   };
