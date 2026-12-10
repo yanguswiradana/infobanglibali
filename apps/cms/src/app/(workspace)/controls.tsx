@@ -9,6 +9,12 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { authMessage, CmsRequestError, postCms } from "@/lib/client-auth";
+import {
+  nextTrapIndex,
+  resolveFocusTarget,
+  restoreFocus,
+  trapsFocus,
+} from "@/lib/focus";
 
 type Item = { id: string; label: string; available: boolean };
 const home = { id: "", label: "Beranda", available: true };
@@ -30,6 +36,9 @@ export function WorkspaceControls({
   const drawer = useRef<HTMLDialogElement>(null);
   const palette = useRef<HTMLDialogElement>(null);
   const switcher = useRef<HTMLDialogElement>(null);
+  const paletteTrigger = useRef<HTMLButtonElement>(null);
+  const paletteSearch = useRef<HTMLInputElement>(null);
+  const paletteOrigin = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [message, setMessage] = useState("");
@@ -41,6 +50,36 @@ export function WorkspaceControls({
     item.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
+  function openPalette() {
+    const active = document.activeElement;
+    paletteOrigin.current =
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active !== document.documentElement
+        ? active
+        : null;
+    palette.current?.showModal();
+    paletteSearch.current?.focus({ preventScroll: true });
+  }
+
+  function trapPaletteTab(event: React.KeyboardEvent<HTMLDialogElement>) {
+    if (event.key !== "Tab" || !palette.current) return;
+    const items = [
+      ...palette.current.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter(
+      (element) =>
+        element instanceof HTMLElement && element.getClientRects().length > 0,
+    ) as HTMLElement[];
+    if (items.length === 0) return;
+    const activeIndex = items.indexOf(document.activeElement as HTMLElement);
+    if (!trapsFocus(items.length, activeIndex, event.shiftKey)) return;
+    event.preventDefault();
+    const next = nextTrapIndex(items.length, activeIndex, event.shiftKey);
+    if (next !== null) items[next]?.focus({ preventScroll: true });
+  }
+
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
@@ -49,7 +88,7 @@ export function WorkspaceControls({
         !document.querySelector("dialog[open]")
       ) {
         event.preventDefault();
-        palette.current?.showModal();
+        openPalette();
       }
     }
     function revalidate(event: PageTransitionEvent) {
@@ -161,7 +200,7 @@ export function WorkspaceControls({
           >
             Menu
           </button>
-          <button onClick={() => palette.current?.showModal()}>
+          <button ref={paletteTrigger} onClick={openPalette}>
             Cari menu <kbd>Ctrl+K</kbd>
           </button>
           <details>
@@ -222,9 +261,16 @@ export function WorkspaceControls({
       <dialog
         ref={palette}
         aria-labelledby="palette-title"
+        onKeyDown={trapPaletteTab}
         onClose={() => {
           setQuery("");
           setSelected(0);
+          const target = resolveFocusTarget(
+            paletteOrigin.current,
+            paletteTrigger.current,
+          );
+          paletteOrigin.current = null;
+          restoreFocus(target);
         }}
       >
         <h2 id="palette-title">Cari menu</h2>
@@ -237,6 +283,7 @@ export function WorkspaceControls({
           <label>
             Cari tujuan
             <input
+              ref={paletteSearch}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
