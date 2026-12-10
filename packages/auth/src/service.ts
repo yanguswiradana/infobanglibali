@@ -4296,10 +4296,18 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         ctx.actor.id,
         authz.actor.name,
       );
+      const baseAuthorRows = await tx
+        .select({ profileId: revisionAuthors.profileId })
+        .from(revisionAuthors)
+        .where(eq(revisionAuthors.revisionId, working.id))
+        .orderBy(asc(revisionAuthors.authorOrder));
+      const baseAuthorIds = baseAuthorRows.map((row) => row.profileId);
       const requestedAuthors =
         parsed.data.authorProfileIds.length > 0
           ? [...parsed.data.authorProfileIds].sort()
-          : [creatorProfile.id];
+          : baseAuthorIds.length > 0
+            ? baseAuthorIds
+            : [creatorProfile.id];
       if (requestedAuthors.length > 8) {
         return {
           ok: false as const,

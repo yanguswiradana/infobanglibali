@@ -57,7 +57,10 @@ export async function workspaceArticleContext(articleId: string) {
   return { context, article };
 }
 
-export async function workspaceArticleRevision(articleId: string, revisionNo?: number) {
+export async function workspaceArticleRevision(
+  articleId: string,
+  revisionNo?: number,
+) {
   const requestHeaders = await headers();
   const { authService } = getCmsRuntime();
   const context = await authService.requireAuthenticatedSession(

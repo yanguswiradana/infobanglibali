@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS private_core.article_revisions (
 CREATE INDEX IF NOT EXISTS article_revisions_article_time_idx
   ON private_core.article_revisions (article_id, revision_no DESC);
 
+ALTER TABLE private_core.articles DROP CONSTRAINT IF EXISTS articles_working_revision_fk;
+
 ALTER TABLE private_core.articles
   ADD CONSTRAINT articles_working_revision_fk
   FOREIGN KEY (working_revision_id)
