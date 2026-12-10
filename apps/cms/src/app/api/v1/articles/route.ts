@@ -35,8 +35,8 @@ export async function GET(request: Request) {
     }
     const data = await runtime.authService.listArticles(ctx, {
       limit: parsed.data.limit,
-      cursor: parsed.data.cursor,
       scope: parsed.data.scope,
+      ...(parsed.data.cursor ? { cursor: parsed.data.cursor } : {}),
     });
     return jsonSuccess(data, requestId, 200);
   });

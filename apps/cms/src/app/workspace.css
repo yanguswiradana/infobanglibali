@@ -253,6 +253,8 @@ dialog li a {
   padding: 1rem;
   min-height: 22rem;
   background: white;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .editor-surface:focus-within {
   outline: 3px solid #496b28;

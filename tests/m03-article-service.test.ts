@@ -15,7 +15,6 @@ import {
   type CmsDatabase,
 } from "../packages/db/src/server.js";
 import {
-  AuthHttpError,
   createCmsAuth,
   createM01AuthService,
   type AuthenticatedContext,

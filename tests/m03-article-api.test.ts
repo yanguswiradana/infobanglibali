@@ -302,12 +302,6 @@ describe("M03 article HTTP routes", () => {
         },
       }),
     );
-    process.stdout.write(`CREATE_STATUS ${createdRes.status}\n`);
-    if (createdRes.status !== 201) {
-      process.stdout.write(
-        `CREATE_JSON ${JSON.stringify(await createdRes.clone().json()).slice(0, 800)}\n`,
-      );
-    }
     expect(createdRes.status).toBe(201);
     expect(createdRes.headers.get("cache-control")).toContain("no-store");
     const created = (

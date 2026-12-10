@@ -114,10 +114,18 @@ export function StudioEditor({
   const [tab, setTab] = useState<"tulis" | "pratinjau" | "riwayat" | "banding">(
     "tulis",
   );
+  const [previewContent, setPreviewContent] = useState<unknown>(
+    revision.content,
+  );
+  const [previewTitle, setPreviewTitle] = useState(revision.title);
+  const [previewLabel, setPreviewLabel] = useState(
+    `Draf · Revisi ${revision.revisionNo} · ID ${String(revision.id).slice(0, 8)}…`,
+  );
   const [linkMode, setLinkMode] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [diffFrom, setDiffFrom] = useState("1");
   const [diffTo, setDiffTo] = useState(String(article.workingRevisionNo ?? 1));
+  const [historyItems, setHistoryItems] = useState(history);
   const [diff, setDiff] = useState<
     { field: string; kind: string; before?: unknown; after?: unknown }[] | null
   >(null);
@@ -157,6 +165,7 @@ export function StudioEditor({
           : [],
       }),
       editable: canEdit,
+      immediatelyRender: false,
       editorProps: {
         attributes: {
           class: "editor-surface",
@@ -192,9 +201,14 @@ export function StudioEditor({
     window.addEventListener("beforeunload", guard);
     return () => {
       window.removeEventListener("beforeunload", guard);
-      if (timer.current) clearTimeout(timer.current);
     };
   }, [status]);
+
+  useEffect(() => {
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
 
   async function save(manual: boolean) {
     if (!editor || !canEdit || status === "saving") return;
@@ -240,6 +254,20 @@ export function StudioEditor({
       setBaseRevisionId(saved.id);
       setVersion(saved.version);
       setWorkingNo(saved.revisionNo);
+      setPreviewContent(content);
+      setPreviewTitle(title);
+      setPreviewLabel(
+        `Draf · Revisi ${saved.revisionNo} · ID ${String(saved.id).slice(0, 8)}…`,
+      );
+      setDiffTo(String(saved.revisionNo));
+      try {
+        const fresh = await api<{ items: RevisionSummary[] }>(
+          `/api/v1/articles/${article.id}/revisions?limit=20`,
+        );
+        setHistoryItems(fresh.items);
+      } catch {
+        /* Riwayat akan dimuat ulang saat halaman dibuka kembali. */
+      }
       setSavedAt(
         new Date().toLocaleTimeString("id-ID", { timeZone: "Asia/Makassar" }),
       );
@@ -327,6 +355,20 @@ export function StudioEditor({
       );
     } catch (error) {
       setMessage(authMessage(error, "Tidak dapat memperbarui basis."));
+    }
+  }
+
+  async function previewRevision(revisionNo: number) {
+    try {
+      const data = await api<RevisionDetail>(
+        `/api/v1/articles/${article.id}/preview?revision=${revisionNo}`,
+      );
+      setPreviewContent(data.content);
+      setPreviewTitle(data.title);
+      setPreviewLabel(`Draf · Revisi ${data.revisionNo} (arsip)`);
+      setTab("pratinjau");
+    } catch (error) {
+      setMessage(authMessage(error, "Pratinjau revisi tidak dapat dimuat."));
     }
   }
 
@@ -665,19 +707,17 @@ export function StudioEditor({
         <section className="panel" aria-label="Pratinjau terlindungi">
           <h2>Pratinjau terlindungi</h2>
           <p>
-            <small>
-              Draf · Revisi {revision.revisionNo} · ID {revision.id.slice(0, 8)}
-              …
-            </small>
+            <small>{previewLabel}</small>
           </p>
+          <h3>{previewTitle}</h3>
           <ArticleBody
             doc={{
               version: 1,
               blocks: Array.isArray(
-                (revision.content as { blocks?: unknown })?.blocks,
+                (previewContent as { blocks?: unknown })?.blocks,
               )
                 ? (
-                    revision.content as {
+                    previewContent as {
                       blocks: CanonicalBlock[];
                     }
                   ).blocks
@@ -691,7 +731,7 @@ export function StudioEditor({
         <section className="panel">
           <h2>Riwayat revisi</h2>
           <ul>
-            {history.map((item) => (
+            {historyItems.map((item) => (
               <li key={item.id}>
                 Revisi {item.revisionNo} ·{" "}
                 {new Intl.DateTimeFormat("id-ID", {
@@ -699,7 +739,13 @@ export function StudioEditor({
                   dateStyle: "medium",
                   timeStyle: "short",
                 }).format(new Date(item.createdAt))}{" "}
-                WITA · {item.title}
+                WITA · {item.title}{" "}
+                <button
+                  type="button"
+                  onClick={() => void previewRevision(item.revisionNo)}
+                >
+                  Pratinjau
+                </button>
               </li>
             ))}
           </ul>

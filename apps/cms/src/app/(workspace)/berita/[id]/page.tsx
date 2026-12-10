@@ -28,7 +28,8 @@ export default async function EditArticle({
     return (
       <>
         <p>
-          <a href="/">Beranda</a> / <a href="/berita">Berita</a> / {article.slug}
+          <a href="/">Beranda</a> / <a href="/berita">Berita</a> /{" "}
+          {article.slug}
         </p>
         <StudioEditor
           article={article}

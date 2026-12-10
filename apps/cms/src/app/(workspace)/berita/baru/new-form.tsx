@@ -19,9 +19,12 @@ export function NewArticleForm() {
         title: String(fields.get("title") ?? "").trim(),
         summary: String(fields.get("summary") ?? "").trim(),
         articleType: String(fields.get("type") ?? "news"),
-      })) as { id: string };
-      if (!created.id) throw new CmsRequestError("NO_ID", 500);
-      location.assign(`/berita/${created.id}`);
+      })) as { data?: { id?: unknown } };
+      const id = created.data?.id;
+      if (typeof id !== "string" || id.length === 0) {
+        throw new CmsRequestError("NO_ID", 500);
+      }
+      location.assign(`/berita/${id}`);
     } catch (error) {
       setMessage(
         authMessage(

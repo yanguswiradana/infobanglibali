@@ -1,0 +1,106 @@
+name: M03 Article Studio
+
+on:
+  push:
+    branches:
+      - feature/m03-article-studio
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m03-article-studio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  m03-article-studio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 12.25.1
+          run-install: false
+
+      - name: Generate disposable local credentials
+        run: pnpm local:setup
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --strict-peer-dependencies
+
+      - name: Start local PostgreSQL and S3Mock
+        run: pnpm local:up
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Test package boundaries
+        run: pnpm test
+
+      - name: Test M01 Auth and RBAC against PostgreSQL
+        run: pnpm test:m01
+
+      - name: Check CMS workspace navigation
+        run: pnpm test:m02
+
+      - name: Test M03 Article Studio against PostgreSQL
+        run: pnpm test:m03
+
+      - name: Test database privileges
+        run: pnpm test:database
+
+      - name: Test demo isolation
+        run: pnpm check:demo-isolation
+
+      - name: Test demo
+        run: pnpm test:demo
+
+      - name: Build portal, CMS and worker independently
+        run: >-
+          NEXT_TELEMETRY_DISABLED=1 pnpm --filter @ibb/portal... build &&
+          NEXT_TELEMETRY_DISABLED=1 pnpm --filter @ibb/cms... build &&
+          pnpm --filter @ibb/worker... build
+
+      - name: Audit locked dependencies
+        run: pnpm audit --audit-level high
+
+      - name: Scan repository history for secrets
+        run: >-
+          docker run --rm
+          --volume "${GITHUB_WORKSPACE}:/repo:ro"
+          --workdir /repo
+          ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --no-banner --exit-code 1 .
+
+      - name: Run Semgrep Community Edition
+        run: >-
+          docker run --rm
+          --volume "${GITHUB_WORKSPACE}:/src:ro"
+          --workdir /src
+          semgrep/semgrep@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0
+          semgrep scan --config p/default --error --metrics off
+
+      - name: Stop local services
+        if: always()
+        run: pnpm local:down

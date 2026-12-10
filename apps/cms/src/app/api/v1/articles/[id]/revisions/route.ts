@@ -67,7 +67,7 @@ export async function GET(
     }
     const data = await runtime.authService.listRevisions(ctx, articleId, {
       limit: parsed.data.limit,
-      cursor: parsed.data.cursor,
+      ...(parsed.data.cursor ? { cursor: parsed.data.cursor } : {}),
     });
     return jsonSuccess(data, requestId, 200);
   });
