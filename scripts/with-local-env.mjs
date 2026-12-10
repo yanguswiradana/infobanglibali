@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { extname, isAbsolute, join, resolve } from "node:path";
+import path, { extname, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   assertAuthorizedScopeCommand,
@@ -42,7 +42,7 @@ function hasExtension(command) {
   return extname(command).length > 0;
 }
 
-function resolveCommandOnPath(command, environment, cwd, fileExists) {
+function resolveCommandOnPath(command, environment, cwd, fileExists, pathImpl) {
   const pathValue = environment.PATH ?? environment.Path ?? "";
   const extensions = (
     environment.PATHEXT ?? defaultWindowsPathExtensions.join(";")
@@ -52,16 +52,22 @@ function resolveCommandOnPath(command, environment, cwd, fileExists) {
     .filter((extension) => extension.length > 0);
 
   const candidatesFor = (directory) => {
-    const base = isAbsolute(command) ? command : join(directory, command);
+    const base = pathImpl.isAbsolute(command)
+      ? command
+      : pathImpl.join(directory, command);
     return extensions.map((extension) => `${base}${extension}`);
   };
 
-  if (command.includes("/") || command.includes("\\") || isAbsolute(command)) {
+  if (
+    command.includes("/") ||
+    command.includes("\\") ||
+    pathImpl.isAbsolute(command)
+  ) {
     const [candidate] = candidatesFor(cwd);
     return candidate && fileExists(candidate) ? candidate : undefined;
   }
 
-  for (const directory of pathValue.split(";")) {
+  for (const directory of pathValue.split(pathImpl.delimiter)) {
     if (directory.length === 0) continue;
     for (const candidate of candidatesFor(directory)) {
       if (fileExists(candidate)) return candidate;
@@ -109,11 +115,13 @@ export function resolveSpawnPlan(
     return batchSpawnPlan(command, args, environment);
 
   if (!hasExtension(command)) {
+    const pathImpl = platform === "win32" ? win32 : path;
     const resolved = resolveCommandOnPath(
       command,
       environment,
       cwd,
       fileExists,
+      pathImpl,
     );
     if (resolved && isBatchCommand(resolved)) {
       return batchSpawnPlan(resolved, args, environment);
