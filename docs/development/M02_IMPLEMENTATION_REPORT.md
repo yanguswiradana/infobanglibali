@@ -20,6 +20,42 @@ The UI copies the verified local demo logo as a presentation asset and retains b
 
 Collect real browser sign-in, MFA enrollment with secrets excluded, Owner/Admin/Staff dashboards, role switching, mobile drawer, palette, assignments, calendar, notifications and access denial. Index screenshots by role and viewport. Exercise expired and revoked sessions, stale tabs, back navigation, focus, responsive widths and assistive technology. Screenshots and authenticated browser acceptance are pending.
 
+## Windows closeout verification — 2026-12-10
+
+Verified on `feature/m02-cms-workspace` with a fresh disposable environment (Node 26.15.0 as a recorded deviation from the pinned 26.14.0, pnpm 12.25.1, PostgreSQL 18.7, disposable S3Mock, existing `.env.local` reused). M02 QA issues M02-QA01 through M02-QA04 were remediated in this pass; M03 remains out of scope.
+
+| Gate | Command | Outcome |
+|---|---|---|
+| Frozen install | `pnpm install --frozen-lockfile --strict-peer-dependencies` | pass (lockfile OK; engine warning for Node 26.15.0) |
+| Format / diff | `pnpm format:check`; `git diff --check` | pass after `prettier --write` on touched files |
+| Lint | `pnpm lint` | 0 errors, 28 warnings (see classification below) |
+| Typecheck | `pnpm typecheck` | pass (packages, portal, worker, demo, cms) |
+| Foundation | `pnpm test` | 101/101 (boundaries 70 incl. 2 new portability tests, local-env-scope, workspace-typecheck) |
+| M01 auth/RBAC | `pnpm test:m01` | 20/20 (6 domain + 1 RBAC + 13 security-audit, incl. F01 race fix, no unhandled rejections) |
+| DB privileges | `pnpm test:database` | 12/12; regenerated `docs/development/evidence/M00_DATABASE_EVIDENCE.json` (verifiedAt 2026-12-10; `cms_runtime` `can_use` on `audit` now true under the applied M01 migration) |
+| M02 navigation + login redirect | `vitest run tests/m02-navigation.test.ts tests/m02-login-redirect.test.ts` | 2/2 + 5/5 |
+| Demo | `pnpm test:demo` (25/25), `check:demo-isolation`, `test:demo-headers` (8 routes, 5 assets), `test:demo-artifact` (6 traces, 1501 refs, 9 assets; Windows separator fix) | pass |
+| Builds | `pnpm build` (packages, demo, portal, worker, cms) | pass; CMS routes `/` and `/[section]` dynamic as before |
+| Audit | `pnpm audit --audit-level high` | pass; 1 pre-existing low dev-only advisory (`minimatch`) |
+| Secrets | Gitleaks v8.28.0 over 224 commits | 0 leaks |
+| SAST | Semgrep 1.189.0 `p/default`, 213 rules over apps/packages/scripts/tests/infra (113 files) | 0 findings, 0 errors |
+
+Browser evidence (three isolated sessions, synthetic accounts, screenshots in `docs/development/evidence/m02-qa/` with `INDEX.md`, reviewed for secrets): TOTP login for all roles, Admin backup-code login, Owner invitation accepted via UI through TOTP enrollment to a staff workspace, palette search/filter/navigation, assignment list/board/calendar with service-unavailable placeholders and no fixture records, notification unavailable state, denial without disclosure for direct URLs, drawer open/close/Escape at 390/768px, sidebar at 1024/1280/1440px, no horizontal overflow at 320/390/768/1024/1280/1440px, reduced-motion without errors, logout, back-after-logout and revocation redirects to `/masuk?status=sesi`, authenticated `/masuk` redirecting to `/`, login error announced via `role=status` without backend detail, security headers re-verified live, and a clean application console.
+
+M02-QA01 (hosted M01 failure `48313415049`): the `STEP_UP_REQUIRED` unhandled rejection was a test-code race in `tests/m01-security-audit.test.ts` F01 §2 — two concurrently rejecting promises awaited sequentially, so the second rejection fired before its handler attached. No product defect: post-lock fresh-timestamp step-up revalidation, the 5-minute window, 403 mapping and denied-audit writes are preserved. Fixed with `Promise.allSettled` plus assertion on both settled reasons. Unrelated to Windows path separators (CI runs Ubuntu).
+
+M02-QA02: `scripts/check-boundaries.mjs` error messages now use portable forward-slash paths (detection logic untouched); 5 Windows failures fixed, 86/86 pre-existing assertions pass plus 2 new portability tests.
+
+M02-QA03: `scripts/with-local-env.mjs` now spawns Windows `.cmd`/`.bat` shims via `ComSpec /d /s /c` with `CommandLineToArgvW`-compatible quoting; POSIX direct spawn unchanged, no `shell: true`, scope filtering and exit/signal handling preserved. Verified live (`pnpm.cmd --version`, scoped `node -e`) plus quoting unit tests; the temporary external launcher is removed from the workflow.
+
+M02-QA04: `/masuk` probes the session server-side — a fully authenticated session redirects to `/`; MFA challenge/enrollment stays; expired/revoked/inactive sessions render the login form; a down auth service renders the truthful unavailable message. No return URLs, no open redirect, no loop (`/` and `/masuk` require opposite session states). Covered by `tests/m02-login-redirect.test.ts`.
+
+Lint warning classification: the apps/demo `<a>`/`<img>` warnings are pre-existing. The M02 (apps/cms) warnings are acknowledged intent — plain `<a>` navigation performs full document requests so every workspace navigation rechecks the live session with no prefetch, and `<img>` serves the self-hosted static logo asset. No security, correctness or accessibility warning was ignored; no errors.
+
+`apps/cms/AGENTS.md` is an auto-generated Next.js file produced by `next dev` (see its header); it is not committed and is now ignored via `.gitignore` so it never becomes part of the tree.
+
+Still required: physical-device and screen-reader verification (non-blocking palette focus-restoration follow-up recorded), independent acceptance review, owner merge decision. M03+, merge and deployment remain separately authorized.
+
 ## Executed checks
 
 In a fresh detached worktree on implementation commit `0afed77`, with Node 26.14.0 and pnpm 12.25.1, frozen strict installation, format, workspace typecheck, M02 unit tests (2), foundation tests (86), demo tests (25), demo isolation, all four independent builds, demo headers (8 routes and 5 assets), demo artifact isolation and high-severity dependency audit passed. The audit reported one low-severity advisory. Lint in the development checkout exited successfully with warnings for plain links and local images. The CMS build classified both workspace routes as dynamic.
