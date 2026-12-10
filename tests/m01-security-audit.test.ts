@@ -2800,6 +2800,22 @@ describe("M01 security audit verification & regression suite", () => {
     `);
     expect(triggerMeta.rows).toEqual([
       {
+        table_name: "article_revisions",
+        tgname: "article_revisions_immutable_trg",
+      },
+      {
+        table_name: "articles",
+        tgname: "articles_revision_scope_trg",
+      },
+      {
+        table_name: "revision_authors",
+        tgname: "revision_authors_immutable_trg",
+      },
+      {
+        table_name: "revision_contributors",
+        tgname: "revision_contributors_immutable_trg",
+      },
+      {
         table_name: "role_grants",
         tgname: "role_grants_enforce_tier_invariants_trg",
       },
