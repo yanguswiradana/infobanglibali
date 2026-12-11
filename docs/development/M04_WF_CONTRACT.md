@@ -31,8 +31,9 @@ eligibility path (Lane B implements, C/D consume — no local re-implementation)
   state `active|cancelled|executed|blocked|failed`, lease_owner text NULL,
   lease_expires_at timestamptz NULL, attempt_count int default 0,
   last_error text NULL, created/updated)
-  + `worker_publisher` GRANTs for lease claim (UPDATE on the lease columns
-  only) — Lane C defines these; execution allowed iff server `now() >=
+  + `worker_publisher` GRANTs for lease claim (UPDATE on exactly
+  `state`, `lease_owner`, `lease_expires_at`, `attempt_count`, `last_error`)
+  — Lane C defines these; execution allowed iff server `now() >=
   embargo_at` (equality passes),
   `emergency_controls` (scope_key PK, frozen bool, freeze_epoch bigint,
   frozen_by_user_id, frozen_at, reason),
@@ -50,8 +51,11 @@ eligibility path (Lane B implements, C/D consume — no local re-implementation)
   ONLY — never real projection tables),
   `outbox` (id, aggregate_type, aggregate_id, event_type, payload jsonb,
   idempotency_key UNIQUE, claimed_by NULL, claimed_until NULL, attempts,
-  created_at) + `worker_publisher` GRANTs for event/outbox/projection writes
-  (Lane D defines these; explicit denial matrix in wf05 suite).
+  created_at). Publish GRANTs (Lane D defines both): `cms_runtime` gets
+  INSERT on publication_events/corrections/withdrawals/outbox + UPDATE on
+  articles pointer/state columns (manual publish path); `worker_publisher`
+  gets lease-column UPDATEs (008) + the same publish writes (scheduled path);
+  explicit per-identity denial matrix asserted in wf05 suite.
   Migration 009 ALSO removes the M03 draft-only blockers by explicit
   constraint name (verify in 003 first): the `publication_state='draft'`
   enforcement and the `published_revision_id IS NULL` enforcement, so
@@ -82,10 +86,11 @@ Migration apply order in tests: 001→…→009.
   new working revision resets to DRAFT; approvals bound to older revisions go
   stale automatically since approval binds exact revision_id+digest).
 - `packages/auth/src/workflow-approvals.ts` (Lane B): eligibility
-  (risk policy `m04-approval/1` below), record approval, stage completion,
-  revocation of approvals when a newer revision is created (mark
-  superseded — approvals table is append-only per exact revision; eligibility
-  is computed, not stored).
+  (risk policy `m04-approval/1` below), record approval, stage completion.
+  Approvals are never updated or deleted: an approval bound to a non-working
+  revision is considered superseded by exact-revision binding (computed as
+  `approval.revision_id != articles.working_revision_id`); eligibility is
+  computed, not stored.
 - `packages/auth/src/workflow-schedules.ts` (Lane C): create/cancel/list,
   `runDueSchedules(now, workerIdentity)` (lease claim via outbox-style claim
   columns, bounded attempts, revalidation cascade §4, never Staff cookie).
@@ -109,8 +114,7 @@ Migration apply order in tests: 001→…→009.
 - Universal guards: approver holds live `article.approve.*` grant in scope;
   the Owner role ALONE (active Owner grant, no eligible admin/staff grant)
   cannot approve — explicit server rule + test (Lane B); approver ≠ any
-  manifest contributor/author (immutable user_id, survives role-switch);
-  approver ≠ any manifest contributor/author (immutable user_id, survives
+  manifest contributor/author (immutable user_id, survives
   role-switch — SEC-06); no self-approval; no duplicate identity across
   stages; revision must pass `requireSealedRevision`; grant live at decision
   time; risk flags server-derived (client `riskTier` ignored → downgrade
@@ -147,14 +151,19 @@ Idempotency-Key + CSRF/Origin + safe errors)
   duplicate, stale, stale-policy-version, cross-desk, Owner-grant denial,
   revoked, downgrade, understaffed) PLUS positive paths (standard 1-approval
   acceptance; high 2-distinct + factsVerified acceptance).
-- C: `tests/m04-wf04-schedule-freeze.test.ts` (SEC-07: premature/frozen/revoked/
-  stale/duplicate/lease-retry/freeze-race/stale-unfreeze)
+- C: `tests/m04-wf04-schedule-freeze.test.ts` (SEC-07: premature, embargo
+  boundary `now-1s` deny + equality pass, frozen/revoked/
+  stale/duplicate/single-worker bounded retry/freeze-race/stale-unfreeze)
 - D: `tests/m04-wf05-publish.test.ts` (idempotent replay, conflicting payload,
-  rollback atomicity incl. outbox atomicity, worker privilege isolation with
-  distinct runtime identities, portal denial),
+  rollback atomicity incl. outbox atomicity, per-identity grant matrix
+  [manual publish executes as `cms_runtime` (scoped event/outbox/projection
+  writes + pointer/state update); scheduled execution executes as
+  `worker_publisher` (lease columns + same publish writes); explicit denials
+  for Staff cookie, portal, and cross-identity writes], portal denial),
   `tests/m04-wf06-correct.test.ts` (correction/withdrawal audit assertions)
 - E: concurrency (freeze-vs-publish race, concurrent publication worker-vs-
-  manual, lease/retry; barriers + rejection handlers attached first) +
+  manual, concurrent lease claim across distinct identities; barriers +
+  rejection handlers attached first) +
   SEC-16 synthetic slice: detection point = publish/schedule revalidation
   comparing stored `synthetic_projection.sealed_digest` vs live manifest;
   unexpected change → fail closed, block publish, emit redacted
