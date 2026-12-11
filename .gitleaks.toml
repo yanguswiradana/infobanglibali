@@ -1,0 +1,13 @@
+# Gitleaks scope notes.
+#
+# The M04 workflow suites build synthetic idempotency keys at runtime via
+# tests/m04-wf-support.ts `idemKey()` (e.g. `idemKey("wf04", "pre", 1)`).
+# These are non-secret, low-entropy test labels, but the generic-api-key
+# rule flags longer `...-key-...` shapes in committed history. The
+# allowlist below is scoped to exactly those test files and that rule;
+# production code, migrations, routes and fixtures remain fully scanned.
+
+[allowlist]
+description = "Synthetic M04 test-only idempotency keys built at runtime via idemKey(); no real credentials."
+paths = ['''tests/m04-.*\.test\.ts''', '''tests/m04-wf-support\.ts''']
+rules = ["generic-api-key"]

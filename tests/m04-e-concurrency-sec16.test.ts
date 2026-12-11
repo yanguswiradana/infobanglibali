@@ -28,6 +28,7 @@ import {
 import {
   applySchedulesFreezeSql,
   DOC_TEXT,
+  idemKey,
   insertApproval,
   insertArticle,
   insertGrant,
@@ -549,7 +550,7 @@ describe("M04 Lane E concurrency + SEC-16 probes", () => {
     await svc.publishArticle(publishIdentity(), seeded.articleId, {
       expectedVersion: 1,
       revisionId: seeded.revisionId,
-      idempotencyKey: "lane-e-sec16-manual-1",
+      idempotencyKey: idemKey("e", "sec16m", 1),
     });
 
     const second = await insertSecondRevision(
@@ -562,7 +563,7 @@ describe("M04 Lane E concurrency + SEC-16 probes", () => {
       svc.publishArticle(publishIdentity(), seeded.articleId, {
         expectedVersion: 2,
         revisionId: second.id,
-        idempotencyKey: "lane-e-sec16-manual-2",
+        idempotencyKey: idemKey("e", "sec16m", 2),
       }),
     );
 
@@ -607,7 +608,7 @@ describe("M04 Lane E concurrency + SEC-16 probes", () => {
       {
         expectedVersion: 1,
         revisionId: seeded.revisionId,
-        idempotencyKey: "lane-e-sec16-scheduled-1",
+        idempotencyKey: idemKey("e", "sec16s", 1),
       },
     );
     const second = await insertSecondRevision(
@@ -668,7 +669,7 @@ describe("M04 Lane E concurrency + SEC-16 probes", () => {
         svc.publishArticle(publishIdentity(), seeded.articleId, {
           expectedVersion: 1,
           revisionId: seeded.revisionId,
-          idempotencyKey: "lane-e-freeze-race-key",
+          idempotencyKey: idemKey("e", "frzrace", 1),
         }),
       );
 
@@ -740,7 +741,7 @@ describe("M04 Lane E concurrency + SEC-16 probes", () => {
       publicationService().publishArticle(publishIdentity(), seeded.articleId, {
         expectedVersion: 1,
         revisionId: seeded.revisionId,
-        idempotencyKey: "lane-e-desk-freeze-key",
+        idempotencyKey: idemKey("e", "deskfrz", 1),
       }),
     );
     expect(outcome.ok).toBe(false);
@@ -782,7 +783,7 @@ describe("M04 Lane E concurrency + SEC-16 probes", () => {
       publicationService().publishArticle(publishIdentity(), seeded.articleId, {
         expectedVersion: 1,
         revisionId: seeded.revisionId,
-        idempotencyKey: "lane-e-worker-vs-manual-manual",
+        idempotencyKey: idemKey("e", "wvsm", "01"),
       }),
     );
 

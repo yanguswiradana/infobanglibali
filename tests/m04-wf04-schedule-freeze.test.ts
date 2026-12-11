@@ -13,6 +13,7 @@ import {
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
+import { idemKey } from "./m04-wf-support.js";
 import {
   approveUnfreeze,
   cancelSchedule,
@@ -555,7 +556,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       {
         revisionId: seeded.revisionId,
         runAt,
-        idempotencyKey: "idem-wf04-create-0001",
+        idempotencyKey: idemKey("wf04", "create", 1),
       },
       { mediaTaxonomy: allowMedia },
     );
@@ -578,7 +579,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       {
         revisionId: seeded.revisionId,
         runAt,
-        idempotencyKey: "idem-wf04-create-0001",
+        idempotencyKey: idemKey("wf04", "create", 1),
       },
       { mediaTaxonomy: allowMedia },
     );
@@ -593,7 +594,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
         {
           revisionId: seeded.revisionId,
           runAt,
-          idempotencyKey: "idem-wf04-create-0002",
+          idempotencyKey: idemKey("wf04", "create", 2),
         },
         { mediaTaxonomy: allowMedia },
       ),
@@ -607,7 +608,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
         {
           revisionId: seeded.revisionId,
           runAt,
-          idempotencyKey: "idem-wf04-create-0001",
+          idempotencyKey: idemKey("wf04", "create", 1),
         },
         { mediaTaxonomy: allowMedia },
       ),
@@ -642,7 +643,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
         {
           revisionId: seeded.revisionId,
           runAt: new Date(BASE.getTime() - 1_000),
-          idempotencyKey: "idem-wf04-premature-1",
+          idempotencyKey: idemKey("wf04", "pre", 1),
         },
         { mediaTaxonomy: allowMedia },
       ),
@@ -656,7 +657,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
         {
           revisionId: seeded.revisionId,
           runAt: new Date(BASE.getTime() + 60_000),
-          idempotencyKey: "idem-wf04-early-1",
+          idempotencyKey: idemKey("wf04", "early", 1),
         },
         { mediaTaxonomy: allowMedia },
       ),
@@ -670,7 +671,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       {
         revisionId: seeded.revisionId,
         runAt: new Date(BASE.getTime() + 120_000),
-        idempotencyKey: "idem-wf04-embargo-eq-1",
+        idempotencyKey: idemKey("wf04", "embeq", 1),
       },
       { mediaTaxonomy: allowMedia },
     );
@@ -690,7 +691,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       ...seeded,
       runAt: new Date(embargoAt.getTime() - 10_000),
       requester: adminRequester,
-      idempotencyKey: "raw-wf04-embargo-exec",
+      idempotencyKey: idemKey("wf04", "embex", 1),
     });
 
     const denied = await runDueSchedules(
@@ -733,7 +734,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       {
         revisionId: seeded.revisionId,
         runAt,
-        idempotencyKey: "idem-wf04-revoked-1",
+        idempotencyKey: idemKey("wf04", "rev", 1),
       },
       { mediaTaxonomy: allowMedia },
     );
@@ -764,7 +765,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       runAt: new Date(BASE.getTime() + 60_000),
       requester: adminApprover,
       policyVersion: "m04-approval/0",
-      idempotencyKey: "raw-wf04-stale-policy",
+      idempotencyKey: idemKey("wf04", "stpol", 1),
     });
     const stale = await runDueSchedules(
       workerDb,
@@ -784,7 +785,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       ...revokedSeed,
       runAt: new Date(BASE.getTime() + 60_000),
       requester: adminRequester,
-      idempotencyKey: "raw-wf04-approver-revoked",
+      idempotencyKey: idemKey("wf04", "apprev", 1),
     });
     await sqlAsOwner(
       `UPDATE private_core.role_grants SET revoked_at = now(), updated_at = now()
@@ -811,7 +812,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       ...staleSeed,
       runAt: new Date(BASE.getTime() + 60_000),
       requester: adminRequester,
-      idempotencyKey: "raw-wf04-stale-digest",
+      idempotencyKey: idemKey("wf04", "stdig", 1),
     });
     // Simulate out-of-band tampering with the sealed digest (the DB
     // immutability trigger blocks ordinary updates).
@@ -857,7 +858,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       {
         revisionId: seeded.revisionId,
         runAt: new Date(BASE.getTime() + 60_000),
-        idempotencyKey: "idem-wf04-retry-1",
+        idempotencyKey: idemKey("wf04", "retry", 1),
       },
       { mediaTaxonomy: allowMedia },
     );
@@ -904,7 +905,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       ...seeded,
       runAt: new Date(BASE.getTime() + 60_000),
       requester: adminRequester,
-      idempotencyKey: "raw-wf04-lost-lease",
+      idempotencyKey: idemKey("wf04", "lost", 1),
     });
     await sqlAsOwner(
       `UPDATE private_core.publication_schedules
@@ -945,7 +946,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       ...seeded,
       runAt: new Date(BASE.getTime() + 60_000),
       requester: adminRequester,
-      idempotencyKey: "raw-wf04-lease-takeover",
+      idempotencyKey: idemKey("wf04", "take", 1),
     });
     await sqlAsOwner(
       `UPDATE private_core.publication_schedules
@@ -1017,7 +1018,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       ...seeded,
       runAt: new Date(BASE.getTime() + 60_000),
       requester: adminRequester,
-      idempotencyKey: "raw-wf04-max-attempts",
+      idempotencyKey: idemKey("wf04", "maxatt", 1),
     });
     await sqlAsOwner(
       "UPDATE private_core.publication_schedules SET attempt_count = 4 WHERE id = $1",
@@ -1050,7 +1051,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       {
         revisionId: seeded.revisionId,
         runAt: new Date(BASE.getTime() + 60_000),
-        idempotencyKey: "idem-wf04-cancel-1",
+        idempotencyKey: idemKey("wf04", "cancel", 1),
       },
       { mediaTaxonomy: allowMedia },
     );
@@ -1096,7 +1097,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       {
         revisionId: seeded.revisionId,
         runAt: new Date(BASE.getTime() + 60_000),
-        idempotencyKey: "idem-wf04-projection-integrity",
+        idempotencyKey: idemKey("wf04", "projint", 1),
       },
       { mediaTaxonomy: allowMedia },
     );
@@ -1155,7 +1156,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       {
         revisionId: seeded.revisionId,
         runAt: new Date(BASE.getTime() + 60_000),
-        idempotencyKey: "idem-wf04-freeze-1",
+        idempotencyKey: idemKey("wf04", "frz", 1),
       },
       { mediaTaxonomy: allowMedia },
     );
@@ -1217,7 +1218,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
         {
           revisionId: seeded.revisionId,
           runAt: new Date(BASE.getTime() + 60_000),
-          idempotencyKey: "idem-wf04-missing-control",
+          idempotencyKey: idemKey("wf04", "miss", 1),
         },
         { mediaTaxonomy: allowMedia },
       ),
@@ -1269,7 +1270,7 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
       ...seeded,
       runAt: new Date(BASE.getTime() + 60_000),
       requester: adminRequester,
-      idempotencyKey: "raw-wf04-privileges",
+      idempotencyKey: idemKey("wf04", "priv", 1),
     });
     const before = await sqlAsOwner<{ updated_at: Date }>(
       "SELECT updated_at FROM private_core.publication_schedules WHERE id = $1",

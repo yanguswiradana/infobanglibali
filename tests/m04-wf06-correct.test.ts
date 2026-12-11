@@ -23,6 +23,7 @@ import {
 } from "../packages/auth/src/server.js";
 import {
   applySchedulesFreezeSql,
+  idemKey,
   insertApproval,
   insertArticle,
   insertGrant,
@@ -362,7 +363,7 @@ describe("M04 WF-06 with withdrawal and corrections", () => {
       expectedVersion: Number(before.version),
       reason: "Faktual tidak akurat",
       noticeText: "Artikel ditarik pada 11 Desember 2026.",
-      idempotencyKey: "wf06-withdraw-key-01",
+      idempotencyKey: idemKey("wf06", "wd", 1),
     });
     expect(result.toState).toBe("withdrawn");
 
@@ -439,7 +440,7 @@ describe("M04 WF-06 with withdrawal and corrections", () => {
       expectedVersion: Number(before.version),
       reason: "Faktual tidak akurat",
       noticeText: "Artikel ditarik pada 11 Desember 2026.",
-      idempotencyKey: "wf06-withdraw-key-01",
+      idempotencyKey: idemKey("wf06", "wd", 1),
     });
     expect(replay.replay).toBe(true);
     expect(
@@ -518,7 +519,7 @@ describe("M04 WF-06 with withdrawal and corrections", () => {
       service().publishArticle(id, seeded.articleId, {
         expectedVersion: Number(after.version),
         revisionId: correction.revisionId,
-        idempotencyKey: "wf06-correction-unapproved",
+        idempotencyKey: idemKey("wf06", "corr", 0),
       }),
     ).rejects.toMatchObject({ code: "APPROVAL_INCOMPLETE" });
 
@@ -573,7 +574,7 @@ describe("M04 WF-06 with withdrawal and corrections", () => {
       service().publishArticle(id, seeded.articleId, {
         expectedVersion: Number(article.version),
         revisionId: correction.revisionId,
-        idempotencyKey: "wf06-highrisk-incomplete",
+        idempotencyKey: idemKey("wf06", "hr", 0),
       }),
     ).rejects.toMatchObject({ code: "APPROVAL_INCOMPLETE" });
 
@@ -596,7 +597,7 @@ describe("M04 WF-06 with withdrawal and corrections", () => {
     const result = await service().publishArticle(id, seeded.articleId, {
       expectedVersion: Number(article.version),
       revisionId: correction.revisionId,
-      idempotencyKey: "wf06-highrisk-publish-2",
+      idempotencyKey: idemKey("wf06", "hr", 2),
     });
     expect(result.revisionId).toBe(correction.revisionId);
 

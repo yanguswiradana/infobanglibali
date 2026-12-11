@@ -22,6 +22,7 @@ import {
 } from "../packages/auth/src/server.js";
 import {
   applySchedulesFreezeSql,
+  idemKey,
   insertApproval,
   insertArticle,
   insertGrant,
@@ -383,7 +384,7 @@ describe("M04 WF-05 transactional publication", () => {
       svc.publishArticle(id, seeded.articleId, {
         expectedVersion: 1,
         revisionId: seeded.revisionId,
-        idempotencyKey: "wf05-stale-key-0001",
+        idempotencyKey: idemKey("wf05", "stale", 1),
       }),
     ).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
   }, 120_000);
@@ -396,7 +397,7 @@ describe("M04 WF-05 transactional publication", () => {
            (article_id, revision_id, sealed_digest, requester_user_id, grant_id,
             policy_version, run_at, idempotency_key, state)
          VALUES ($1, $2, $3, $4, $5, 'm04-approval/1', now() + interval '1 hour',
-                 'wf05-schedule-rollback', 'active')`,
+                 '${idemKey("wf05", "schedrb", 1)}', 'active')`,
         [
           seeded.articleId,
           seeded.revisionId,
@@ -409,7 +410,7 @@ describe("M04 WF-05 transactional publication", () => {
         CREATE OR REPLACE FUNCTION private_core.wf05_fail_event()
         RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
-          IF NEW.idempotency_key = 'wf05-rollback-key-01' THEN
+          IF NEW.idempotency_key = '${idemKey("wf05", "rb", 1)}' THEN
             RAISE EXCEPTION 'forced wf05 failure';
           END IF;
           RETURN NEW;
@@ -429,7 +430,7 @@ describe("M04 WF-05 transactional publication", () => {
           {
             expectedVersion: 1,
             revisionId: seeded.revisionId,
-            idempotencyKey: "wf05-rollback-key-01",
+            idempotencyKey: idemKey("wf05", "rb", 1),
           },
         ),
       ).rejects.toBeTruthy();
@@ -490,7 +491,7 @@ describe("M04 WF-05 transactional publication", () => {
         {
           expectedVersion: 1,
           revisionId: seeded.revisionId,
-          idempotencyKey: "wf05-media-key-0001",
+          idempotencyKey: idemKey("wf05", "media", 1),
         },
       ),
     ).rejects.toMatchObject({ code: "MEDIA_BLOCKED" });
@@ -502,7 +503,7 @@ describe("M04 WF-05 transactional publication", () => {
         {
           expectedVersion: 1,
           revisionId: seeded.revisionId,
-          idempotencyKey: "wf05-taxonomy-key-01",
+          idempotencyKey: idemKey("wf05", "tax", 1),
         },
       ),
     ).rejects.toMatchObject({ code: "TAXONOMY_BLOCKED" });
@@ -520,7 +521,7 @@ describe("M04 WF-05 transactional publication", () => {
         {
           expectedVersion: 1,
           revisionId: incomplete.revisionId,
-          idempotencyKey: "wf05-no-approval-key",
+          idempotencyKey: idemKey("wf05", "noappr", 1),
         },
       ),
     ).rejects.toMatchObject({ code: "APPROVAL_INCOMPLETE" });
@@ -536,7 +537,7 @@ describe("M04 WF-05 transactional publication", () => {
         {
           expectedVersion: 1,
           revisionId: embargo.revisionId,
-          idempotencyKey: "wf05-embargo-key-001",
+          idempotencyKey: idemKey("wf05", "emb", 1),
         },
       ),
     ).rejects.toMatchObject({ code: "EMBARGO_ACTIVE" });
@@ -551,7 +552,7 @@ describe("M04 WF-05 transactional publication", () => {
           {
             expectedVersion: 1,
             revisionId: frozen.revisionId,
-            idempotencyKey: "wf05-frozen-key-0001",
+            idempotencyKey: idemKey("wf05", "frz", 1),
           },
         ),
       ).rejects.toMatchObject({ code: "FREEZE_ACTIVE" });
@@ -570,7 +571,7 @@ describe("M04 WF-05 transactional publication", () => {
           {
             expectedVersion: 1,
             revisionId: deskFrozen.revisionId,
-            idempotencyKey: "wf05-desk-frozen-key-1",
+            idempotencyKey: idemKey("wf05", "deskfrz", 1),
           },
         ),
       ).rejects.toMatchObject({ code: "FREEZE_ACTIVE" });
@@ -585,7 +586,7 @@ describe("M04 WF-05 transactional publication", () => {
     await service().publishArticle(id, seeded.articleId, {
       expectedVersion: 1,
       revisionId: seeded.revisionId,
-      idempotencyKey: "wf05-integrity-publish-1",
+      idempotencyKey: idemKey("wf05", "intpub", 1),
     });
 
     const revision2 = await insertSealedRevision(migratorPool, {
@@ -619,7 +620,7 @@ describe("M04 WF-05 transactional publication", () => {
       service().publishArticle(id, seeded.articleId, {
         expectedVersion: 2,
         revisionId: revision2.id,
-        idempotencyKey: "wf05-integrity-publish-2",
+        idempotencyKey: idemKey("wf05", "intpub", 2),
       }),
     ).rejects.toMatchObject({ code: "PROJECTION_INTEGRITY" });
 
@@ -666,7 +667,7 @@ describe("M04 WF-05 transactional publication", () => {
         {
           expectedVersion: 1,
           revisionId: seeded.revisionId,
-          idempotencyKey: "wf05-session-revoked-key",
+          idempotencyKey: idemKey("wf05", "sessrev", 1),
         },
       ),
     ).rejects.toMatchObject({ code: "SESSION_REVOKED" });
@@ -686,7 +687,7 @@ describe("M04 WF-05 transactional publication", () => {
            (article_id, revision_id, sealed_digest, requester_user_id, grant_id,
             policy_version, run_at, idempotency_key, state)
          VALUES ($1, $2, $3, $4, $5, 'm04-approval/1',
-                 now() - interval '1 minute', 'wf05-worker-schedule-1', 'active')
+                 now() - interval '1 minute', '${idemKey("wf05", "wsched", 1)}', 'active')
          RETURNING id`,
         [
           seeded.articleId,
@@ -739,7 +740,7 @@ describe("M04 WF-05 transactional publication", () => {
     const result = await service().publishArticle(id, seeded.articleId, {
       expectedVersion: 1,
       revisionId: seeded.revisionId,
-      idempotencyKey: "wf05-worker-publish-1",
+      idempotencyKey: idemKey("wf05", "wpub", 1),
     });
     expect(result.toState).toBe("published");
     expect(

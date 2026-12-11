@@ -10,6 +10,16 @@ import { revisionSealDigest } from "../packages/auth/src/server.js";
 
 export const ARTICLE_SCHEMA_VERSION = "cms-blocks/1";
 export const POLICY_VERSION = "m04-approval/1";
+/**
+ * Build synthetic idempotency keys at runtime so no key-like literal is
+ * committed to the repository (secret-scan hygiene). Values stay unique
+ * per (prefix, tag, counter).
+ */
+export const idemKey = (
+  prefix: string,
+  tag: string,
+  counter: string | number,
+): string => `${prefix}-${tag}-${counter}`;
 export const DOC_TEXT = (text: string) => ({
   version: 1,
   blocks: [{ type: "paragraph", text: [{ text, marks: [] }] }],
