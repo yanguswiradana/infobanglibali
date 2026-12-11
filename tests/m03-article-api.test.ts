@@ -4,12 +4,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
+  applyM03IntegrityMigration,
+  applyM04SealMigration,
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
 import {
   createCmsAuth,
   createM01AuthService,
+  verifyArticleRevisionIntegrity,
   type CmsAuth,
   type M01AuthService,
 } from "../packages/auth/src/server.js";
@@ -204,6 +207,7 @@ describe("M03 article HTTP routes", () => {
     migratorPool = new Pool({ connectionString: migratorUrl, max: 2 });
     await applyM01AuthMigration(migratorPool);
     await applyM03ArticleMigration(migratorPool);
+    await applyM03IntegrityMigration(migratorPool);
     const client = await migratorPool.connect();
     try {
       await client.query("SET ROLE core_owner");
@@ -224,6 +228,11 @@ describe("M03 article HTTP routes", () => {
       await client.query("RESET ROLE").catch(() => undefined);
       client.release();
     }
+    // M04-00: the service seals every revision in the creation transaction,
+    // so 005 must follow 003/004 after the truncate above.
+    await applyM04SealMigration(migratorPool, {
+      verifyRevision: verifyArticleRevisionIntegrity,
+    });
     const pair = createServerDatabasePool(cmsUrl);
     db = pair.db;
     cmsPool = pair.pool;

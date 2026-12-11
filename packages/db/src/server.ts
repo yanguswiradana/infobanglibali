@@ -10,6 +10,7 @@ export * from "./schema/auth.js";
 export * from "./schema/articles.js";
 export * from "./m01-migrations.js";
 export * from "./m03-migrations.js";
+export * from "./m04-migrations.js";
 
 export const cmsSchema = {
   ...authSchema,

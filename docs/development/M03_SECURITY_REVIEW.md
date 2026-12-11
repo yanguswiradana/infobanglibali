@@ -42,4 +42,19 @@ Scope: ART-01–ART-05 on `feature/m03-article-studio`. D024, Single-Owner, M01 
 
 - Independent review found one blocking defect (NULL-profile author attribution at create), fixed in-cycle with regression coverage; all other areas passed.
 - Residual hardening backlog (non-blocking): DB trigger asserting same-article `base_revision_id` (service already enforces); read-path post-lock session recheck; contributor-UUID redaction for non-privileged readers; credentialed-URL (`user:pass@`) rejection in link policy.
-- `parseJsonBody` now enforces a 1 MiB body cap; pagination cursors are format-locked at validation, service, and client layers.
+## M04-00 disposition addendum (Wave 0, branch feature/m04-editorial-workflow)
+
+Actual disposition of the §Accelerated closeout backlog:
+
+- DONE — DB trigger asserting same-article `base_revision_id` (004, carried from
+  M03) and tightened by 005: base must be sealed, same-article, strictly earlier,
+  exactly `revision_no - 1`; rev-1 ⟺ NULL base; working pointer sealed-only.
+- DONE — credentialed-URL (`user:pass@`) rejection in the centralized link policy
+  (`packages/domain/src/articles.ts`), covered by `m04-00-authz-resource` unit tests.
+- DONE — `parseJsonBody` 1 MiB cap kept; raw-JSON depth (64) / node (50k) preflight
+  added before recursive Zod (`packages/validation/src/resources.ts`), bounded
+  field errors, byte-based size fallback in `apps/cms/src/lib/http.ts`.
+- CARRIED OPEN (not closed, not downgraded) — read-path post-lock session
+  revalidation and contributor-UUID redaction for non-privileged readers. Neither
+  was in the Wave 0 contract; both enter Wave 1 verification (review/approval
+  reads) and must not be labeled non-blocking on CI greenness alone.

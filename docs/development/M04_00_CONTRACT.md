@@ -36,8 +36,13 @@ and sealed in-transaction at creation.
   `revision_no = 1 ⟺ base_revision_id IS NULL`.
 - `articles.working_revision_id` may reference only a sealed revision of the
   same article (trigger on UPDATE OF working_revision_id + keep 003 scope check).
-- Grants unchanged: `cms_runtime` keeps INSERT on attribution tables (seal is
-  enforced by trigger, actor authz by service); no new privileges in Wave 0.
+- Grants: `cms_runtime` keeps INSERT on attribution tables (seal is
+  enforced by trigger, actor authz by service); column-level UPDATE on
+  exactly the four seal columns (`integrity_version`, `sealed_at`,
+  `sealed_digest`, `attribution_manifest`), trigger-restricted to the
+  one-way seal transition, is the authorized least-privilege exception
+  (the service must seal; 003 revoked blanket UPDATE). No other new
+  privileges in Wave 0.
 
 ## 3. v2 digest (single-digest decision)
 

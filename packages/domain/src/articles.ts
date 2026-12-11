@@ -94,6 +94,10 @@ export function isAllowedArticleUrl(href: string): boolean {
     const url = new URL(href);
     if (!ALLOWED_URL_SCHEMES.includes(url.protocol)) return false;
     if (!url.hostname) return false;
+    // Credential-bearing URLs (`user:password@host`) are never article links:
+    // they can leak embedded secrets through history, logs and previews, and
+    // the CMS never fetches remote URLs, so no legitimate use exists.
+    if (url.username.length > 0 || url.password.length > 0) return false;
     return true;
   } catch {
     return false;
@@ -127,6 +131,69 @@ export function canonicalSnapshotJson(input: CanonicalSnapshotInput): string {
     articleType: input.articleType,
     riskFlags: [...input.riskFlags].sort(),
     embargoAt: input.embargoAt,
+  });
+}
+
+// ---- M04-00 revision seal (single v2 digest) ----
+// One digest binds the canonical content hash, the ordered author user ids and
+// the sorted contributor user ids for a revision. The same payload is stored
+// as `attribution_manifest` for auditability, while the digest is the value an
+// approval must bind. Keep this shape stable: changing it invalidates every
+// sealed `v2` revision.
+
+export const REVISION_INTEGRITY_VERSIONS = ["v1", "v2"] as const;
+export type RevisionIntegrityVersion =
+  (typeof REVISION_INTEGRITY_VERSIONS)[number];
+
+export const SEALED_REVISION_INTEGRITY_VERSION = "v2" as const;
+
+export interface RevisionAttributionManifest {
+  /** Author user ids exactly in the sealed display order. */
+  authors: string[];
+  /** Contributor user ids, deduplicated and lexicographically sorted. */
+  contributors: string[];
+}
+
+export function normalizeRevisionContributors(
+  contributorIds: readonly string[],
+): string[] {
+  return Array.from(new Set(contributorIds)).sort();
+}
+
+export function buildRevisionAttributionManifest(input: {
+  authors: readonly string[];
+  contributors: readonly string[];
+}): RevisionAttributionManifest {
+  return {
+    authors: [...input.authors],
+    contributors: normalizeRevisionContributors(input.contributors),
+  };
+}
+
+export interface RevisionSealPayloadInput {
+  contentHash: string;
+  authors: readonly string[];
+  contributors: readonly string[];
+  schemaVersion: string;
+}
+
+/**
+ * Canonical digest input for the M04-00 `v2` seal:
+ * `sha256(stableStringify({ v: 2, contentHash, authors, contributors, schemaVersion }))`.
+ * The hash itself is computed by the Node service (domain stays crypto-free so
+ * client bundles can import it); this function fixes the exact byte payload.
+ */
+export function revisionSealPayload(input: RevisionSealPayloadInput): string {
+  const manifest = buildRevisionAttributionManifest({
+    authors: input.authors,
+    contributors: input.contributors,
+  });
+  return canonicalJson({
+    v: 2,
+    contentHash: input.contentHash,
+    authors: manifest.authors,
+    contributors: manifest.contributors,
+    schemaVersion: input.schemaVersion,
   });
 }
 

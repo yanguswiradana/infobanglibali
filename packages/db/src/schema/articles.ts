@@ -68,6 +68,10 @@ export const articleRevisions = studio.table(
     riskFlags: jsonb("risk_flags").notNull().default([]),
     embargoAt: timestamp("embargo_at", { withTimezone: true }),
     contentHash: text("content_hash").notNull(),
+    integrityVersion: text("integrity_version").notNull().default("v1"),
+    sealedAt: timestamp("sealed_at", { withTimezone: true }),
+    sealedDigest: text("sealed_digest"),
+    attributionManifest: jsonb("attribution_manifest"),
     creatorUserId: uuid("creator_user_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
