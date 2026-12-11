@@ -12,19 +12,28 @@ eligibility path (Lane B implements, C/D consume — no local re-implementation)
   `reviews` (id, article_id FK, revision_id FK, reviewer_user_id,
   decision `submitted|commented|changes_requested|rejected`,
   body text, created_at). CHECK on `revision_workflow.review_state`
-  IN (`draft,in_review,changes_requested,approved,rejected`).
-  Transition registry is service-enforced (Lane A); DB CHECK only whitelists values.
+  IN (`draft,in_review,changes_requested,approved,rejected`); Lane A first
+  verifies whether 003 already constrains `review_state` and drops/amends
+  only by explicit constraint name. Assignment revocation writes an audit
+  event (asserted in wf02 suite).
 - **007 (Lane B)**: `approvals` (id, article_id FK, revision_id FK,
   sealed_digest text NOT NULL, policy_version text NOT NULL,
   stage `standard|high1|high2|breaking2` NOT NULL, approver_user_id NOT NULL,
   grant_id uuid NOT NULL, decision `approved`, decided_at, facts_verified bool
-  default false, UNIQUE(article_id, stage, approver_user_id)).
+  default false, UNIQUE(article_id, stage, approver_user_id));
+  append-only enforced by immutability trigger (no UPDATE/DELETE for any
+  runtime role), like `publication_events`.
+  Stored `policy_version` must equal current `m04-approval/1` or the approval
+  is invalid (stale-policy denial tested).
 - **008 (Lane C)**: `publication_schedules` (id, article_id FK UNIQUE WHERE
   state=`active`, revision_id FK, sealed_digest NOT NULL, requester_user_id,
   grant_id, policy_version, run_at timestamptz, idempotency_key UNIQUE,
   state `active|cancelled|executed|blocked|failed`, lease_owner text NULL,
   lease_expires_at timestamptz NULL, attempt_count int default 0,
-  last_error text NULL, created/updated),
+  last_error text NULL, created/updated)
+  + `worker_publisher` GRANTs for lease claim (UPDATE on the lease columns
+  only) — Lane C defines these; execution allowed iff server `now() >=
+  embargo_at` (equality passes),
   `emergency_controls` (scope_key PK, frozen bool, freeze_epoch bigint,
   frozen_by_user_id, frozen_at, reason),
   `emergency_unfreeze_approvals` (scope_key, freeze_epoch, approver_user_id,
@@ -41,7 +50,14 @@ eligibility path (Lane B implements, C/D consume — no local re-implementation)
   ONLY — never real projection tables),
   `outbox` (id, aggregate_type, aggregate_id, event_type, payload jsonb,
   idempotency_key UNIQUE, claimed_by NULL, claimed_until NULL, attempts,
-  created_at). Portal isolation: apps/portal MUST NOT gain reads on any of
+  created_at) + `worker_publisher` GRANTs for event/outbox/projection writes
+  (Lane D defines these; explicit denial matrix in wf05 suite).
+  Migration 009 ALSO removes the M03 draft-only blockers by explicit
+  constraint name (verify in 003 first): the `publication_state='draft'`
+  enforcement and the `published_revision_id IS NULL` enforcement, so
+  `publishArticle` can commit. `publication_state` thereafter uses
+  (`draft,scheduled,published,withdrawn`) with service-owned transitions.
+  Portal isolation: apps/portal MUST NOT gain reads on any of
   these; demo-isolation checks must stay green.
 
 Loader pattern follows `m04-migrations.ts` (advisory locks 72819406–9,
@@ -91,6 +107,9 @@ Migration apply order in tests: 001→…→009.
   eligibility). `breaking` or `high-risk` flag → HIGH (2 distinct approvals,
   second with factsVerified=true). Else STANDARD (1 approval).
 - Universal guards: approver holds live `article.approve.*` grant in scope;
+  the Owner role ALONE (active Owner grant, no eligible admin/staff grant)
+  cannot approve — explicit server rule + test (Lane B); approver ≠ any
+  manifest contributor/author (immutable user_id, survives role-switch);
   approver ≠ any manifest contributor/author (immutable user_id, survives
   role-switch — SEC-06); no self-approval; no duplicate identity across
   stages; revision must pass `requireSealedRevision`; grant live at decision
@@ -125,14 +144,22 @@ Idempotency-Key + CSRF/Origin + safe errors)
 
 - A: `tests/m04-wf01-state.test.ts`, `tests/m04-wf02-assign.test.ts`
 - B: `tests/m04-wf03-approval.test.ts` (SEC-06 matrix: role-switch, self,
-  duplicate, stale, cross-desk, revoked, downgrade, understaffed)
+  duplicate, stale, stale-policy-version, cross-desk, Owner-grant denial,
+  revoked, downgrade, understaffed) PLUS positive paths (standard 1-approval
+  acceptance; high 2-distinct + factsVerified acceptance).
 - C: `tests/m04-wf04-schedule-freeze.test.ts` (SEC-07: premature/frozen/revoked/
   stale/duplicate/lease-retry/freeze-race/stale-unfreeze)
 - D: `tests/m04-wf05-publish.test.ts` (idempotent replay, conflicting payload,
-  rollback atomicity, worker privilege isolation, portal denial),
-  `tests/m04-wf06-correct.test.ts`
-- E: concurrency (barriers + rejection handlers attached first) + SEC-16
-  synthetic projection/content-change behavior; continuous review.
+  rollback atomicity incl. outbox atomicity, worker privilege isolation with
+  distinct runtime identities, portal denial),
+  `tests/m04-wf06-correct.test.ts` (correction/withdrawal audit assertions)
+- E: concurrency (freeze-vs-publish race, concurrent publication worker-vs-
+  manual, lease/retry; barriers + rejection handlers attached first) +
+  SEC-16 synthetic slice: detection point = publish/schedule revalidation
+  comparing stored `synthetic_projection.sealed_digest` vs live manifest;
+  unexpected change → fail closed, block publish, emit redacted
+  `projection.integrity` audit + outbox integrity event; controlled-change
+  test mutates the fixture through the test-only path and asserts denial.
 - M04-00 suites must stay green (any migration/test-setup change re-runs them).
 
 ## 8. CMS UI (designer, Lane D-ui; disjoint: apps/cms editorial screens only)
