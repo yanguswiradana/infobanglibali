@@ -17,6 +17,7 @@ import { APIError } from "better-auth/api";
 import type { ZodError } from "zod";
 import {
   bootstrapOwnerSchema,
+  canonicalDocSchema,
   createArticleSchema,
   provisionFirstAdminSchema,
   saveRevisionSchema,
@@ -41,6 +42,7 @@ import {
   type CmsDatabase,
 } from "@ibb/db";
 import {
+  ARTICLE_SCHEMA_VERSION,
   ROLE_RANK,
   authorizeAction,
   canRoleHoldScope,
@@ -212,6 +214,62 @@ export interface DiffChange {
   kind: "added" | "removed" | "modified";
   before?: unknown;
   after?: unknown;
+}
+
+// ---- M03 article revision integrity (Gate A item 2) ----
+// Reads re-derive the canonical hash from the stored row and re-validate the
+// stored document before serving it. Any divergence means the row was mutated
+// outside the immutable application path, so callers must fail closed.
+
+export type RevisionIntegrityFailure =
+  "HASH_MISMATCH" | "UNSUPPORTED_SCHEMA_VERSION" | "INVALID_CONTENT";
+
+export interface StoredRevisionIntegrityInput {
+  schemaVersion: string;
+  content: unknown;
+  title: string;
+  summary: string;
+  seoTitle: string;
+  seoDescription: string;
+  articleType: string;
+  riskFlags: unknown;
+  embargoAt: Date | string | null;
+  contentHash: string;
+}
+
+export function verifyArticleRevisionIntegrity(
+  row: StoredRevisionIntegrityInput,
+): { ok: true } | { ok: false; reason: RevisionIntegrityFailure } {
+  const riskFlags = Array.isArray(row.riskFlags)
+    ? row.riskFlags.filter((flag): flag is string => typeof flag === "string")
+    : [];
+  const embargoAt =
+    row.embargoAt instanceof Date ? row.embargoAt.toISOString() : row.embargoAt;
+  const expectedHash = createHash("sha256")
+    .update(
+      canonicalSnapshotJson({
+        content: row.content as CanonicalDoc,
+        title: row.title,
+        summary: row.summary,
+        seoTitle: row.seoTitle,
+        seoDescription: row.seoDescription,
+        articleType: row.articleType as CanonicalSnapshotInput["articleType"],
+        riskFlags,
+        embargoAt,
+      }),
+    )
+    .digest("hex");
+
+  if (expectedHash !== row.contentHash) {
+    return { ok: false, reason: "HASH_MISMATCH" };
+  }
+  if (row.schemaVersion !== ARTICLE_SCHEMA_VERSION) {
+    return { ok: false, reason: "UNSUPPORTED_SCHEMA_VERSION" };
+  }
+  if (!canonicalDocSchema.safeParse(row.content).success) {
+    return { ok: false, reason: "INVALID_CONTENT" };
+  }
+  return { ok: true };
 }
 
 export function createM01AuthService(deps: M01AuthServiceDeps) {
@@ -3771,6 +3829,31 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       .digest("hex");
   }
 
+  async function assertRevisionIntegrity(
+    ctx: AuthenticatedContext,
+    articleId: string,
+    revisionRow: typeof articleRevisions.$inferSelect,
+  ): Promise<void> {
+    const verdict = verifyArticleRevisionIntegrity(revisionRow);
+    if (verdict.ok) return;
+    await recordAuditFailClosed(deps.db, {
+      actorUserId: ctx.actor.id,
+      actorActiveGrantId: ctx.activeGrant.id,
+      actorActiveRole: ctx.activeGrant.role,
+      action: "article.revision.integrity",
+      targetType: "article",
+      targetId: articleId,
+      outcome: "denied",
+      traceId: ctx.requestId,
+      redactedDiff: { code: "ARTICLE_CORRUPT", reason: verdict.reason },
+    });
+    throw new AuthHttpError(
+      503,
+      "ARTICLE_CORRUPT",
+      "Article revision failed integrity verification.",
+    );
+  }
+
   function slugifyPublicName(name: string): string {
     const base = name
       .toLowerCase()
@@ -4733,6 +4816,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     if (!revisionRow) {
       throw new AuthHttpError(404, "NOT_FOUND", "Revision is not available.");
     }
+    await assertRevisionIntegrity(ctx, articleId, revisionRow);
     return loadRevisionDto(revisionRow, true);
   }
 
@@ -4771,6 +4855,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     const page = rows.slice(0, limit);
     const items: RevisionDto[] = [];
     for (const row of page) {
+      await assertRevisionIntegrity(ctx, articleId, row);
       items.push(await loadRevisionDto(row, false));
     }
     const last = page[page.length - 1];
@@ -4811,6 +4896,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     if (!revisionRow || revisionRow.articleId !== articleId) {
       throw new AuthHttpError(404, "NOT_FOUND", "Revision is not available.");
     }
+    await assertRevisionIntegrity(ctx, articleId, revisionRow);
     const [workflowRow] = await deps.db
       .select()
       .from(revisionWorkflow)
@@ -4849,6 +4935,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       if (!revisionRow) {
         throw new AuthHttpError(404, "NOT_FOUND", "Revision is not available.");
       }
+      await assertRevisionIntegrity(ctx, articleId, revisionRow);
       return revisionRow;
     };
     const fromRow = await fetchRevision(fromRevisionNo);

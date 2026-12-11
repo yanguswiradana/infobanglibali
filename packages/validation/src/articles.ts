@@ -130,6 +130,77 @@ const blockSchema: ZodType<unknown> = z.union([
   blockquoteSchema,
 ]);
 
+/**
+ * Structural limits for canonical document blocks, evaluated with an explicit
+ * stack instead of recursion.
+ *
+ * The walk is iterative on purpose: a payload with pathological array nesting
+ * must be rejected by the limits below, never by exhausting the JavaScript call
+ * stack. This preserves the acceptance semantics of the previous recursive walk
+ * exactly — array levels share the caller's depth and do not consume the
+ * structural budget, only nested blocks (`children`) increase depth, and the
+ * node/text counters are unchanged.
+ */
+export function canonicalDocStructureIssues(blocks: unknown): string[] {
+  const issues: string[] = [];
+  let nodes = 0;
+  let chars = 0;
+  const stack: Array<{ value: unknown; depth: number }> = [
+    { value: blocks, depth: 0 },
+  ];
+
+  while (stack.length > 0) {
+    const frame = stack.pop()!;
+    const value = frame.value;
+    // Primitive leaves (text strings, numbers, booleans) carry no structural
+    // nesting and must not consume the depth budget.
+    if (value === null || typeof value !== "object") continue;
+    if (Array.isArray(value)) {
+      // Push entries in reverse so pop() preserves depth-first order. Arrays
+      // keep the caller's depth and do not consume the structural budget.
+      for (let index = value.length - 1; index >= 0; index -= 1) {
+        stack.push({ value: value[index], depth: frame.depth });
+      }
+      continue;
+    }
+    if (frame.depth > ARTICLE_LIMITS.maxDepth) {
+      issues.push("Content nesting exceeds the allowed depth.");
+      continue;
+    }
+    const record = value as Record<string, unknown>;
+    nodes += 1;
+    if (nodes > ARTICLE_LIMITS.maxNodes) {
+      issues.push("Content exceeds the allowed node count.");
+      continue;
+    }
+    if (typeof record.text === "string") {
+      chars += record.text.length;
+    }
+    if (chars > ARTICLE_LIMITS.maxTextLength) {
+      issues.push("Content exceeds the allowed text length.");
+      continue;
+    }
+    // Push in reverse visit order (children, text, items, blocks) so pop()
+    // visits blocks → items → text → nested children, matching the previous
+    // depth-first walk. Only nested blocks consume the structural depth budget;
+    // list items, marks and text runs are bounded by their own array caps.
+    if ("children" in record) {
+      stack.push({ value: record.children, depth: frame.depth + 1 });
+    }
+    if ("text" in record) {
+      stack.push({ value: record.text, depth: frame.depth });
+    }
+    if ("items" in record) {
+      stack.push({ value: record.items, depth: frame.depth });
+    }
+    if ("blocks" in record) {
+      stack.push({ value: record.blocks, depth: frame.depth });
+    }
+  }
+
+  return issues;
+}
+
 export const canonicalDocSchema = z
   .object({
     version: z.literal(1),
@@ -137,52 +208,9 @@ export const canonicalDocSchema = z
   })
   .strict()
   .superRefine((doc, ctx) => {
-    let nodes = 0;
-    let chars = 0;
-    const visit = (value: unknown, depth: number): void => {
-      // Primitive leaves (text strings, numbers, booleans) carry no structural
-      // nesting and must not consume the depth budget.
-      if (value === null || typeof value !== "object") return;
-      if (Array.isArray(value)) {
-        for (const entry of value) visit(entry, depth);
-        return;
-      }
-      if (depth > ARTICLE_LIMITS.maxDepth) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Content nesting exceeds the allowed depth.",
-        });
-        return;
-      }
-      {
-        const record = value as Record<string, unknown>;
-        nodes += 1;
-        if (nodes > ARTICLE_LIMITS.maxNodes) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: "Content exceeds the allowed node count.",
-          });
-          return;
-        }
-        if (typeof record.text === "string") {
-          chars += record.text.length;
-        }
-        if (chars > ARTICLE_LIMITS.maxTextLength) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: "Content exceeds the allowed text length.",
-          });
-          return;
-        }
-        for (const key of ["blocks", "items", "text"]) {
-          if (key in record) visit(record[key], depth);
-        }
-        // Only nested blocks consume the structural depth budget; list items,
-        // marks and text runs are bounded by their own array caps.
-        if ("children" in record) visit(record.children, depth + 1);
-      }
-    };
-    visit(doc.blocks, 0);
+    for (const message of canonicalDocStructureIssues(doc.blocks)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+    }
   });
 
 export const articleMetadataSchema = z

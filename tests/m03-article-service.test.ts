@@ -1,10 +1,11 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
+  applyM03IntegrityMigration,
   articleRevisions,
   articles,
   auditEvents,
@@ -17,10 +18,25 @@ import {
 import {
   createCmsAuth,
   createM01AuthService,
+  verifyArticleRevisionIntegrity,
   type AuthenticatedContext,
   type CmsAuth,
   type M01AuthService,
 } from "../packages/auth/src/server.js";
+import { canonicalSnapshotJson } from "../packages/domain/src/articles.js";
+
+/**
+ * M03 revision-integrity tests (Gate A item 2).
+ *
+ * Stored revisions are immutable at the database layer: BEFORE UPDATE/DELETE
+ * triggers reject every attempt, so a persisted row cannot be mutated in place
+ * by a test. The verification logic is therefore exercised directly through
+ * verifyArticleRevisionIntegrity (pure: it re-derives the canonical hash and
+ * re-validates the document) for the mismatch/version/shape cases, and through
+ * the service for the happy path. A tampered-row integration case is still
+ * possible via INSERT (not covered by the immutability trigger), which proves
+ * the read path fails closed and records a durable denied audit entry.
+ */
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -247,6 +263,31 @@ const docV1 = (text: string) => ({
   blocks: [{ type: "paragraph", text: [{ text, marks: [] }] }],
 });
 
+const integrityMetadata = {
+  title: "Integritas",
+  summary: "Ringkasan",
+  seoTitle: "",
+  seoDescription: "",
+  articleType: "news" as const,
+  riskFlags: ["legal"],
+  embargoAt: null,
+};
+
+function signedRevisionRow(
+  content: unknown,
+  metadata: typeof integrityMetadata = integrityMetadata,
+) {
+  const snapshot = { content, ...metadata };
+  const contentHash = createHash("sha256")
+    .update(
+      canonicalSnapshotJson(
+        snapshot as Parameters<typeof canonicalSnapshotJson>[0],
+      ),
+    )
+    .digest("hex");
+  return { schemaVersion: "cms-blocks/1", ...snapshot, contentHash };
+}
+
 async function profileIdFor(userId: string): Promise<string> {
   const [row] = await db
     .select({ id: editorialProfiles.id })
@@ -316,6 +357,7 @@ describe("M03 article service against disposable PostgreSQL", () => {
     await applyM01AuthMigration(migratorPool);
     await applyM03ArticleMigration(migratorPool);
     await applyM03ArticleMigration(migratorPool);
+    await applyM03IntegrityMigration(migratorPool);
     await resetM03Tables();
 
     const pair = createServerDatabasePool(cmsUrl);
@@ -645,9 +687,12 @@ describe("M03 article service against disposable PostgreSQL", () => {
     const pairs = triggers.rows.map((row) => [row.table_name, row.tgname]);
     expect(pairs).toEqual([
       ["article_revisions", "article_revisions_immutable_trg"],
+      ["article_revisions", "article_revisions_lineage_trg"],
       ["articles", "articles_revision_scope_trg"],
       ["revision_authors", "revision_authors_immutable_trg"],
+      ["revision_authors", "revision_authors_newest_only_trg"],
       ["revision_contributors", "revision_contributors_immutable_trg"],
+      ["revision_contributors", "revision_contributors_newest_only_trg"],
     ]);
     const fns = await migratorPool.query<{
       proname: string;
@@ -658,11 +703,20 @@ describe("M03 article service against disposable PostgreSQL", () => {
       FROM pg_proc p
       JOIN pg_namespace n ON n.oid = p.pronamespace
       JOIN pg_roles r ON r.oid = p.proowner
-      WHERE n.nspname = 'private_core' AND p.proname = 'enforce_article_revision_invariants'
+      WHERE n.nspname = 'private_core' AND p.proname IN (
+        'enforce_article_revision_invariants',
+        'enforce_revision_ancestry'
+      )
+      ORDER BY 1
     `);
     expect(fns.rows).toEqual([
       {
         proname: "enforce_article_revision_invariants",
+        prosecdef: false,
+        owner: "core_owner",
+      },
+      {
+        proname: "enforce_revision_ancestry",
         prosecdef: false,
         owner: "core_owner",
       },
@@ -976,5 +1030,133 @@ describe("M03 article service against disposable PostgreSQL", () => {
     });
     expect(repeat.noop).toBe(true);
     expect(repeat.revisionNo).toBe(2);
+  });
+
+  it("accepts a self-consistent stored revision snapshot", () => {
+    const verdict = verifyArticleRevisionIntegrity(
+      signedRevisionRow(docV1("Integritas.")),
+    );
+    expect(verdict).toEqual({ ok: true });
+  });
+
+  it("fails closed when the stored content hash does not match the row", () => {
+    const verdict = verifyArticleRevisionIntegrity({
+      ...signedRevisionRow(docV1("Integritas.")),
+      contentHash: "0".repeat(64),
+    });
+    expect(verdict).toEqual({ ok: false, reason: "HASH_MISMATCH" });
+  });
+
+  it("fails closed on an unsupported canonical schema version", () => {
+    const verdict = verifyArticleRevisionIntegrity({
+      ...signedRevisionRow(docV1("Integritas.")),
+      schemaVersion: "cms-blocks/2",
+    });
+    expect(verdict).toEqual({
+      ok: false,
+      reason: "UNSUPPORTED_SCHEMA_VERSION",
+    });
+  });
+
+  it("fails closed on a hash-consistent but unknown block shape", () => {
+    const verdict = verifyArticleRevisionIntegrity(
+      signedRevisionRow({
+        version: 1,
+        blocks: [{ type: "videoEmbed", src: "https://evil.example/x" }],
+      }),
+    );
+    expect(verdict).toEqual({ ok: false, reason: "INVALID_CONTENT" });
+  });
+
+  it("serves verified revisions through every read path", async () => {
+    const created = await authService.createArticle(adminCtx, {
+      slug: "integrity-happy",
+      deskScopeKey: "desk:bangli",
+      title: "Integrity happy",
+    });
+    await authService.saveRevision(adminCtx, created.id, {
+      expectedVersion: 1,
+      baseRevisionId: created.workingRevisionId,
+      content: docV1("Badan terverifikasi."),
+      metadata: {
+        title: "Integrity happy v2",
+        summary: "Ringkasan",
+        riskFlags: ["legal"],
+      },
+    });
+
+    const revision = await authService.getRevision(adminCtx, created.id, 2);
+    expect(
+      verifyArticleRevisionIntegrity({
+        schemaVersion: revision.schemaVersion,
+        content: revision.content,
+        title: revision.title,
+        summary: revision.summary,
+        seoTitle: revision.seoTitle,
+        seoDescription: revision.seoDescription,
+        articleType: revision.articleType,
+        riskFlags: revision.riskFlags,
+        embargoAt: revision.embargoAt,
+        contentHash: revision.contentHash,
+      }),
+    ).toEqual({ ok: true });
+
+    const preview = await authService.getPreview(adminCtx, created.id, 2);
+    expect(preview.revisionNo).toBe(2);
+    const list = await authService.listRevisions(adminCtx, created.id, {
+      limit: 10,
+    });
+    expect(list.items.map((item) => item.revisionNo)).toEqual([2, 1]);
+    const diff = await authService.diffRevisions(adminCtx, created.id, 1, 2);
+    expect(diff.changes.some((change) => change.field === "title")).toBe(true);
+  });
+
+  it("fails closed and audits when a stored revision is tampered", async () => {
+    const created = await authService.createArticle(adminCtx, {
+      slug: "integrity-tampered",
+      deskScopeKey: "desk:bangli",
+      title: "Integrity tampered",
+    });
+
+    // UPDATE is blocked by the immutability trigger; INSERT lets the test
+    // simulate a row written outside the application invariant path.
+    const client = await migratorPool.connect();
+    try {
+      await client.query("SET ROLE core_owner");
+      await client.query(
+        `INSERT INTO private_core.article_revisions
+           (article_id, revision_no, schema_version, content, title,
+            content_hash, creator_user_id)
+         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)`,
+        [
+          created.id,
+          99,
+          "cms-blocks/1",
+          JSON.stringify(docV1("Tampered body.")),
+          "Tampered",
+          "f".repeat(64),
+          adminCtx.actor.id,
+        ],
+      );
+    } finally {
+      await client.query("RESET ROLE").catch(() => undefined);
+      client.release();
+    }
+
+    await expect(
+      authService.getRevision(adminCtx, created.id, 99),
+    ).rejects.toMatchObject({ status: 503, code: "ARTICLE_CORRUPT" });
+
+    const audits = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.targetId, created.id));
+    const denied = audits.filter(
+      (row) =>
+        row.action === "article.revision.integrity" &&
+        row.outcome === "denied" &&
+        (row.redactedDiff as { code?: string }).code === "ARTICLE_CORRUPT",
+    );
+    expect(denied.length).toBeGreaterThan(0);
   });
 });

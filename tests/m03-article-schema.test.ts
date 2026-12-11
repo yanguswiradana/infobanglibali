@@ -10,6 +10,7 @@ import {
   articleListQuerySchema,
   articleMetadataSchema,
   canonicalDocSchema,
+  canonicalDocStructureIssues,
   createArticleSchema,
   revisionListQuerySchema,
   revisionNumberParamSchema,
@@ -368,6 +369,108 @@ describe("M03 bounded input hardening", () => {
     ).toBe(false);
     expect(
       saveRevisionSchema.safeParse(validSave({ expectedVersion: 1.5 })).success,
+    ).toBe(false);
+  });
+});
+
+describe("M03 canonical traversal hardening (Gate A item 4)", () => {
+  const nesting = (levels: number): Record<string, unknown> => {
+    let block: Record<string, unknown> = para("Leaf");
+    for (let level = 0; level < levels; level += 1) {
+      block = {
+        type: "bulletList",
+        items: [{ text: [], children: [block] }],
+      };
+    }
+    return block;
+  };
+
+  it("preserves depth semantics: one nested list level passes, six fail", () => {
+    expect(
+      canonicalDocSchema.safeParse({ version: 1, blocks: [nesting(1)] })
+        .success,
+    ).toBe(true);
+    expect(
+      canonicalDocSchema.safeParse({
+        version: 1,
+        blocks: [nesting(ARTICLE_LIMITS.maxDepth)],
+      }).success,
+    ).toBe(true);
+    expect(
+      canonicalDocSchema.safeParse({ version: 1, blocks: [nesting(6)] })
+        .success,
+    ).toBe(false);
+    expect(
+      canonicalDocSchema.safeParse({
+        version: 1,
+        blocks: [nesting(ARTICLE_LIMITS.maxDepth + 1)],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects deeply nested list blocks without exhausting the call stack", () => {
+    // 100k nested bullet-list levels: a recursive walk would blow the stack
+    // before the depth cap trips; the iterative walk stops at the cap.
+    const deepList = nesting(100_000);
+    expect(() => canonicalDocStructureIssues(deepList)).not.toThrow();
+    expect(canonicalDocStructureIssues(deepList)).toContain(
+      "Content nesting exceeds the allowed depth.",
+    );
+  });
+
+  it("rejects 100k-deep pure-array nesting without exhausting the call stack", () => {
+    const root: unknown[] = [];
+    let cursor = root;
+    for (let index = 0; index < 100_000; index += 1) {
+      const next: unknown[] = [];
+      cursor.push(next);
+      cursor = next;
+    }
+
+    // Arrays consume no depth budget and count no nodes, so the structural walk
+    // returns cleanly — but it must do so iteratively, never recursively.
+    expect(() => canonicalDocStructureIssues(root)).not.toThrow();
+    expect(canonicalDocStructureIssues(root)).toEqual([]);
+
+    // The full schema still rejects an array where a typed block is expected,
+    // again without a stack overflow.
+    expect(() =>
+      canonicalDocSchema.safeParse({ version: 1, blocks: [root] }),
+    ).not.toThrow();
+    expect(
+      canonicalDocSchema.safeParse({ version: 1, blocks: [root] }).success,
+    ).toBe(false);
+  });
+
+  it("keeps node-count and text-length caps unchanged", () => {
+    // 100 paragraph blocks × 3 text runs = 400 plain objects > maxNodes.
+    const manyNodes = Array.from({ length: 100 }, (_, i) => ({
+      type: "paragraph",
+      text: [
+        { text: `a${i}`, marks: [] },
+        { text: `b${i}`, marks: [] },
+        { text: `c${i}`, marks: [] },
+      ],
+    }));
+    expect(canonicalDocStructureIssues(manyNodes)).toContain(
+      "Content exceeds the allowed node count.",
+    );
+    expect(
+      canonicalDocSchema.safeParse({ version: 1, blocks: manyNodes }).success,
+    ).toBe(false);
+
+    // 11 × maxBlockTextLength chars = 55k > maxTextLength, node count bounded.
+    const longText = Array.from({ length: 11 }, () => ({
+      type: "paragraph",
+      text: [
+        { text: "x".repeat(ARTICLE_LIMITS.maxBlockTextLength), marks: [] },
+      ],
+    }));
+    expect(canonicalDocStructureIssues(longText)).toContain(
+      "Content exceeds the allowed text length.",
+    );
+    expect(
+      canonicalDocSchema.safeParse({ version: 1, blocks: longText }).success,
     ).toBe(false);
   });
 });
