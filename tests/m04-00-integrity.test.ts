@@ -5,6 +5,10 @@ import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
   applyM03IntegrityMigration,
+  applyM04ApprovalMigration,
+  applyM04AssignmentsReviewsMigration,
+  applyM04PublicationMigration,
+  applyM04SchedulesFreezeMigration,
   applyM04SealMigration,
   createServerDatabasePool,
   type CmsDatabase,
@@ -544,6 +548,11 @@ describe("M04-00 sealed revision integrity (PostgreSQL)", () => {
     await applyM04SealMigration(migratorPool, {
       verifyRevision: verifyArticleRevisionIntegrity,
     });
+    // Full chain: service layers assume 006-009 schema/grants.
+    await applyM04AssignmentsReviewsMigration(migratorPool);
+    await applyM04ApprovalMigration(migratorPool);
+    await applyM04SchedulesFreezeMigration(migratorPool);
+    await applyM04PublicationMigration(migratorPool);
     await resetM03Tables();
 
     const pair = createServerDatabasePool(cmsUrl);

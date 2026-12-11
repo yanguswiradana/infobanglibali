@@ -6,9 +6,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/index.js"
+    "start": "node --conditions=react-server dist/index.js"
   },
   "dependencies": {
+    "@ibb/auth": "workspace:*",
     "@ibb/config": "workspace:*",
     "@ibb/db": "workspace:*",
     "@ibb/domain": "workspace:*",

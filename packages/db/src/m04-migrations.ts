@@ -65,6 +65,48 @@ const REVISION_VERIFICATION_SQL = `
   ORDER BY id
 `;
 
+export function readM04AssignmentsReviewsMigrationSql(
+  workspaceRoot: string = process.cwd(),
+): string {
+  const migrationPath = path.resolve(
+    workspaceRoot,
+    "infra/postgres/migrations/006-m04-assignments-reviews.sql",
+  );
+  return readFileSync(migrationPath, "utf8");
+}
+
+/**
+ * Applies 006 (assignments + reviews + review-state whitelist) forward-only,
+ * under advisory lock 72819406. Re-applying is a no-op: every table/index is
+ * `IF NOT EXISTS` and the renamed review-state constraint is re-created from a
+ * single explicit drop.
+ */
+export async function applyM04AssignmentsReviewsMigration(
+  migratorPool: Pool,
+  workspaceRoot: string = process.cwd(),
+): Promise<void> {
+  const sqlText = readM04AssignmentsReviewsMigrationSql(workspaceRoot);
+  const client = await migratorPool.connect();
+  let committed = false;
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_lock(72819406)");
+    await client.query("SET ROLE core_owner");
+    await client.query(sqlText);
+    await client.query("COMMIT");
+    committed = true;
+  } finally {
+    if (!committed) {
+      await client.query("ROLLBACK").catch(() => undefined);
+    }
+    await client
+      .query("SELECT pg_advisory_unlock(72819406)")
+      .catch(() => undefined);
+    await client.query("RESET ROLE").catch(() => undefined);
+    client.release();
+  }
+}
+
 /**
  * Applies 005 (seal + ancestry) forward-only, under advisory lock 72819405.
  *

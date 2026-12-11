@@ -1,0 +1,44 @@
+import "server-only";
+
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import type { Pool } from "pg";
+
+export function readM04ApprovalMigrationSql(
+  workspaceRoot: string = process.cwd(),
+): string {
+  const migrationPath = path.resolve(
+    workspaceRoot,
+    "infra/postgres/migrations/007-m04-approvals.sql",
+  );
+  return readFileSync(migrationPath, "utf8");
+}
+
+/**
+ * Applies 007 (append-only exact-revision approval records) forward-only under
+ * advisory lock 72819407. Depends on 001–006 having been applied first.
+ */
+export async function applyM04ApprovalMigration(
+  migratorPool: Pool,
+  workspaceRoot: string = process.cwd(),
+): Promise<void> {
+  const sqlText = readM04ApprovalMigrationSql(workspaceRoot);
+  const client = await migratorPool.connect();
+  let committed = false;
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_lock(72819407)");
+    await client.query(sqlText);
+    await client.query("COMMIT");
+    committed = true;
+  } finally {
+    if (!committed) {
+      await client.query("ROLLBACK").catch(() => undefined);
+    }
+    await client
+      .query("SELECT pg_advisory_unlock(72819407)")
+      .catch(() => undefined);
+    await client.query("RESET ROLE").catch(() => undefined);
+    client.release();
+  }
+}

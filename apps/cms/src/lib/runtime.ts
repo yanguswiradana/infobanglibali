@@ -4,6 +4,7 @@ import {
   AuthHttpError,
   createCmsAuth,
   createM01AuthService,
+  listLiveAssigneeUserIdsForArticle,
   validateCmsAuthConfig,
   type CmsAuth,
   type M01AuthService,
@@ -80,6 +81,8 @@ export function createCmsRuntimeFromEnv(
     auth,
     secret,
     secureCookies: validated.useSecureCookies,
+    listAssignmentsForArticle: (articleId) =>
+      listLiveAssigneeUserIdsForArticle(db, articleId),
   });
 
   return {

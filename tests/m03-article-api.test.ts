@@ -5,6 +5,10 @@ import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
   applyM03IntegrityMigration,
+  applyM04ApprovalMigration,
+  applyM04AssignmentsReviewsMigration,
+  applyM04PublicationMigration,
+  applyM04SchedulesFreezeMigration,
   applyM04SealMigration,
   createServerDatabasePool,
   type CmsDatabase,
@@ -233,6 +237,11 @@ describe("M03 article HTTP routes", () => {
     await applyM04SealMigration(migratorPool, {
       verifyRevision: verifyArticleRevisionIntegrity,
     });
+    // Wave 1: apply the full chain so this suite is order-independent.
+    await applyM04AssignmentsReviewsMigration(migratorPool);
+    await applyM04ApprovalMigration(migratorPool);
+    await applyM04SchedulesFreezeMigration(migratorPool);
+    await applyM04PublicationMigration(migratorPool);
     const pair = createServerDatabasePool(cmsUrl);
     db = pair.db;
     cmsPool = pair.pool;

@@ -5,6 +5,10 @@ import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
   applyM03IntegrityMigration,
+  applyM04ApprovalMigration,
+  applyM04AssignmentsReviewsMigration,
+  applyM04PublicationMigration,
+  applyM04SchedulesFreezeMigration,
   applyM04SealMigration,
   createServerDatabasePool,
   type CmsDatabase,
@@ -367,6 +371,12 @@ describe("M03 staff ownership and scope regression matrix", () => {
     await applyM04SealMigration(migratorPool, {
       verifyRevision: verifyArticleRevisionIntegrity,
     });
+    // Wave 1: the service layers assume the full chain (assignments seam,
+    // worker grants); apply 006-009 so this suite is order-independent.
+    await applyM04AssignmentsReviewsMigration(migratorPool);
+    await applyM04ApprovalMigration(migratorPool);
+    await applyM04SchedulesFreezeMigration(migratorPool);
+    await applyM04PublicationMigration(migratorPool);
     await resetM03Tables();
 
     const pair = createServerDatabasePool(cmsUrl);

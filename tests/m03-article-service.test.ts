@@ -6,6 +6,10 @@ import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
   applyM03IntegrityMigration,
+  applyM04ApprovalMigration,
+  applyM04AssignmentsReviewsMigration,
+  applyM04PublicationMigration,
+  applyM04SchedulesFreezeMigration,
   applyM04SealMigration,
   articleRevisions,
   articles,
@@ -365,6 +369,13 @@ describe("M03 article service against disposable PostgreSQL", () => {
     await applyM04SealMigration(migratorPool, {
       verifyRevision: verifyArticleRevisionIntegrity,
     });
+    // Wave 1: the service and HTTP layers assume the full chain
+    // (assignments seam, worker grants); apply 006-009 so this suite is
+    // order-independent on a fresh database.
+    await applyM04AssignmentsReviewsMigration(migratorPool);
+    await applyM04ApprovalMigration(migratorPool);
+    await applyM04SchedulesFreezeMigration(migratorPool);
+    await applyM04PublicationMigration(migratorPool);
 
     const pair = createServerDatabasePool(cmsUrl);
     db = pair.db;
@@ -756,8 +767,20 @@ describe("M03 article service against disposable PostgreSQL", () => {
     await expect(
       portalPool.query("SELECT id FROM private_core.articles LIMIT 1"),
     ).rejects.toThrow();
+    // Wave 1 (009) intentionally grants worker_publisher SELECT on revision
+    // tables for scheduled revalidation reads; writes stay denied.
     await expect(
       workerPool.query("SELECT id FROM private_core.article_revisions LIMIT 1"),
+    ).resolves.toBeDefined();
+    await expect(
+      workerPool.query(
+        "INSERT INTO private_core.article_revisions (id, article_id, revision_no) VALUES (gen_random_uuid(), gen_random_uuid(), 1)",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      workerPool.query(
+        "CREATE TABLE private_core.worker_evil_hack (id uuid PRIMARY KEY)",
+      ),
     ).rejects.toThrow();
     await expect(
       cmsPool.query(

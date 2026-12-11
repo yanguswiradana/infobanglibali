@@ -311,6 +311,9 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 26.6.7
@@ -382,6 +385,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@ibb/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@ibb/config':
         specifier: workspace:*
         version: link:../../packages/config
