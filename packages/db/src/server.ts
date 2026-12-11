@@ -4,12 +4,16 @@ import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as authSchema from "./schema/auth.js";
+import * as articleSchema from "./schema/articles.js";
 
 export * from "./schema/auth.js";
+export * from "./schema/articles.js";
 export * from "./m01-migrations.js";
+export * from "./m03-migrations.js";
 
 export const cmsSchema = {
   ...authSchema,
+  ...articleSchema,
 };
 
 export type CmsDatabase = NodePgDatabase<typeof cmsSchema>;

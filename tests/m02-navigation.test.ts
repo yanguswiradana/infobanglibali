@@ -15,6 +15,7 @@ describe("CMS navigation under D024", () => {
   });
 
   it("keeps future mutations unavailable", () => {
+    // M03 activates the Berita studio; remaining mutations stay unavailable.
     for (const role of ["owner", "admin", "staff"] as const) {
       expect(
         destinations(role)
@@ -23,8 +24,13 @@ describe("CMS navigation under D024", () => {
       ).toEqual(
         role === "owner"
           ? ["audit", "notifikasi"]
-          : ["penugasan", "audit", "notifikasi"],
+          : ["berita", "penugasan", "audit", "notifikasi"],
       );
     }
+    expect(destinations("owner").map((item) => item.id)).not.toContain(
+      "berita",
+    );
+    expect(destinations("admin").map((item) => item.id)).toContain("berita");
+    expect(destinations("staff").map((item) => item.id)).toContain("berita");
   });
 });

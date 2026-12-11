@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-12-10T06:25:31.075Z",
+  "verifiedAt": "2026-12-10T22:33:35.902Z",
   "credentials": "redacted; values are not written",
   "serverVersion": "18.7",
   "roles": [
@@ -497,6 +497,36 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "article_revisions",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "article_revisions",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "articles",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "articles",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "articles",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "auth_accounts",
       "privilege_type": "DELETE"
     },
@@ -630,6 +660,66 @@
       "grantee": "cms_runtime",
       "table_schema": "private_core",
       "table_name": "boundary_rows",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "editorial_profiles",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "editorial_profiles",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "editorial_profiles",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_authors",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_authors",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_contributors",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_contributors",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_workflow",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_workflow",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_workflow",
       "privilege_type": "UPDATE"
     },
     {

@@ -45,3 +45,31 @@ export async function workspaceAudit() {
     createdAt,
   }));
 }
+
+export async function workspaceArticleContext(articleId: string) {
+  const requestHeaders = await headers();
+  const { authService } = getCmsRuntime();
+  const context = await authService.requireAuthenticatedSession(
+    requestHeaders,
+    createRequestId(requestHeaders),
+  );
+  const article = await authService.getArticle(context, articleId);
+  return { context, article };
+}
+
+export async function workspaceArticleRevision(
+  articleId: string,
+  revisionNo?: number,
+) {
+  const requestHeaders = await headers();
+  const { authService } = getCmsRuntime();
+  const context = await authService.requireAuthenticatedSession(
+    requestHeaders,
+    createRequestId(requestHeaders),
+  );
+  const revision =
+    revisionNo === undefined
+      ? await authService.getPreview(context, articleId)
+      : await authService.getRevision(context, articleId, revisionNo);
+  return { context, revision };
+}
