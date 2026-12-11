@@ -24,8 +24,8 @@ export default async function RuangKerjaPage() {
     <>
       <KepalaHalaman judul="Ruang kerja staf">
         <p>
-          Artikel milik sendiri dan yang ditugaskan kepada Anda, lengkap
-          dengan umpan balik tinjauan.
+          Artikel milik sendiri dan yang ditugaskan kepada Anda, lengkap dengan
+          umpan balik tinjauan.
         </p>
       </KepalaHalaman>
       <NavigasiEditorial aktif="ruang-kerja" />

@@ -49,16 +49,14 @@ export function AntreanAdmin() {
     daftarRevisi.find((item) => item.no === revisiNo) ??
     daftarRevisi[daftarRevisi.length - 1] ??
     null;
-  const revisiDari =
-    daftarRevisi.find((item) => item.no === diffDari) ?? null;
+  const revisiDari = daftarRevisi.find((item) => item.no === diffDari) ?? null;
   const revisiKe = daftarRevisi.find((item) => item.no === diffKe) ?? null;
   const hasilBanding =
     revisiDari && revisiKe ? bandingkanRevisi(revisiDari, revisiKe) : null;
   const periksaLengkap = DAFTAR_PERIKSA_ADMIN.every((item) =>
     periksa.includes(item.id),
   );
-  const layakKoreksi =
-    artikel !== null && artikel.statusTinjau === "disetujui";
+  const layakKoreksi = artikel !== null && artikel.statusTinjau === "disetujui";
 
   function pilihArtikel(id: string) {
     setArtikelId(id);
@@ -74,9 +72,7 @@ export function AntreanAdmin() {
 
   function alihkanPeriksa(id: string, aktif: boolean) {
     setPeriksa((sebelum) =>
-      aktif
-        ? [...sebelum, id]
-        : sebelum.filter((item) => item !== id),
+      aktif ? [...sebelum, id] : sebelum.filter((item) => item !== id),
     );
     const jumlah = aktif ? periksa.length + 1 : periksa.length - 1;
     setStatus(
@@ -436,7 +432,9 @@ export function AntreanAdmin() {
           />
         </label>
         <p>
-          <small>Kunci idempotensi (sintetik, baca-saja): {KUNCI_IDEMPOTENSI}</small>
+          <small>
+            Kunci idempotensi (sintetik, baca-saja): {KUNCI_IDEMPOTENSI}
+          </small>
         </p>
         <TombolNonaktif
           label="Jadwalkan penerbitan"

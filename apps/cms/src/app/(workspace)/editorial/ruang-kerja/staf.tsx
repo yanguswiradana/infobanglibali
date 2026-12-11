@@ -56,10 +56,7 @@ export function RuangKerjaStaf() {
     artikelAktif !== null &&
     (artikelAktif.statusTinjau === "perubahan_diminta" ||
       artikelAktif.statusTinjau === "ditolak");
-  const langkahKirimUlang = [
-    "perbaiki",
-    "simpan-studio",
-  ] as const;
+  const langkahKirimUlang = ["perbaiki", "simpan-studio"] as const;
   const langkahLabel: Record<(typeof langkahKirimUlang)[number], string> = {
     perbaiki: "Perbaiki naskah sesuai setiap poin umpan balik",
     "simpan-studio": "Simpan revisi baru melalui Studio (layar Berita)",
@@ -108,7 +105,9 @@ export function RuangKerjaStaf() {
                 <strong>{artikel.judul}</strong>
                 <br />
                 <small>
-                  {artikel.pemilik === NAMA_STAF ? "Milik saya" : "Milik orang lain"}
+                  {artikel.pemilik === NAMA_STAF
+                    ? "Milik saya"
+                    : "Milik orang lain"}
                   {ditugaskan ? " · Ditugaskan kepada saya" : ""}
                   {" · "}
                   {STATUS_TINJAU_LABEL[artikel.statusTinjau]}
@@ -192,9 +191,7 @@ export function RuangKerjaStaf() {
 
       {butuhKirimUlang && artikelAktif ? (
         <section className="panel" aria-labelledby="kirim-ulang">
-          <h2 id="kirim-ulang">
-            Kirim ulang — {artikelAktif.judul}
-          </h2>
+          <h2 id="kirim-ulang">Kirim ulang — {artikelAktif.judul}</h2>
           <p>
             Artikel ini berstatus{" "}
             {STATUS_TINJAU_LABEL[artikelAktif.statusTinjau]}. Setiap suntingan
@@ -219,8 +216,8 @@ export function RuangKerjaStaf() {
           {!kirimUlangLengkap && (
             <p role="status">
               <small>
-                Lengkapi kedua langkah di atas sebelum tombol kirim ulang
-                dapat dipertimbangkan.
+                Lengkapi kedua langkah di atas sebelum tombol kirim ulang dapat
+                dipertimbangkan.
               </small>
             </p>
           )}

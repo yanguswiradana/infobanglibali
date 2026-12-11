@@ -16,11 +16,7 @@ export const SIMULASI_CATATAN =
 export type TingkatRisiko = "standar" | "tinggi" | "breaking";
 
 export type StatusTinjau =
-  | "draf"
-  | "dalam_tinjauan"
-  | "perubahan_diminta"
-  | "ditolak"
-  | "disetujui";
+  "draf" | "dalam_tinjauan" | "perubahan_diminta" | "ditolak" | "disetujui";
 
 export const STATUS_TINJAU_LABEL: Record<StatusTinjau, string> = {
   draf: "Draf",

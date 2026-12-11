@@ -1,9 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  ALASAN_NONAKTIF,
-  SIMULASI_CATATAN,
-  SIMULASI_LABEL,
-} from "./fixtures";
+import { ALASAN_NONAKTIF, SIMULASI_CATATAN, SIMULASI_LABEL } from "./fixtures";
 
 /** Lencana wajib pada setiap status sintetik. */
 export function LencanaSimulasi() {
