@@ -1,0 +1,153 @@
+# M04 Wave 1 shared contract — normative for lanes A–E
+
+Base: `30f15cb` (Wave 0 gate PASS). Source: M04 kickoff §7–§18.
+`requireSealedRevision` is mandatory on EVERY approval and publication
+eligibility path (Lane B implements, C/D consume — no local re-implementation).
+
+## 1. Migrations (forward-only, pre-numbered, one owner each)
+
+- **006 (Lane A)**: `assignments` (id, article_id FK, assignee_user_id,
+  assigner_user_id, deadline timestamptz NULL, priority text, state
+  `open|done|revoked`, brief text, version bigint, created/updated),
+  `reviews` (id, article_id FK, revision_id FK, reviewer_user_id,
+  decision `submitted|commented|changes_requested|rejected`,
+  body text, created_at). CHECK on `revision_workflow.review_state`
+  IN (`draft,in_review,changes_requested,approved,rejected`).
+  Transition registry is service-enforced (Lane A); DB CHECK only whitelists values.
+- **007 (Lane B)**: `approvals` (id, article_id FK, revision_id FK,
+  sealed_digest text NOT NULL, policy_version text NOT NULL,
+  stage `standard|high1|high2|breaking2` NOT NULL, approver_user_id NOT NULL,
+  grant_id uuid NOT NULL, decision `approved`, decided_at, facts_verified bool
+  default false, UNIQUE(article_id, stage, approver_user_id)).
+- **008 (Lane C)**: `publication_schedules` (id, article_id FK UNIQUE WHERE
+  state=`active`, revision_id FK, sealed_digest NOT NULL, requester_user_id,
+  grant_id, policy_version, run_at timestamptz, idempotency_key UNIQUE,
+  state `active|cancelled|executed|blocked|failed`, lease_owner text NULL,
+  lease_expires_at timestamptz NULL, attempt_count int default 0,
+  last_error text NULL, created/updated),
+  `emergency_controls` (scope_key PK, frozen bool, freeze_epoch bigint,
+  frozen_by_user_id, frozen_at, reason),
+  `emergency_unfreeze_approvals` (scope_key, freeze_epoch, approver_user_id,
+  approver_role, decided_at; PK(scope_key, freeze_epoch, approver_user_id)).
+- **009 (Lane D)**: `publication_events` (id, article_id FK, revision_id FK,
+  sealed_digest, from_state, to_state, actor_user_id, grant_id,
+  idempotency_key UNIQUE, created_at; append-only, no UPDATE/DELETE for
+  cms_runtime), `corrections` (id, article_id FK, revision_id FK new,
+  supersedes_revision_id FK, reason, notice_text, actor_user_id, created_at),
+  `withdrawals` (id, article_id FK, revision_id FK, reason, notice_text,
+  actor_user_id, withdrawn_at),
+  `synthetic_projection` (article_id PK, revision_id, sealed_digest,
+  payload jsonb, updated_at; cms_runtime INSERT/UPDATE scoped to this table
+  ONLY — never real projection tables),
+  `outbox` (id, aggregate_type, aggregate_id, event_type, payload jsonb,
+  idempotency_key UNIQUE, claimed_by NULL, claimed_until NULL, attempts,
+  created_at). Portal isolation: apps/portal MUST NOT gain reads on any of
+  these; demo-isolation checks must stay green.
+
+Loader pattern follows `m04-migrations.ts` (advisory locks 72819406–9,
+same-txn verify-then-DDL where integrity-relevant). Each lane adds its
+loader + drizzle tables + `server.ts` export. 001–005 never touched.
+Migration apply order in tests: 001→…→009.
+
+## 2. Service modules (disjoint files; service.ts is FROZEN — no lane edits it)
+
+- `packages/auth/src/approval-guard.ts` (Lane B OWNS):
+  `requireSealedRevision(db, revisionId)` → `{ revision, manifest, digest }`
+  or throws `APPROVAL_INELIGIBLE` (unsealed / tamper / unknown version /
+  digest mismatch — reuse Wave 0 verify, never bypass);
+  `computeApprovalDigest(...)` (re-export of v2, no fork);
+  `isMaterialContributor(userId, manifest)`.
+- `packages/auth/src/workflow-assignments.ts` (Lane A): assign/list/revoke,
+  scoped assignment board/calendar queries; assignment validity =
+  live grant + open state; revocation removes access where no other relation.
+- `packages/auth/src/workflow-reviews.ts` (Lane A): submit-for-review
+  (DRAFT→IN_REVIEW, only working revision), feedback, changes-requested,
+  reject-with-reason, resubmit (any edit creates new revision via saveRevision;
+  new working revision resets to DRAFT; approvals bound to older revisions go
+  stale automatically since approval binds exact revision_id+digest).
+- `packages/auth/src/workflow-approvals.ts` (Lane B): eligibility
+  (risk policy `m04-approval/1` below), record approval, stage completion,
+  revocation of approvals when a newer revision is created (mark
+  superseded — approvals table is append-only per exact revision; eligibility
+  is computed, not stored).
+- `packages/auth/src/workflow-schedules.ts` (Lane C): create/cancel/list,
+  `runDueSchedules(now, workerIdentity)` (lease claim via outbox-style claim
+  columns, bounded attempts, revalidation cascade §4, never Staff cookie).
+- `packages/auth/src/workflow-freeze.ts` (Lane C): freeze (scoped Owner/Admin,
+  immediate), request-unfreeze + independent confirm (distinct actor,
+  Owner+Admin quorum per RBAC, exact scope+epoch), `isFrozen(scope)` fail-closed
+  (missing row = frozen).
+- `packages/auth/src/workflow-publish.ts` (Lane D): `publishArticle`
+  (transactional revalidation cascade §4 → projection + pointer + event +
+  audit + outbox, idempotent replay safe, conflicting payload → 409),
+  `withdrawArticle`, `requestCorrection` (new revision via saveRevision first,
+  then correction record; high-risk corrections need high-risk approvals).
+- Assignment seam: Lane A replaces the Wave 0 empty `listAssignmentsForArticle`
+  with the real query (same signature; F8 scoped to actor org/desk).
+
+## 3. Risk policy `m04-approval/1` (code constant, Lane B)
+
+- Derive: `sponsored` (articleType or flags) → FAIL CLOSED (no M10 commercial
+  eligibility). `breaking` or `high-risk` flag → HIGH (2 distinct approvals,
+  second with factsVerified=true). Else STANDARD (1 approval).
+- Universal guards: approver holds live `article.approve.*` grant in scope;
+  approver ≠ any manifest contributor/author (immutable user_id, survives
+  role-switch — SEC-06); no self-approval; no duplicate identity across
+  stages; revision must pass `requireSealedRevision`; grant live at decision
+  time; risk flags server-derived (client `riskTier` ignored → downgrade
+  rejected); understaffing blocks (no override).
+
+## 4. Revalidation cascades (all server-side, live rows, current policy)
+
+Schedule-create AND schedule-execution AND publish: revision eligible
+(sealed + digest match) → approvals complete for policy → approver/requester
+grants live → embargo passed (server `now()`) → freeze clear under txn lock →
+media/taxonomy: BLOCKED (explicit blocker until M07; synthetic fixtures only
+pass inside Lane D tests via isolated adapters, never a prod bypass flag).
+
+## 5. Lock ordering (extends Wave 0: articles→users→sessions→grants)
+
+articles → article_revisions → revision_workflow → assignments → reviews →
+approvals → publication_schedules → publication_events/corrections/withdrawals
+→ emergency_controls → outbox → audit. Row locks in this order; single
+canonical order per txn; worker lease claims use `FOR UPDATE SKIP LOCKED`
+within the same order.
+
+## 6. Routes (disjoint paths, CMS same-origin /api/v1, envelopes + If-Match +
+Idempotency-Key + CSRF/Origin + safe errors)
+
+- A: `articles/[id]/assignments/...`, `articles/[id]/submit`, `articles/[id]/reviews/...`
+- B: `articles/[id]/approvals/...`
+- C: `articles/[id]/schedule/...`, `system/freeze/...`
+- D: `articles/[id]/publish`, `articles/[id]/withdrawals/...`, `articles/[id]/corrections/...`
+
+## 7. Tests (disjoint files, real PG, sequential DB suites)
+
+- A: `tests/m04-wf01-state.test.ts`, `tests/m04-wf02-assign.test.ts`
+- B: `tests/m04-wf03-approval.test.ts` (SEC-06 matrix: role-switch, self,
+  duplicate, stale, cross-desk, revoked, downgrade, understaffed)
+- C: `tests/m04-wf04-schedule-freeze.test.ts` (SEC-07: premature/frozen/revoked/
+  stale/duplicate/lease-retry/freeze-race/stale-unfreeze)
+- D: `tests/m04-wf05-publish.test.ts` (idempotent replay, conflicting payload,
+  rollback atomicity, worker privilege isolation, portal denial),
+  `tests/m04-wf06-correct.test.ts`
+- E: concurrency (barriers + rejection handlers attached first) + SEC-16
+  synthetic projection/content-change behavior; continuous review.
+- M04-00 suites must stay green (any migration/test-setup change re-runs them).
+
+## 8. CMS UI (designer, Lane D-ui; disjoint: apps/cms editorial screens only)
+
+Staff own/assigned workspace + assignment detail + submit + feedback +
+resubmit; Admin scoped queue + assign + exact-revision preview/diff +
+checklist + approve/request-changes/reject + stage visibility + schedule/
+embargo controls + clearly-labeled local simulation status + withdrawal/
+correction; Owner governance-only + metadata + restricted freeze containment.
+Bahasa Indonesia; disabled reasons; responsive/keyboard/focus/status messages;
+existing CSP; “Simulasi lokal — bukan status publik” wherever synthetic.
+No fake live/published status. No dependency on production apps.
+
+## 9. Hard boundaries
+
+No M05+; no prod deploy; no paid services; no real data; portal/worker/CMS
+separation kept; MFA/session/D024/no-union intact; demo isolation green;
+synthetic-only publication until M07; PR stays draft unmerged.
