@@ -1,3 +1,4 @@
+import type { ViewInfo } from "../api";
 import { workspaceSession } from "@/lib/workspace";
 import { AksesDibatasi, KepalaHalaman, NavigasiEditorial } from "../simulasi";
 import { RuangKerjaStaf } from "./staf";
@@ -5,7 +6,7 @@ import { RuangKerjaStaf } from "./staf";
 export const dynamic = "force-dynamic";
 
 export default async function RuangKerjaPage() {
-  const { activeGrant } = await workspaceSession();
+  const { activeGrant, actor } = await workspaceSession();
   if (activeGrant.role !== "staff") {
     return (
       <>
@@ -20,16 +21,24 @@ export default async function RuangKerjaPage() {
       </>
     );
   }
+  const viewer: ViewInfo = {
+    actor: { id: actor.id, name: actor.name },
+    activeGrant: {
+      role: activeGrant.role,
+      scopeType: activeGrant.scopeType,
+      scopeKey: activeGrant.scopeKey,
+    },
+  };
   return (
     <>
       <KepalaHalaman judul="Ruang kerja staf">
         <p>
           Artikel milik sendiri dan yang ditugaskan kepada Anda, lengkap dengan
-          umpan balik tinjauan.
+          status tinjauan dan umpan balik nyata dari layanan editorial.
         </p>
       </KepalaHalaman>
       <NavigasiEditorial aktif="ruang-kerja" />
-      <RuangKerjaStaf />
+      <RuangKerjaStaf viewer={viewer} />
     </>
   );
 }

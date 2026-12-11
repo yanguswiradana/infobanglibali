@@ -1,13 +1,25 @@
 import type { ReactNode } from "react";
-import { ALASAN_NONAKTIF, SIMULASI_CATATAN, SIMULASI_LABEL } from "./fixtures";
+import Link from "next/link";
 
-/** Lencana wajib pada setiap status sintetik. */
-export function LencanaSimulasi() {
+/** Pesan status dengan nada yang jelas untuk keadaan muat/kosong/tolak/gagal. */
+export function PesanStatus({
+  nada,
+  children,
+}: {
+  nada: "memuat" | "kosong" | "ditolak" | "tidak-tersedia" | "sukses" | "info";
+  children: ReactNode;
+}) {
+  const label: Record<typeof nada, string> = {
+    memuat: "Memuat",
+    kosong: "Kosong",
+    ditolak: "Akses dibatasi",
+    "tidak-tersedia": "Tidak tersedia",
+    sukses: "Berhasil",
+    info: "Info",
+  };
   return (
-    <p>
-      <strong>{SIMULASI_LABEL}</strong>
-      <br />
-      <small>{SIMULASI_CATATAN}</small>
+    <p role={nada === "ditolak" ? "alert" : "status"} data-tone={nada}>
+      <strong>{label[nada]}:</strong> {children}
     </p>
   );
 }
@@ -19,7 +31,7 @@ export function TombolNonaktif({
   idAlasan,
 }: {
   label: string;
-  alasan: (typeof ALASAN_NONAKTIF)[keyof typeof ALASAN_NONAKTIF] | string;
+  alasan: string;
   idAlasan: string;
 }) {
   return (
@@ -49,11 +61,10 @@ export function AksesDibatasi({
   return (
     <section className="panel" aria-labelledby="akses-dibatasi">
       <h2 id="akses-dibatasi">Akses dibatasi</h2>
-      <LencanaSimulasi />
-      <p role="status">
+      <PesanStatus nada="ditolak">
         Layar ini hanya untuk peran {peranIzin}. Peran aktif Anda adalah{" "}
         {peranAktif}, sehingga tidak ada tindakan yang dapat dilakukan di sini.
-      </p>
+      </PesanStatus>
       <p>
         <a href={kembaliKe}>{kembaliLabel}</a>
       </p>
@@ -97,10 +108,10 @@ export function KepalaHalaman({
   return (
     <>
       <p>
-        <a href="/">Beranda</a> / <a href="/editorial">Editorial M04</a>
+        <Link href="/">Beranda</Link> /{" "}
+        <Link href="/editorial">Editorial M04</Link>
       </p>
       <h1>{judul}</h1>
-      <LencanaSimulasi />
       {children}
     </>
   );

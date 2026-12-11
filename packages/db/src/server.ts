@@ -20,6 +20,7 @@ export * from "./m01-migrations.js";
 export * from "./m03-migrations.js";
 export * from "./m04-migrations.js";
 export * from "./m04-approval-migrations.js";
+export * from "./m04-approval-uniqueness-migration.js";
 export * from "./m04-schedules-migration.js";
 export * from "./m04-publication-migrations.js";
 

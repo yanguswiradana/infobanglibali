@@ -445,17 +445,34 @@ describe("M04-00 seal and ancestry at the database boundary", () => {
       ).rejects.toThrow(/failed integrity verification/);
 
       // The gate aborted before the backfill: no seeded row was sealed.
-      const unsealed = await withCoreOwner(async (client) => {
-        const result = await client.query<{ count: string }>(
-          `SELECT count(*)::text AS count
-             FROM private_core.article_revisions
-            WHERE id = ANY($1::uuid[])
-              AND sealed_at IS NULL
-              AND integrity_version = 'v1'`,
-          [[revisionA1Id, revisionA2Id, revisionB1Id]],
+      // On a database where 005 never committed, the seal columns do not
+      // exist at all (the migration runs in one transaction) — that also
+      // means nothing was sealed.
+      const hasSealColumns = await withCoreOwner(async (client) => {
+        const result = await client.query<{ exists: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'private_core'
+               AND table_name = 'article_revisions'
+               AND column_name = 'sealed_at'
+           ) AS exists`,
         );
-        return Number(result.rows[0]!.count);
+        return result.rows[0]!.exists;
       });
+      let unsealed = 3;
+      if (hasSealColumns) {
+        unsealed = await withCoreOwner(async (client) => {
+          const result = await client.query<{ count: string }>(
+            `SELECT count(*)::text AS count
+               FROM private_core.article_revisions
+              WHERE id = ANY($1::uuid[])
+                AND sealed_at IS NULL
+                AND integrity_version = 'v1'`,
+            [[revisionA1Id, revisionA2Id, revisionB1Id]],
+          );
+          return Number(result.rows[0]!.count);
+        });
+      }
       expect(unsealed).toBe(3);
     } finally {
       await withCoreOwner(async (client) => {

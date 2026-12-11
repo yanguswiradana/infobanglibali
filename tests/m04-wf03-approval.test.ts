@@ -6,6 +6,7 @@ import {
   applyM03ArticleMigration,
   applyM03IntegrityMigration,
   applyM04ApprovalMigration,
+  applyM04ApprovalUniquenessMigration,
   applyM04AssignmentsReviewsMigration,
   applyM04PublicationMigration,
   applyM04SchedulesFreezeMigration,
@@ -530,6 +531,7 @@ describe("M04 WF-03 exact-revision approvals (PostgreSQL)", () => {
     // Full chain for order-independence on a fresh database.
     await applyM04SchedulesFreezeMigration(migratorPool);
     await applyM04PublicationMigration(migratorPool);
+    await applyM04ApprovalUniquenessMigration(migratorPool);
 
     await withCoreOwner(async (client) => {
       await client.query(
@@ -1232,7 +1234,7 @@ describe("M04 WF-03 exact-revision approvals (PostgreSQL)", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 
-  it("treats exact replay as idempotent and blocks re-approval on a newer revision", async () => {
+  it("treats exact replay as idempotent and allows the same Admin on a newer revision", async () => {
     const first = await createArticleRevision({
       ctx: staffCtx,
       slug: "wf03-replay",
@@ -1263,14 +1265,146 @@ describe("M04 WF-03 exact-revision approvals (PostgreSQL)", () => {
       metadata: { title: "Artikel wf03-replay v2" },
     });
     await setReviewState(second.id, "in_review");
+
+    // The old approval is bound to rev1 and does not authorize rev2.
+    const beforeSecond = await evaluateApprovalState(db, {
+      articleId: first.articleId,
+      revisionId: second.id,
+    });
+    expect(beforeSecond.missingStages).toEqual(["standard"]);
+    expect(beforeSecond.approvalComplete).toBe(false);
+    expect(beforeSecond.approvals).toHaveLength(0);
+
+    // 010 makes uniqueness revision-scoped, so the same Admin may approve the
+    // later eligible revision without the old approval carrying forward.
+    const secondApproval = await recordArticleApproval({
+      db,
+      ctx: orgAdminCtx,
+      articleId: first.articleId,
+      revisionId: second.id,
+    });
+    expect(secondApproval.replayed).toBe(false);
+    expect(secondApproval.approval.revisionId).toBe(second.id);
+    expect(secondApproval.stageComplete).toBe(true);
+    expect(await approvalRows(first.articleId)).toHaveLength(2);
+
+    const superseded = await evaluateApprovalState(db, {
+      articleId: first.articleId,
+      revisionId: first.revisionId,
+    });
+    expect(superseded.isCurrentWorkingRevision).toBe(false);
+    expect(superseded.approvalComplete).toBe(false);
+  });
+
+  it("re-runs high-risk stages per revision while denying duplicate identity within a revision", async () => {
+    const first = await createArticleRevision({
+      ctx: staffCtx,
+      slug: "wf03-revision-scoped",
+      riskFlags: ["high-risk"],
+    });
+    await recordArticleApproval({
+      db,
+      ctx: orgAdminCtx,
+      articleId: first.articleId,
+      revisionId: first.revisionId,
+    });
+    await recordArticleApproval({
+      db,
+      ctx: admin2Ctx,
+      articleId: first.articleId,
+      revisionId: first.revisionId,
+      requestedStage: "high2",
+      factsVerified: true,
+    });
+    expect((await readReviewState(first.revisionId)).state).toBe("approved");
+
+    const article = await authService.getArticle(staffCtx, first.articleId);
+    const second = await authService.saveRevision(staffCtx, first.articleId, {
+      expectedVersion: article.version,
+      baseRevisionId: first.revisionId,
+      content: doc("Revisi kedua high-risk"),
+      metadata: {
+        title: "Artikel wf03-revision-scoped v2",
+        riskFlags: ["high-risk"],
+      },
+    });
+    await setReviewState(second.id, "in_review");
+
+    const beforeSecond = await evaluateApprovalState(db, {
+      articleId: first.articleId,
+      revisionId: second.id,
+    });
+    expect(beforeSecond.missingStages).toEqual(["high1", "high2"]);
+    expect(beforeSecond.approvalComplete).toBe(false);
+
+    // Same Admin (who approved high1 on rev1) may approve high1 on rev2.
+    const reopened = await recordArticleApproval({
+      db,
+      ctx: orgAdminCtx,
+      articleId: first.articleId,
+      revisionId: second.id,
+    });
+    expect(reopened.approval.stage).toBe("high1");
+    expect(reopened.approval.revisionId).toBe(second.id);
+    expect(reopened.stageComplete).toBe(false);
+
+    // But one actor still cannot satisfy two stages on the same revision.
     await expect(
       recordArticleApproval({
         db,
         ctx: orgAdminCtx,
         articleId: first.articleId,
         revisionId: second.id,
+        requestedStage: "high2",
+        factsVerified: true,
       }),
-    ).rejects.toMatchObject({ code: "APPROVAL_ALREADY_RECORDED", status: 409 });
+    ).rejects.toMatchObject({ code: "APPROVAL_REPLAY", status: 409 });
+
+    const completed = await recordArticleApproval({
+      db,
+      ctx: admin2Ctx,
+      articleId: first.articleId,
+      revisionId: second.id,
+      requestedStage: "high2",
+      factsVerified: true,
+    });
+    expect(completed.stageComplete).toBe(true);
+    const supersededFirst = await evaluateApprovalState(db, {
+      articleId: first.articleId,
+      revisionId: first.revisionId,
+    });
+    expect(supersededFirst.approvalComplete).toBe(false);
+    expect(await approvalRows(first.articleId)).toHaveLength(4);
+  });
+
+  it("handles concurrent duplicate approval attempts safely per revision", async () => {
+    const { articleId, revisionId } = await createArticleRevision({
+      ctx: staffCtx,
+      slug: "wf03-concurrent-approval",
+    });
+
+    const [left, right] = await Promise.all([
+      recordArticleApproval({
+        db,
+        ctx: orgAdminCtx,
+        articleId,
+        revisionId,
+      }),
+      recordArticleApproval({
+        db,
+        ctx: orgAdminCtx,
+        articleId,
+        revisionId,
+      }),
+    ]);
+
+    expect(left.approval.id).toBe(right.approval.id);
+    expect([left.replayed, right.replayed].filter(Boolean)).toHaveLength(1);
+    expect(await approvalRows(articleId)).toHaveLength(1);
+    expect(
+      (await evaluateApprovalState(db, { articleId, revisionId }))
+        .approvalComplete,
+    ).toBe(true);
   });
 
   it("serves approval recording and evaluation through the CMS routes", async () => {

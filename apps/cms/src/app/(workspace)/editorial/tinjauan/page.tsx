@@ -24,9 +24,12 @@ export default async function TinjauanPage() {
     <>
       <KepalaHalaman judul="Antrean tinjauan admin">
         <p>
-          Cakupan antrean: ruang redaksi (desk) pada grant aktif — di sini{" "}
-          <strong>desk:bangli</strong>. Artikel di luar cakupan ditampilkan
-          terkunci, bukan disembunyikan diam-diam.
+          Antrean mengikuti cakupan grant aktif Anda
+          {activeGrant.scopeType === "org"
+            ? " (organisasi)"
+            : ` (${activeGrant.scopeType}:${activeGrant.scopeKey})`}
+          . Artikel di luar cakupan tidak pernah ditampilkan, bahkan dalam
+          bentuk terkunci, agar rinciannya tidak bocor.
         </p>
       </KepalaHalaman>
       <NavigasiEditorial aktif="tinjauan" />

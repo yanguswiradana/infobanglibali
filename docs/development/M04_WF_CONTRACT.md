@@ -31,14 +31,17 @@ eligibility path (Lane B implements, C/D consume — no local re-implementation)
   state `active|cancelled|executed|blocked|failed`, lease_owner text NULL,
   lease_expires_at timestamptz NULL, attempt_count int default 0,
   last_error text NULL, created/updated)
-  + `worker_publisher` GRANTs for lease claim (UPDATE on exactly
-  `state`, `lease_owner`, `lease_expires_at`, `attempt_count`, `last_error`)
-  — Lane C defines these; execution allowed iff server `now() >=
-  embargo_at` (equality passes),
-  `emergency_controls` (scope_key PK, frozen bool, freeze_epoch bigint,
-  frozen_by_user_id, frozen_at, reason),
-  `emergency_unfreeze_approvals` (scope_key, freeze_epoch, approver_user_id,
-  approver_role, decided_at; PK(scope_key, freeze_epoch, approver_user_id)).
+  - `worker_publisher` GRANTs for lease claim (UPDATE on exactly
+    `state`, `lease_owner`, `lease_expires_at`, `attempt_count`, `last_error`)
+  - SELECT on revalidation-read tables (articles, revisions, workflow,
+    contributors, authors, profiles, approvals, schedules, freeze controls,
+    `users`, `role_grants`) — requester/approver identity + live-grant checks;
+    no write to private user/auth tables — Lane C defines these; execution
+    allowed iff server `now() >= embargo_at` (equality passes),
+    `emergency_controls` (scope_key PK, frozen bool, freeze_epoch bigint,
+    frozen_by_user_id, frozen_at, reason),
+    `emergency_unfreeze_approvals` (scope_key, freeze_epoch, approver_user_id,
+    approver_role, decided_at; PK(scope_key, freeze_epoch, approver_user_id)).
 - **009 (Lane D)**: `publication_events` (id, article_id FK, revision_id FK,
   sealed_digest, from_state, to_state, actor_user_id, grant_id,
   idempotency_key UNIQUE, created_at; append-only, no UPDATE/DELETE for
@@ -63,11 +66,18 @@ eligibility path (Lane B implements, C/D consume — no local re-implementation)
   (`draft,scheduled,published,withdrawn`) with service-owned transitions.
   Portal isolation: apps/portal MUST NOT gain reads on any of
   these; demo-isolation checks must stay green.
+- **010 (Lane C correction)**: forward-only fix for 007's
+  `UNIQUE(article_id, stage, approver_user_id)`, which blocked the same
+  Admin from approving a later revision. Drop that index and replace it
+  with revision-scoped `UNIQUE(article_id, revision_id, stage,
+approver_user_id)` (`approvals_revision_stage_approver_uq`). 007's
+  trigger still enforces one actor per revision across stages. 001–009
+  are untouched.
 
-Loader pattern follows `m04-migrations.ts` (advisory locks 72819406–9,
+Loader pattern follows `m04-migrations.ts` (advisory locks 72819406–10,
 same-txn verify-then-DDL where integrity-relevant). Each lane adds its
 loader + drizzle tables + `server.ts` export. 001–005 never touched.
-Migration apply order in tests: 001→…→009.
+Migration apply order in tests: 001→…→010.
 
 ## 2. Service modules (disjoint files; service.ts is FROZEN — no lane edits it)
 
@@ -116,7 +126,9 @@ Migration apply order in tests: 001→…→009.
   cannot approve — explicit server rule + test (Lane B); approver ≠ any
   manifest contributor/author (immutable user_id, survives
   role-switch — SEC-06); no self-approval; no duplicate identity across
-  stages; revision must pass `requireSealedRevision`; grant live at decision
+  stages on the same revision (uniqueness is revision-scoped: the same
+  Admin may approve a later, eligible revision); revision must pass
+  `requireSealedRevision`; grant live at decision
   time; risk flags server-derived (client `riskTier` ignored → downgrade
   rejected); understaffing blocks (no override).
 
@@ -137,6 +149,7 @@ canonical order per txn; worker lease claims use `FOR UPDATE SKIP LOCKED`
 within the same order.
 
 ## 6. Routes (disjoint paths, CMS same-origin /api/v1, envelopes + If-Match +
+
 Idempotency-Key + CSRF/Origin + safe errors)
 
 - A: `articles/[id]/assignments/...`, `articles/[id]/submit`, `articles/[id]/reviews/...`

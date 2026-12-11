@@ -34,8 +34,9 @@ export const approvals = studio.table(
     factsVerified: boolean("facts_verified").notNull().default(false),
   },
   (table) => [
-    uniqueIndex("approvals_article_stage_approver_uq").on(
+    uniqueIndex("approvals_revision_stage_approver_uq").on(
       table.articleId,
+      table.revisionId,
       table.stage,
       table.approverUserId,
     ),
