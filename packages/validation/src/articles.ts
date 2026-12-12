@@ -9,6 +9,7 @@ import {
   isValidSlug,
 } from "@ibb/domain";
 import { inspectArticlePayloadBounds } from "./resources.js";
+import { revisionReferencesSchema } from "./references.js";
 
 /**
  * Upper bound for monotonic counters (article version, revision number) that are
@@ -285,6 +286,7 @@ export const saveRevisionSchema = z
       .array(z.string().uuid())
       .max(ARTICLE_LIMITS.maxAuthors)
       .default([]),
+    references: revisionReferencesSchema.optional(),
     requestId: z.string().min(1).max(128),
   })
   .strict();

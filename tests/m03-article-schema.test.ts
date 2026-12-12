@@ -118,7 +118,9 @@ describe("M03 canonical schema", () => {
     ];
     for (const href of bad) expect(isAllowedArticleUrl(href)).toBe(false);
     expect(isAllowedArticleUrl("https://bangli.go.id/berita/1")).toBe(true);
-    expect(isAllowedArticleUrl("http://localhost:3000/x")).toBe(true);
+    // Batch 2 SEC-09: loopback/private/link-local destinations are never
+    // legitimate article links.
+    expect(isAllowedArticleUrl("http://localhost:3000/x")).toBe(false);
     const linked = {
       version: 1,
       blocks: [

@@ -27,6 +27,10 @@ import {
 import type { AuthenticatedContext } from "./service.js";
 import { AuthHttpError } from "./security.js";
 import {
+  createDefaultMediaGate,
+  createDefaultTaxonomyGate,
+} from "./publication-gates-wiring.js";
+import {
   isMaterialContributor,
   requireSealedRevision,
   type ApprovalQueryable,
@@ -671,6 +675,46 @@ export async function recordArticleApproval(
         message: "A material contributor cannot approve their own revision.",
         detail: { code: "APPROVAL_INDEPENDENCE_DENIED" },
       };
+    }
+
+    // Batch 2 — media/taxonomy eligibility at approval time. Legacy v1/v2
+    // revisions defer to the M04 path inside the gates.
+    {
+      const gateInput = {
+        articleId: input.articleId,
+        revisionId: input.revisionId,
+        sealedDigest: sealed.digest,
+        revision: sealed.revision,
+        manifest: sealed.manifest,
+      };
+      const mediaGate = createDefaultMediaGate(tx);
+      const taxonomyGate = createDefaultTaxonomyGate(tx, {
+        primaryRegionRequired:
+          (sealed.revision.articleType as string | undefined) === "news",
+      });
+      const media = await mediaGate.check(gateInput);
+      if (!media.ok) {
+        return {
+          ok: false as const,
+          status: 409,
+          code: "APPROVAL_INELIGIBLE",
+          message: "Revision media references are not eligible.",
+          detail: { code: "MEDIA_BLOCKED", blockers: [...media.blockers] },
+        };
+      }
+      const taxonomy = await taxonomyGate.check(gateInput);
+      if (!taxonomy.ok) {
+        return {
+          ok: false as const,
+          status: 409,
+          code: "APPROVAL_INELIGIBLE",
+          message: "Revision classification is not eligible.",
+          detail: {
+            code: "TAXONOMY_BLOCKED",
+            blockers: [...taxonomy.blockers],
+          },
+        };
+      }
     }
 
     const rows = await tx

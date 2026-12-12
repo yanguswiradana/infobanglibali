@@ -17,6 +17,11 @@ import {
 } from "@ibb/db";
 import { roleHasPermission, type Role } from "@ibb/domain";
 import { requireSealedRevision } from "./approval-guard.js";
+import {
+  createDefaultMediaGate,
+  createDefaultTaxonomyGate,
+} from "./publication-gates-wiring.js";
+import type { PublicationGateInput as GatesPublicationGateInput } from "./publication-gates.js";
 import { AuthHttpError } from "./security.js";
 import { assertApprovalsComplete } from "./workflow-approvals.js";
 import { assertFreezeClear } from "./workflow-freeze.js";
@@ -30,8 +35,9 @@ import { assertFreezeClear } from "./workflow-freeze.js";
  * transaction. `publishArticle` is the manual CMS route path with in-txn
  * session revalidation.
  *
- * No production bypass flag exists for media/taxonomy: the default gates block
- * with explicit blockers. Only isolated test adapters may return eligible.
+ * No production bypass flag exists for media/taxonomy: the default gates
+ * check live eligibility (legacy v1/v2 revisions defer to the M04 path).
+ * Only isolated test adapters may return eligible.
  */
 
 type Tx = Parameters<Parameters<CmsDatabase["transaction"]>[0]>[0];
@@ -196,7 +202,14 @@ export interface CorrectionResult {
 
 type PublishOutcome =
   | { ok: true; value: PublishResult }
-  | { ok: false; integrityIncident: { projectionRevisionId: string } };
+  | { ok: false; integrityIncident: { projectionRevisionId: string } }
+  | {
+      ok: false;
+      gateIncident: {
+        kind: "media" | "taxonomy";
+        blockers: readonly string[];
+      };
+    };
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,200}$/;
 
@@ -212,11 +225,17 @@ function assertIdempotencyKey(key: string): string {
   return trimmed;
 }
 
-const blockedGate = (blocker: string): PublicationGate => ({
-  async check() {
-    return { ok: false, blockers: [blocker] };
+/**
+ * Batch 2 — regional publication requires a primary region for news
+ * articles; other types may publish without one. The taxonomy gate
+ * enforces this; the M07 terminal block stays in force regardless.
+ */
+const primaryRegionRule = {
+  primaryRegionRequired: (input: GatesPublicationGateInput): boolean => {
+    const revision = input.revision as { articleType?: unknown } | null;
+    return revision?.articleType === "news";
   },
-});
+};
 
 function gateError(
   code: string,
@@ -412,6 +431,51 @@ async function cancelActiveSchedules(tx: Tx, articleId: string): Promise<void> {
   `);
 }
 
+export async function recordGateBlockedIncident(
+  db: CmsDatabase,
+  identity: PublishIdentity,
+  articleId: string,
+  revisionId: string,
+  input: { kind: "media" | "taxonomy"; blockers: readonly string[] },
+  idempotencyKey: string,
+): Promise<void> {
+  const code = input.kind === "media" ? "MEDIA_BLOCKED" : "TAXONOMY_BLOCKED";
+  await db.transaction(async (tx) => {
+    await recordAuthAuditEvent(tx, {
+      actorUserId: identity.userId,
+      actorActiveGrantId: identity.grantId,
+      actorActiveRole: identity.role,
+      action: "publication.gate.blocked",
+      targetType: "article",
+      targetId: articleId,
+      outcome: "denied",
+      traceId: identity.requestId,
+      redactedDiff: {
+        code,
+        kind: input.kind,
+        revisionId,
+        blockers: [...input.blockers],
+      },
+    });
+    await tx
+      .insert(outbox)
+      .values({
+        aggregateType: "article",
+        aggregateId: articleId,
+        eventType: "integrity.gate",
+        payload: {
+          articleId,
+          revisionId,
+          code,
+          kind: input.kind,
+          blockers: [...input.blockers],
+        },
+        idempotencyKey: `${idempotencyKey}:gate`,
+      })
+      .onConflictDoNothing();
+  });
+}
+
 export async function recordProjectionIntegrityIncident(
   db: CmsDatabase,
   identity: PublishIdentity,
@@ -593,19 +657,17 @@ async function runPublishInTransaction(
 
   const media = await options.mediaGate.check(gateInput);
   if (!media.ok) {
-    throw gateError(
-      "MEDIA_BLOCKED",
-      media.blockers,
-      "Media eligibility is not available until M07.",
-    );
+    return {
+      ok: false,
+      gateIncident: { kind: "media" as const, blockers: media.blockers },
+    };
   }
   const taxonomy = await options.taxonomyGate.check(gateInput);
   if (!taxonomy.ok) {
-    throw gateError(
-      "TAXONOMY_BLOCKED",
-      taxonomy.blockers,
-      "Taxonomy eligibility is not available until M07.",
-    );
+    return {
+      ok: false,
+      gateIncident: { kind: "taxonomy" as const, blockers: taxonomy.blockers },
+    };
   }
 
   // SEC-16 detection point: the stored synthetic projection must still match
@@ -768,9 +830,11 @@ export async function publishArticleInTransaction(
     },
     {
       now: input.now,
-      mediaGate: input.mediaGate ?? blockedGate("MEDIA_NOT_INTEGRATED"),
+      // Batch 2 — real eligibility over live rows (legacy v1/v2 defer to
+      // the M04 path inside the gates). Explicit per-call gates still win.
+      mediaGate: input.mediaGate ?? createDefaultMediaGate(db),
       taxonomyGate:
-        input.taxonomyGate ?? blockedGate("TAXONOMY_NOT_INTEGRATED"),
+        input.taxonomyGate ?? createDefaultTaxonomyGate(db, primaryRegionRule),
       buildProjectionPayload:
         input.buildProjectionPayload ?? defaultProjectionPayload,
       // The article's desk scope; assertFreezeClear/isFrozen always add org.
@@ -778,6 +842,25 @@ export async function publishArticleInTransaction(
     },
   );
   if (!outcome.ok) {
+    if ("gateIncident" in outcome) {
+      await recordGateBlockedIncident(
+        db,
+        identity,
+        input.articleId,
+        input.revisionId,
+        outcome.gateIncident,
+        idempotencyKey,
+      );
+      const code =
+        outcome.gateIncident.kind === "media"
+          ? "MEDIA_BLOCKED"
+          : "TAXONOMY_BLOCKED";
+      throw gateError(
+        code,
+        outcome.gateIncident.blockers,
+        "Media and taxonomy eligibility is not satisfied.",
+      );
+    }
     await recordProjectionIntegrityIncident(
       db,
       identity,
@@ -804,9 +887,9 @@ export function createWorkflowPublicationService(
   const freezeScope =
     deps.freezeScope ??
     ((article: { deskScopeKey: string }) => article.deskScopeKey);
-  const mediaGate = deps.mediaGate ?? blockedGate("MEDIA_NOT_INTEGRATED");
+  const mediaGate = deps.mediaGate ?? createDefaultMediaGate(deps.db);
   const taxonomyGate =
-    deps.taxonomyGate ?? blockedGate("TAXONOMY_NOT_INTEGRATED");
+    deps.taxonomyGate ?? createDefaultTaxonomyGate(deps.db, primaryRegionRule);
   const buildProjectionPayload =
     deps.buildProjectionPayload ?? defaultProjectionPayload;
 
@@ -836,6 +919,25 @@ export function createWorkflowPublicationService(
       );
 
       if (!outcome.ok) {
+        if ("gateIncident" in outcome) {
+          await recordGateBlockedIncident(
+            deps.db,
+            identity,
+            articleId,
+            input.revisionId,
+            outcome.gateIncident,
+            idempotencyKey,
+          );
+          const code =
+            outcome.gateIncident.kind === "media"
+              ? "MEDIA_BLOCKED"
+              : "TAXONOMY_BLOCKED";
+          throw gateError(
+            code,
+            outcome.gateIncident.blockers,
+            "Media and taxonomy eligibility is not satisfied.",
+          );
+        }
         await recordProjectionIntegrityIncident(
           deps.db,
           identity,

@@ -10,6 +10,10 @@ import {
   applyM04PublicationMigration,
   applyM04SchedulesFreezeMigration,
   applyM04SealMigration,
+  applyM05MediaMigration,
+  applyM06ClassificationMigration,
+  applyM06SealMigration,
+  applyM06TaxonomyMigration,
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
@@ -446,7 +450,12 @@ describe("M04-00 centralized safe-URL policy", () => {
 
   it("keeps ordinary http(s) links allowed", () => {
     expect(isAllowedArticleUrl("https://bangli.go.id/berita/1")).toBe(true);
-    expect(isAllowedArticleUrl("http://localhost:3000/x")).toBe(true);
+    // Batch 2 SEC-09: loopback/private/link-local destinations are never
+    // legitimate article links (intranet phishing + no-fetch policy).
+    expect(isAllowedArticleUrl("http://localhost:3000/x")).toBe(false);
+    expect(isAllowedArticleUrl("http://127.0.0.1/admin")).toBe(false);
+    expect(isAllowedArticleUrl("http://192.168.1.10/x")).toBe(false);
+    expect(isAllowedArticleUrl("http://[::1]/x")).toBe(false);
   });
 
   it("applies the policy inside document validation", () => {
@@ -492,6 +501,10 @@ describe("M04-00 staff own-or-assigned authorization (PostgreSQL)", () => {
     await applyM04ApprovalMigration(migratorPool);
     await applyM04SchedulesFreezeMigration(migratorPool);
     await applyM04PublicationMigration(migratorPool);
+    await applyM05MediaMigration(migratorPool);
+    await applyM06TaxonomyMigration(migratorPool);
+    await applyM06ClassificationMigration(migratorPool);
+    await applyM06SealMigration(migratorPool);
     await resetM03Tables();
 
     const pair = createServerDatabasePool(cmsUrl);

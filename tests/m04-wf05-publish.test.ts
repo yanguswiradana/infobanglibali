@@ -9,6 +9,10 @@ import {
   applyM04AssignmentsReviewsMigration,
   applyM04PublicationMigration,
   applyM04SealMigration,
+  applyM05MediaMigration,
+  applyM06ClassificationMigration,
+  applyM06SealMigration,
+  applyM06TaxonomyMigration,
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
@@ -213,6 +217,12 @@ describe("M04 WF-05 transactional publication", () => {
     await applyM04ApprovalMigration(migratorPool);
     await applySchedulesFreezeSql(migratorPool);
     await applyM04PublicationMigration(migratorPool);
+    // Batch 2 gates read the v3 manifest columns; 011-013 tables must
+    // exist before 014 (seal triggers reference them).
+    await applyM05MediaMigration(migratorPool);
+    await applyM06TaxonomyMigration(migratorPool);
+    await applyM06ClassificationMigration(migratorPool);
+    await applyM06SealMigration(migratorPool);
 
     await resetWorkflowTables(migratorPool);
 
@@ -480,12 +490,17 @@ describe("M04 WF-05 transactional publication", () => {
     ).toBe(1);
   }, 120_000);
 
-  it("blocks media and taxonomy explicitly with no production bypass", async () => {
+  it("honors explicit gates with no production bypass; defaults defer v2 revisions", async () => {
     const seeded = await seedArticle({ slug: "wf05-blockers" });
     const id = identity(admin1UserId, admin1GrantId);
+    const blockingGate: PublicationGate = {
+      async check() {
+        return { ok: false, blockers: ["TEST_BLOCKED"] };
+      },
+    };
 
     await expect(
-      service({ mediaGate: undefined, taxonomyGate: undefined }).publishArticle(
+      service({ mediaGate: blockingGate }).publishArticle(
         id,
         seeded.articleId,
         {
@@ -497,7 +512,7 @@ describe("M04 WF-05 transactional publication", () => {
     ).rejects.toMatchObject({ code: "MEDIA_BLOCKED" });
 
     await expect(
-      service({ taxonomyGate: undefined }).publishArticle(
+      service({ taxonomyGate: blockingGate }).publishArticle(
         id,
         seeded.articleId,
         {
@@ -507,6 +522,22 @@ describe("M04 WF-05 transactional publication", () => {
         },
       ),
     ).rejects.toMatchObject({ code: "TAXONOMY_BLOCKED" });
+
+    // Default gates defer legacy v2 revisions to the M04 path instead of
+    // blocking: a plain v2 revision with complete approvals publishes.
+    // (Built without test adapters so the production defaults run.)
+    const realDefaults = createWorkflowPublicationService({
+      db,
+      async saveRevision() {
+        throw new Error("saveRevision is not used by WF-05");
+      },
+    });
+    const published = await realDefaults.publishArticle(id, seeded.articleId, {
+      expectedVersion: 1,
+      revisionId: seeded.revisionId,
+      idempotencyKey: idemKey("wf05", "defer", 1),
+    });
+    expect(published.toState).toBe("published");
   }, 120_000);
 
   it("denies incomplete approvals, active embargo and freeze", async () => {

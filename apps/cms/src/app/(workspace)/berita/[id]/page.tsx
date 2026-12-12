@@ -4,6 +4,10 @@ import { createRequestId } from "@ibb/auth";
 import { getCmsRuntime } from "@/lib/runtime";
 import { workspaceSession } from "@/lib/workspace";
 import { StudioEditor } from "./editor";
+import {
+  StudioMediaPickerAdapter,
+  StudioTaxonomyPickerAdapter,
+} from "./pickers";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +40,8 @@ export default async function EditArticle({
           revision={JSON.parse(JSON.stringify(revision))}
           history={JSON.parse(JSON.stringify(history.items))}
           canEdit={canEdit}
+          mediaPicker={StudioMediaPickerAdapter}
+          taxonomyPicker={StudioTaxonomyPickerAdapter}
         />
       </>
     );

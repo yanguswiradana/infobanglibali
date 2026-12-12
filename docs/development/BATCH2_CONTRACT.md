@@ -8,7 +8,7 @@ migration registration and shared article-service changes.
 
 - **011 (Lane A)**: `media_assets` (id, owner_user_id, desk_scope_key,
   kind, state `pending|quarantined|scanning|processing|ready|rejected|
-  failed|archived`, checksum, byte_size, mime_guessed, width/height NULL,
+failed|archived`, checksum, byte_size, mime_guessed, width/height NULL,
   license, credit, alt_text, caption, source_note, retention, version int
   default 1, created/updated), `media_upload_intents` (id, key UNIQUE,
   expected_bytes, expected_format, expected_checksum, owner_user_id,
@@ -20,19 +20,19 @@ migration registration and shared article-service changes.
   leases are reclaimable by claim queries), `worker_media` role
   creation (only if absent — verify first; fail loudly if the deployer
   lacks CREATEROLE instead of creating passwordless LOGIN roles)
-  + scoped grants (intents/jobs/assets per tables above, including
-  `worker_publisher` SELECT on `media_assets`, `media_variants` and
-  `revision_media` for eligibility revalidation; no
-  account/approval/publication rights).
-  Lane A adds catalog/grant both-sign evidence for all 011 objects in its
-  own suites (M00 SEC-10 test file stays untouched).
-  Private preview route: `no-store`, sniff-safe content-type,
-  `Content-Disposition: attachment` for originals, opaque asset IDs,
-  cross-staff/desk denial, revoked after archive/withdrawal; private URLs
-  never stored in browser storage. Media text fields (credit/alt/caption/
-  source_note) are plain-text (reject markup/unsafe URLs; no keyword
-  blocklists per SEC-17 — markup/URL safety only); source URLs are never
-  fetched.
+  - scoped grants (intents/jobs/assets per tables above, including
+    `worker_publisher` SELECT on `media_assets`, `media_variants` and
+    `revision_media` for eligibility revalidation; no
+    account/approval/publication rights).
+    Lane A adds catalog/grant both-sign evidence for all 011 objects in its
+    own suites (M00 SEC-10 test file stays untouched).
+    Private preview route: `no-store`, sniff-safe content-type,
+    `Content-Disposition: attachment` for originals, opaque asset IDs,
+    cross-staff/desk denial, revoked after archive/withdrawal; private URLs
+    never stored in browser storage. Media text fields (credit/alt/caption/
+    source_note) are plain-text (reject markup/unsafe URLs; no keyword
+    blocklists per SEC-17 — markup/URL safety only); source URLs are never
+    fetched.
 - **012 (Lane D)**: `categories` (id, parent_id FK NULL, slug UNIQUE
   normalized (case-insensitive unique index), name, state
   `active|archived`, version int default 1),
@@ -121,7 +121,7 @@ plus step-up authentication (Lane D implements + tests).
   S3Mock-vs-R2 verification gaps).
 - B: `packages/auth/src/media-worker.ts` (claim/process lifecycle,
   lease/retry, scanner interface, Sharp pipeline) + `apps/worker/src/
-  media-worker.ts` job wiring (Lane B owns both worker files).
+media-worker.ts` job wiring (Lane B owns both worker files).
   Sharp 0.35.6 must be validated first (Apache-2.0, Node≥20.9, release
   age ≥7d, no advisories, libc/arch/format/limit behavior, worker
   isolation); lockfile 0.35.5-transitive is NOT approval. SVG rejected;
@@ -159,9 +159,9 @@ emergency_controls → outbox → audit. Row locks in this order.
 ## 7. UI (designers; disjoint screens)
 
 - C (media): library grid/list + search/filters + upload dialog + progress
-  + quarantine/processing states + preview (authorized) + metadata/rights
-  edit + archive feedback + studio media picker component (`MediaPicker`,
-  props-only, no service imports).
+  - quarantine/processing states + preview (authorized) + metadata/rights
+    edit + archive feedback + studio media picker component (`MediaPicker`,
+    props-only, no service imports).
 - E (taxonomy): category/region trees + tag list + suggestions + forms +
   moves + merge preview + aliases + archive + studio classification picker
   (`TaxonomyPicker`, props-only).

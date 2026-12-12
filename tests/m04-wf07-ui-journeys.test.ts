@@ -10,6 +10,10 @@ import {
   applyM04PublicationMigration,
   applyM04SchedulesFreezeMigration,
   applyM04SealMigration,
+  applyM05MediaMigration,
+  applyM06ClassificationMigration,
+  applyM06SealMigration,
+  applyM06TaxonomyMigration,
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
@@ -277,6 +281,12 @@ describe("M04 WF-07 real editorial UI journeys (service + route level)", () => {
     await applyM04ApprovalMigration(migratorPool);
     await applyM04SchedulesFreezeMigration(migratorPool);
     await applyM04PublicationMigration(migratorPool);
+    // Batch 2 gates read the v3 manifest columns; 011-013 tables must
+    // exist before 014 (seal triggers reference them).
+    await applyM05MediaMigration(migratorPool);
+    await applyM06TaxonomyMigration(migratorPool);
+    await applyM06ClassificationMigration(migratorPool);
+    await applyM06SealMigration(migratorPool);
     await resetWorkflowTables(migratorPool);
 
     const pair = createServerDatabasePool(cmsUrl);

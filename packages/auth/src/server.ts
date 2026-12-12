@@ -10,3 +10,7 @@ export * from "./workflow-assignments.js";
 export * from "./workflow-freeze.js";
 export * from "./workflow-reviews.js";
 export * from "./workflow-schedules.js";
+export * from "./media-assets.js";
+export * from "./taxonomy.js";
+export * from "./seal-v3.js";
+export * from "./publication-gates-wiring.js";
