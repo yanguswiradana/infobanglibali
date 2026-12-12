@@ -137,6 +137,22 @@ export async function applyM06SealMigration(
       );
     }
 
+    const approvalFunction = await client.query<{ prosrc: string | null }>(
+      `SELECT p.prosrc
+         FROM pg_catalog.pg_proc p
+         JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'private_core'
+          AND p.proname = 'enforce_approval_record_invariants'
+        LIMIT 1`,
+    );
+    if (
+      !approvalFunction.rows[0]?.prosrc?.includes("v3 approval media manifest")
+    ) {
+      throw new Error(
+        "M06 seal migration aborted: v3 approval override is missing after DDL",
+      );
+    }
+
     await client.query("COMMIT");
     committed = true;
   } finally {

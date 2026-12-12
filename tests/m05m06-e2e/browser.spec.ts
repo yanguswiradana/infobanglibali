@@ -617,6 +617,7 @@ test.describe("M05/M06 browser matrix", () => {
 
       const categoryName = `Kategori UI ${randomUUID().slice(0, 5)}`;
       const tagName = `Tag UI ${randomUUID().slice(0, 5)}`;
+      const regionName = `Wilayah UI ${randomUUID().slice(0, 5)}`;
       await jsonData(
         await admin.page.request.post("/api/v1/taxonomy/categories", {
           data: {
@@ -630,6 +631,15 @@ test.describe("M05/M06 browser matrix", () => {
           data: {
             slug: `tag-ui-${randomUUID().slice(0, 8)}`,
             name: tagName,
+          },
+        }),
+      );
+      await jsonData(
+        await admin.page.request.post("/api/v1/taxonomy/regions", {
+          data: {
+            slug: `wilayah-ui-${randomUUID().slice(0, 8)}`,
+            name: regionName,
+            adminCode: `E2E${randomUUID().slice(0, 6)}`,
           },
         }),
       );
@@ -680,6 +690,7 @@ test.describe("M05/M06 browser matrix", () => {
         name: "Klasifikasi taksonomi",
       });
       await taxonomySection.getByRole("radio", { name: categoryName }).check();
+      await taxonomySection.getByRole("radio", { name: regionName }).check();
       await taxonomySection.getByRole("checkbox", { name: tagName }).check();
 
       const bodyEditor = staff.page.getByLabel("Isi artikel");
@@ -692,6 +703,43 @@ test.describe("M05/M06 browser matrix", () => {
       await expect(staff.page.getByText(/Tersimpan/).first()).toBeVisible({
         timeout: 20_000,
       });
+      const [savedRefs] = await queryDb<{
+        integrity_version: string;
+        media: number;
+        categories: number;
+        tags: number;
+      }>(
+        `SELECT r.integrity_version,
+                (SELECT count(*)::int FROM private_core.revision_media m WHERE m.revision_id = a.working_revision_id) AS media,
+                (SELECT count(*)::int FROM private_core.revision_categories c WHERE c.revision_id = a.working_revision_id) AS categories,
+                (SELECT count(*)::int FROM private_core.revision_tags t WHERE t.revision_id = a.working_revision_id) AS tags
+           FROM private_core.articles a
+           JOIN private_core.article_revisions r ON r.id = a.working_revision_id
+          WHERE a.id = $1`,
+        [articleId],
+      );
+      console.log(`E2E saved-refs=${JSON.stringify(savedRefs)}`);
+
+      const [firstRevision] = await queryDb<{ revision_no: number }>(
+        `SELECT r.revision_no::int AS revision_no FROM private_core.articles a
+           JOIN private_core.article_revisions r ON r.id = a.working_revision_id
+          WHERE a.id = $1`,
+        [articleId],
+      );
+      await taxonomySection.getByRole("checkbox", { name: tagName }).uncheck();
+      await staff.page.getByRole("button", { name: "Simpan revisi" }).click();
+      await expect(staff.page.getByText(/Tersimpan/).first()).toBeVisible({
+        timeout: 20_000,
+      });
+      const [secondRevision] = await queryDb<{ revision_no: number }>(
+        `SELECT r.revision_no::int AS revision_no FROM private_core.articles a
+           JOIN private_core.article_revisions r ON r.id = a.working_revision_id
+          WHERE a.id = $1`,
+        [articleId],
+      );
+      expect(secondRevision!.revision_no).toBeGreaterThan(
+        firstRevision!.revision_no,
+      );
 
       await staff.page.getByRole("tab", { name: "Pratinjau" }).click();
       await expect(
@@ -737,16 +785,24 @@ test.describe("M05/M06 browser matrix", () => {
         },
       );
       expect([200, 201, 409]).toContain(approval.status());
-
-      const [currentAsset] = await queryDb<{ version: number }>(
-        "SELECT version FROM private_core.media_assets WHERE id = $1",
-        [uploaded.assetId],
+      console.log(`E2E approval-body=${await approval.text()}`);
+      const approvalState = await admin.page.request.get(
+        `/api/v1/articles/${articleId}/approvals?revisionId=${preview.id}`,
       );
-      await jsonData(
-        await admin.page.request.patch(`/api/v1/media/${uploaded.assetId}`, {
-          headers: { "if-match": String(currentAsset!.version) },
-          data: { credit: "Fotografer Diubah Setelah Segel" },
-        }),
+      console.log(`E2E approval-state=${await approvalState.text()}`);
+      const [approvalRows] = await queryDb<{
+        n: number;
+        state: string | null;
+      }>(
+        `SELECT (SELECT count(*)::int FROM private_core.approvals WHERE article_id = $1) AS n,
+                (SELECT review_state FROM private_core.revision_workflow WHERE revision_id = $2) AS state`,
+        [articleId, preview.id],
+      );
+      console.log(`E2E approval-rows=${JSON.stringify(approvalRows)}`);
+
+      await queryDb<{ id: string }>(
+        "UPDATE private_core.media_assets SET state = 'archived', updated_at = now() WHERE id = $1 RETURNING id",
+        [uploaded.assetId],
       );
 
       const adminPublish = await admin.page.request.post(

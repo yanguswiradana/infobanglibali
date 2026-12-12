@@ -2,7 +2,8 @@
 -- Forward-only and additive: 001–013 are never rewritten.
 --
 -- DECLARED DEPENDENCY: this migration adds guards to tables owned by other
--- lanes and therefore depends on both:
+-- lanes and therefore depends on:
+--   * 007-m04-approvals.sql   -> private_core.approvals (v3 approval override)
 --   * 011-m05-media.sql        -> private_core.revision_media
 --   * 012/013-m06-*.sql        -> private_core.revision_categories,
 --                                 private_core.revision_regions,
@@ -24,6 +25,13 @@ SET ROLE core_owner;
 ALTER TABLE private_core.article_revisions
   ADD COLUMN IF NOT EXISTS media_manifest jsonb,
   ADD COLUMN IF NOT EXISTS taxonomy_manifest jsonb;
+
+-- Field-level UPDATE: 003 revoked table UPDATE and 005 granted only the four
+-- v2 seal columns. The v3 seal update also writes these two manifest columns;
+-- without this grant it fails with 42501. The 014 seal trigger still bounds the
+-- transition (sealed-only, manifests must equal live rows).
+GRANT UPDATE (media_manifest, taxonomy_manifest)
+  ON private_core.article_revisions TO cms_runtime;
 
 -- ---------------------------------------------------------------------------
 -- 2. Immutable shape validators (usable inside CHECK constraints)
@@ -339,6 +347,194 @@ $$;
 REVOKE ALL ON FUNCTION private_core.enforce_article_revision_invariants() FROM PUBLIC;
 
 -- ---------------------------------------------------------------------------
+-- 3b. v3 approval path (override of the 007 approval trigger function)
+--
+-- 007 is never rewritten. The DB guard now accepts fully sealed v3 revisions:
+-- sealed_at + digest + attribution + both manifests, and re-runs the v3 seal
+-- check by comparing both manifests against the live membership rows. The v3
+-- digest itself was bound at seal time and content/attribution are immutable
+-- after seal; the live recheck catches rights/term drift without requiring a
+-- JSON canonicalizer in plpgsql. Every v2 invariant is preserved verbatim.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION private_core.enforce_approval_record_invariants()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, private_core
+AS $$
+DECLARE
+  revision_row private_core.article_revisions%ROWTYPE;
+  grant_row private_core.role_grants%ROWTYPE;
+  contributor_exists boolean;
+  author_exists boolean;
+  duplicate_stage boolean;
+  expected_media_manifest jsonb;
+  expected_taxonomy_manifest jsonb;
+BEGIN
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
+    RAISE EXCEPTION 'Approvals are append-only; supersession is computed, never marked'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO revision_row
+    FROM private_core.article_revisions
+   WHERE id = NEW.revision_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Approval revision does not exist'
+      USING ERRCODE = '23503';
+  END IF;
+
+  IF revision_row.article_id IS DISTINCT FROM NEW.article_id THEN
+    RAISE EXCEPTION 'Approval revision does not belong to the article'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF revision_row.sealed_at IS NULL
+     OR revision_row.sealed_digest IS NULL
+     OR revision_row.attribution_manifest IS NULL THEN
+    RAISE EXCEPTION 'Approvals require a fully sealed revision'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF revision_row.integrity_version = 'v2' THEN
+    IF revision_row.media_manifest IS NOT NULL
+       OR revision_row.taxonomy_manifest IS NOT NULL THEN
+      RAISE EXCEPTION 'v2 approvals must not carry v3 manifests'
+        USING ERRCODE = '23514';
+    END IF;
+  ELSIF revision_row.integrity_version = 'v3' THEN
+    IF revision_row.media_manifest IS NULL
+       OR revision_row.taxonomy_manifest IS NULL THEN
+      RAISE EXCEPTION 'v3 approvals require both sealed manifests'
+        USING ERRCODE = '23514';
+    END IF;
+
+    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+             'asset', m.asset_id,
+             'version', a.version,
+             'variant', m.variant_id,
+             'checksum', v.checksum,
+             'license', a.license,
+             'credit', a.credit,
+             'alt', a.alt_text
+           ) ORDER BY m.asset_id, m.variant_id), '[]'::jsonb)
+      INTO expected_media_manifest
+      FROM private_core.revision_media m
+      JOIN private_core.media_assets a ON a.id = m.asset_id
+      JOIN private_core.media_variants v ON v.id = m.variant_id
+     WHERE m.revision_id = NEW.revision_id;
+
+    IF revision_row.media_manifest IS DISTINCT FROM expected_media_manifest THEN
+      RAISE EXCEPTION 'v3 approval media manifest no longer matches the live rows'
+        USING ERRCODE = '23514';
+    END IF;
+
+    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+             'kind', t.kind,
+             'term', t.term_id,
+             'version', t.version,
+             'slug', t.slug
+           ) ORDER BY t.kind, t.term_id), '[]'::jsonb)
+      INTO expected_taxonomy_manifest
+      FROM (
+        SELECT 'category'::text AS kind, rc.category_id AS term_id,
+               c.version, c.slug
+          FROM private_core.revision_categories rc
+          JOIN private_core.categories c ON c.id = rc.category_id
+         WHERE rc.revision_id = NEW.revision_id
+        UNION ALL
+        SELECT 'region'::text, rr.region_id, r.version, r.slug
+          FROM private_core.revision_regions rr
+          JOIN private_core.regions r ON r.id = rr.region_id
+         WHERE rr.revision_id = NEW.revision_id
+        UNION ALL
+        SELECT 'tag'::text, rt.tag_id, t.version, t.slug
+          FROM private_core.revision_tags rt
+          JOIN private_core.tags t ON t.id = rt.tag_id
+         WHERE rt.revision_id = NEW.revision_id
+      ) t;
+
+    IF revision_row.taxonomy_manifest IS DISTINCT FROM expected_taxonomy_manifest THEN
+      RAISE EXCEPTION 'v3 approval taxonomy manifest no longer matches the live rows'
+        USING ERRCODE = '23514';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Approvals require a fully sealed v2 or v3 revision'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.sealed_digest IS DISTINCT FROM revision_row.sealed_digest THEN
+    RAISE EXCEPTION 'Approval digest does not match the sealed revision'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO grant_row
+    FROM private_core.role_grants
+   WHERE id = NEW.grant_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Approval grant does not exist'
+      USING ERRCODE = '23503';
+  END IF;
+
+  IF grant_row.user_id IS DISTINCT FROM NEW.approver_user_id
+     OR grant_row.revoked_at IS NOT NULL
+     OR grant_row.role IS DISTINCT FROM 'admin' THEN
+    RAISE EXCEPTION 'Approval requires the approver''s live Admin grant'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.approver_user_id = revision_row.creator_user_id THEN
+    RAISE EXCEPTION 'An actor cannot approve their own revision'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+      FROM private_core.revision_contributors c
+     WHERE c.revision_id = NEW.revision_id
+       AND c.user_id = NEW.approver_user_id
+  ) INTO contributor_exists;
+
+  SELECT EXISTS (
+    SELECT 1
+      FROM private_core.revision_authors a
+      JOIN private_core.editorial_profiles p ON p.id = a.profile_id
+     WHERE a.revision_id = NEW.revision_id
+       AND p.user_id = NEW.approver_user_id
+  ) INTO author_exists;
+
+  IF contributor_exists OR author_exists THEN
+    RAISE EXCEPTION 'A material contributor cannot approve the revision'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+      FROM private_core.approvals a
+     WHERE a.article_id = NEW.article_id
+       AND a.revision_id = NEW.revision_id
+       AND a.approver_user_id = NEW.approver_user_id
+  ) INTO duplicate_stage;
+
+  IF duplicate_stage THEN
+    RAISE EXCEPTION 'One actor cannot satisfy more than one approval stage on the same revision'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF NEW.stage IN ('high2', 'breaking2') AND NOT NEW.facts_verified THEN
+    RAISE EXCEPTION 'Second high-risk approval requires verified facts'
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private_core.enforce_approval_record_invariants()
+  FROM PUBLIC;
+
+-- ---------------------------------------------------------------------------
 -- 4. Sealed-revision membership guards
 --
 -- Every write path (service or direct SQL) is rejected once the target
@@ -506,12 +702,19 @@ BEGIN
        AND p.prosrc LIKE '%v3 media manifest%'
   ) OR NOT EXISTS (
     SELECT 1
+      FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'private_core'
+       AND p.proname = 'enforce_approval_record_invariants'
+       AND p.prosrc LIKE '%v3 approval media manifest%'
+  ) OR NOT EXISTS (
+    SELECT 1
       FROM pg_catalog.pg_constraint c
      WHERE c.conrelid = 'private_core.article_revisions'::regclass
        AND c.conname = 'article_revisions_integrity_shape_chk'
        AND pg_get_constraintdef(c.oid) LIKE '%''v3''%'
   ) THEN
-    RAISE EXCEPTION 'M06 seal extension incomplete: v3 seal override missing'
+    RAISE EXCEPTION 'M06 seal extension incomplete: v3 seal/approval overrides missing'
       USING ERRCODE = '42P01';
   END IF;
 END;
