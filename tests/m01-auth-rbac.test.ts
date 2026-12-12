@@ -4,6 +4,13 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyM01AuthMigration,
+  applyM03ArticleMigration,
+  applyM03IntegrityMigration,
+  applyM04ApprovalMigration,
+  applyM04AssignmentsReviewsMigration,
+  applyM04PublicationMigration,
+  applyM04SchedulesFreezeMigration,
+  applyM04SealMigration,
   createServerDatabasePool,
   roleGrants,
   systemInitializationState,
@@ -15,6 +22,7 @@ import {
   assertSameOriginAndCsrf,
   createCmsAuth,
   createM01AuthService,
+  verifyArticleRevisionIntegrity,
   type CmsAuth,
   type M01AuthService,
 } from "../packages/auth/src/server.js";
@@ -338,6 +346,18 @@ describe("M01-RA Three-Role Single-Owner PostgreSQL integration", () => {
 
     await applyM01AuthMigration(migratorPool);
     await applyM01AuthMigration(migratorPool);
+    // Full chain for order-independence: later suites grant worker_publisher
+    // revalidation reads (008/009); without them this suite's expectations
+    // would depend on which suite ran first on the shared disposable DB.
+    await applyM03ArticleMigration(migratorPool);
+    await applyM03IntegrityMigration(migratorPool);
+    await applyM04SealMigration(migratorPool, {
+      verifyRevision: verifyArticleRevisionIntegrity,
+    });
+    await applyM04AssignmentsReviewsMigration(migratorPool);
+    await applyM04ApprovalMigration(migratorPool);
+    await applyM04SchedulesFreezeMigration(migratorPool);
+    await applyM04PublicationMigration(migratorPool);
     await resetM01SyntheticTables();
 
     const poolPair = createServerDatabasePool(cmsUrl);
@@ -955,7 +975,19 @@ describe("M01-RA Three-Role Single-Owner PostgreSQL integration", () => {
       ),
     ).rejects.toMatchObject({ status: 401, code: "SESSION_IDLE_EXPIRED" });
 
-    // 8. Verify PostgreSQL privilege boundaries on M01-RA tables and functions
+    // 8. Verify PostgreSQL privilege boundaries on M01-RA tables and functions.
+    // worker_publisher intentionally holds SELECT on role_grants + users
+    // (008/009: live-grant revalidation and requester/approver identity reads
+    // for scheduled execution) but nothing else here.
+    for (const sqlText of [
+      "SELECT * FROM private_core.role_grants",
+      "SELECT * FROM private_core.users",
+    ]) {
+      await expect(
+        workerPool.query(sqlText),
+        `worker_publisher revalidation read: ${sqlText}`,
+      ).resolves.toBeDefined();
+    }
     for (const [label, pool] of [
       ["portal_reader", portalPool],
       ["worker_publisher", workerPool],
@@ -968,6 +1000,12 @@ describe("M01-RA Three-Role Single-Owner PostgreSQL integration", () => {
         "SELECT * FROM private_core.system_initialization_state",
         "SELECT * FROM audit.audit_events",
       ]) {
+        if (
+          label === "worker_publisher" &&
+          (sqlText.includes("role_grants") || sqlText.includes("users"))
+        ) {
+          continue;
+        }
         await expect(
           pool.query(sqlText),
           `${label} should be denied: ${sqlText}`,

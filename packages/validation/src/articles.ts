@@ -8,6 +8,7 @@ import {
   isValidDeskScopeKey,
   isValidSlug,
 } from "@ibb/domain";
+import { inspectArticlePayloadBounds } from "./resources.js";
 
 /**
  * Upper bound for monotonic counters (article version, revision number) that are
@@ -201,7 +202,7 @@ export function canonicalDocStructureIssues(blocks: unknown): string[] {
   return issues;
 }
 
-export const canonicalDocSchema = z
+const canonicalDocCoreSchema = z
   .object({
     version: z.literal(1),
     blocks: z.array(blockSchema).min(1).max(ARTICLE_LIMITS.maxBlocks),
@@ -212,6 +213,21 @@ export const canonicalDocSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, message });
     }
   });
+
+/**
+ * M04-00: raw resource bounds must win before the recursive document schema is
+ * entered. `z.unknown().superRefine(...)` inspects the raw payload with an
+ * iterative walk; `.pipe(...)` only runs the recursive core when that passes.
+ */
+export const canonicalDocSchema = z
+  .unknown()
+  .superRefine((value, ctx) => {
+    const issue = inspectArticlePayloadBounds(value);
+    if (issue) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue.message });
+    }
+  })
+  .pipe(canonicalDocCoreSchema);
 
 export const articleMetadataSchema = z
   .object({

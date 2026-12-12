@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-12-10T22:33:35.902Z",
+  "verifiedAt": "2026-12-11T08:15:34.759Z",
   "credentials": "redacted; values are not written",
   "serverVersion": "18.7",
   "roles": [
@@ -415,7 +415,7 @@
     {
       "role_name": "worker_publisher",
       "schema_name": "audit",
-      "can_use": false,
+      "can_use": true,
       "can_create": false
     },
     {
@@ -427,7 +427,7 @@
     {
       "role_name": "worker_publisher",
       "schema_name": "private_core",
-      "can_use": false,
+      "can_use": true,
       "can_create": false
     },
     {
@@ -497,6 +497,18 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "approvals",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "approvals",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "article_revisions",
       "privilege_type": "INSERT"
     },
@@ -527,6 +539,24 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "assignments",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "assignments",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "assignments",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "auth_accounts",
       "privilege_type": "DELETE"
     },
@@ -665,6 +695,18 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "corrections",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "corrections",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "editorial_profiles",
       "privilege_type": "INSERT"
     },
@@ -679,6 +721,90 @@
       "table_schema": "private_core",
       "table_name": "editorial_profiles",
       "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "emergency_controls",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "emergency_controls",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "emergency_controls",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "emergency_unfreeze_approvals",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "emergency_unfreeze_approvals",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "outbox",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "outbox",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "publication_events",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "publication_events",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "publication_schedules",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "publication_schedules",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "publication_schedules",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "reviews",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "reviews",
+      "privilege_type": "SELECT"
     },
     {
       "grantee": "cms_runtime",
@@ -767,6 +893,30 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "synthetic_projection",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "synthetic_projection",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "synthetic_projection",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "synthetic_projection",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "system_initialization_state",
       "privilege_type": "INSERT"
     },
@@ -817,6 +967,18 @@
       "table_schema": "private_core",
       "table_name": "users",
       "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "withdrawals",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "withdrawals",
+      "privilege_type": "SELECT"
     },
     {
       "grantee": "cms_runtime",
@@ -883,6 +1045,150 @@
       "table_schema": "ops",
       "table_name": "publisher_jobs",
       "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "approvals",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "article_revisions",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "articles",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "corrections",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "corrections",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "editorial_profiles",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "emergency_controls",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "emergency_unfreeze_approvals",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "outbox",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "outbox",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "publication_events",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "publication_events",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "publication_schedules",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "revision_authors",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "revision_contributors",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "revision_workflow",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "role_grants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "synthetic_projection",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "synthetic_projection",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "synthetic_projection",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "synthetic_projection",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "users",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "withdrawals",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "withdrawals",
+      "privilege_type": "SELECT"
     }
   ],
   "deniedOperationSqlstates": [

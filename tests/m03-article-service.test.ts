@@ -6,6 +6,11 @@ import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
   applyM03IntegrityMigration,
+  applyM04ApprovalMigration,
+  applyM04AssignmentsReviewsMigration,
+  applyM04PublicationMigration,
+  applyM04SchedulesFreezeMigration,
+  applyM04SealMigration,
   articleRevisions,
   articles,
   auditEvents,
@@ -356,9 +361,21 @@ describe("M03 article service against disposable PostgreSQL", () => {
 
     await applyM01AuthMigration(migratorPool);
     await applyM03ArticleMigration(migratorPool);
-    await applyM03ArticleMigration(migratorPool);
     await applyM03IntegrityMigration(migratorPool);
+    // M04-00: the service now seals every revision in the creation
+    // transaction, so 005 must follow 003/004. Clear rows first so the
+    // pre-migration integrity gate verifies an empty legacy set.
     await resetM03Tables();
+    await applyM04SealMigration(migratorPool, {
+      verifyRevision: verifyArticleRevisionIntegrity,
+    });
+    // Wave 1: the service and HTTP layers assume the full chain
+    // (assignments seam, worker grants); apply 006-009 so this suite is
+    // order-independent on a fresh database.
+    await applyM04AssignmentsReviewsMigration(migratorPool);
+    await applyM04ApprovalMigration(migratorPool);
+    await applyM04SchedulesFreezeMigration(migratorPool);
+    await applyM04PublicationMigration(migratorPool);
 
     const pair = createServerDatabasePool(cmsUrl);
     db = pair.db;
@@ -660,18 +677,34 @@ describe("M03 article service against disposable PostgreSQL", () => {
         .where(eq(articles.id, created.id)),
     ).rejects.toThrow();
 
+    // R0-4: an unrelated Staff member cannot even reach the attribution path
+    // (the service denies scope first). To keep ATTRIBUTION_DENIED covered,
+    // the actor edits an article they own/contribute to and attempts to
+    // attribute a stranger.
+    const staffOwned = await authService.createArticle(staffCtx, {
+      slug: "immutable-staff-owned",
+      deskScopeKey: "desk:bangli",
+      title: "Immutable staff owned",
+    });
+    const staffBase = await authService.saveRevision(adminCtx, staffOwned.id, {
+      expectedVersion: 1,
+      baseRevisionId: staffOwned.workingRevisionId,
+      content: docV1("Admin edit on staff draft."),
+      metadata: { title: "Immutable staff owned" },
+    });
+    expect(staffBase.revisionNo).toBe(2);
     await expect(
-      authService.saveRevision(staffCtx, created.id, {
-        expectedVersion: 1,
-        baseRevisionId: created.workingRevisionId,
+      authService.saveRevision(staffCtx, staffOwned.id, {
+        expectedVersion: 2,
+        baseRevisionId: staffBase.id,
         content: docV1("Attribution injection."),
-        metadata: { title: "Immutable" },
+        metadata: { title: "Immutable staff owned" },
         authorProfileIds: [strangerProfileId],
       }),
     ).rejects.toMatchObject({ status: 403, code: "ATTRIBUTION_DENIED" });
   });
 
-  it("verifies the M03 trigger catalog and function security mode", async () => {
+  it("verifies the revision trigger catalog and function security mode", async () => {
     const triggers = await migratorPool.query<{
       table_name: string;
       tgname: string;
@@ -688,11 +721,12 @@ describe("M03 article service against disposable PostgreSQL", () => {
     expect(pairs).toEqual([
       ["article_revisions", "article_revisions_immutable_trg"],
       ["article_revisions", "article_revisions_lineage_trg"],
+      ["article_revisions", "article_revisions_seal_insert_trg"],
       ["articles", "articles_revision_scope_trg"],
       ["revision_authors", "revision_authors_immutable_trg"],
-      ["revision_authors", "revision_authors_newest_only_trg"],
+      ["revision_authors", "revision_authors_sealed_trg"],
       ["revision_contributors", "revision_contributors_immutable_trg"],
-      ["revision_contributors", "revision_contributors_newest_only_trg"],
+      ["revision_contributors", "revision_contributors_sealed_trg"],
     ]);
     const fns = await migratorPool.query<{
       proname: string;
@@ -705,6 +739,7 @@ describe("M03 article service against disposable PostgreSQL", () => {
       JOIN pg_roles r ON r.oid = p.proowner
       WHERE n.nspname = 'private_core' AND p.proname IN (
         'enforce_article_revision_invariants',
+        'enforce_attribution_seal',
         'enforce_revision_ancestry'
       )
       ORDER BY 1
@@ -712,6 +747,11 @@ describe("M03 article service against disposable PostgreSQL", () => {
     expect(fns.rows).toEqual([
       {
         proname: "enforce_article_revision_invariants",
+        prosecdef: false,
+        owner: "core_owner",
+      },
+      {
+        proname: "enforce_attribution_seal",
         prosecdef: false,
         owner: "core_owner",
       },
@@ -727,8 +767,20 @@ describe("M03 article service against disposable PostgreSQL", () => {
     await expect(
       portalPool.query("SELECT id FROM private_core.articles LIMIT 1"),
     ).rejects.toThrow();
+    // Wave 1 (009) intentionally grants worker_publisher SELECT on revision
+    // tables for scheduled revalidation reads; writes stay denied.
     await expect(
       workerPool.query("SELECT id FROM private_core.article_revisions LIMIT 1"),
+    ).resolves.toBeDefined();
+    await expect(
+      workerPool.query(
+        "INSERT INTO private_core.article_revisions (id, article_id, revision_no) VALUES (gen_random_uuid(), gen_random_uuid(), 1)",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      workerPool.query(
+        "CREATE TABLE private_core.worker_evil_hack (id uuid PRIMARY KEY)",
+      ),
     ).rejects.toThrow();
     await expect(
       cmsPool.query(
@@ -945,44 +997,44 @@ describe("M03 article service against disposable PostgreSQL", () => {
       password: "MadeContribPass!2026",
     });
     const contributorCtx = await sessionContext(contributor.cookie);
-    const created = await authService.createArticle(adminCtx, {
+    // R0-4: the Staff contributor must have an own/contributor relation to the
+    // article before they can contribute; they create it, then an org Admin
+    // edits it. The attribution change below still exercises the same path.
+    const created = await authService.createArticle(contributorCtx, {
       slug: "author-change",
       deskScopeKey: "desk:bangli",
       title: "Author change",
     });
-    const contributed = await authService.saveRevision(
-      contributorCtx,
-      created.id,
-      {
-        expectedVersion: 1,
-        baseRevisionId: created.workingRevisionId,
-        content: docV1("Kontribusi staff."),
-        metadata: { title: "Author change" },
-      },
-    );
-    expect(contributed.noop).toBe(false);
-    expect(contributed.revisionNo).toBe(2);
+    const adminEdit = await authService.saveRevision(adminCtx, created.id, {
+      expectedVersion: 1,
+      baseRevisionId: created.workingRevisionId,
+      content: docV1("Kontribusi staff."),
+      metadata: { title: "Author change" },
+    });
+    expect(adminEdit.noop).toBe(false);
+    expect(adminEdit.revisionNo).toBe(2);
     const contributorProfileId = await profileIdFor(contributor.userId);
+    const adminProfileId = await profileIdFor(adminCtx.actor.id);
     const rev2 = await authService.getRevision(adminCtx, created.id, 2);
     expect(rev2.contributorUserIds).toEqual(
       expect.arrayContaining([adminCtx.actor.id, contributor.userId]),
     );
     expect(rev2.authors.map((author) => author.profileId)).toEqual([
-      await profileIdFor(adminCtx.actor.id),
+      contributorProfileId,
     ]);
 
     const reattributed = await authService.saveRevision(adminCtx, created.id, {
       expectedVersion: 2,
-      baseRevisionId: contributed.id,
+      baseRevisionId: adminEdit.id,
       content: docV1("Kontribusi staff."),
       metadata: { title: "Author change" },
-      authorProfileIds: [contributorProfileId],
+      authorProfileIds: [adminProfileId],
     });
     expect(reattributed.noop).toBe(false);
     expect(reattributed.revisionNo).toBe(3);
     const rev3 = await authService.getRevision(adminCtx, created.id, 3);
     expect(rev3.authors.map((author) => author.profileId)).toEqual([
-      contributorProfileId,
+      adminProfileId,
     ]);
     expect(rev3.contributorUserIds).toEqual(
       expect.arrayContaining([adminCtx.actor.id, contributor.userId]),
@@ -993,7 +1045,7 @@ describe("M03 article service against disposable PostgreSQL", () => {
       baseRevisionId: reattributed.id,
       content: docV1("Kontribusi staff."),
       metadata: { title: "Author change" },
-      authorProfileIds: [contributorProfileId],
+      authorProfileIds: [adminProfileId],
     });
     expect(repeat.noop).toBe(true);
     expect(repeat.revisionNo).toBe(3);
@@ -1125,12 +1177,13 @@ describe("M03 article service against disposable PostgreSQL", () => {
       await client.query("SET ROLE core_owner");
       await client.query(
         `INSERT INTO private_core.article_revisions
-           (article_id, revision_no, schema_version, content, title,
-            content_hash, creator_user_id)
-         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)`,
+           (article_id, revision_no, base_revision_id, schema_version, content,
+            title, content_hash, creator_user_id)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
         [
           created.id,
-          99,
+          2,
+          created.workingRevisionId,
           "cms-blocks/1",
           JSON.stringify(docV1("Tampered body.")),
           "Tampered",
@@ -1144,7 +1197,7 @@ describe("M03 article service against disposable PostgreSQL", () => {
     }
 
     await expect(
-      authService.getRevision(adminCtx, created.id, 99),
+      authService.getRevision(adminCtx, created.id, 2),
     ).rejects.toMatchObject({ status: 503, code: "ARTICLE_CORRUPT" });
 
     const audits = await db

@@ -7,7 +7,7 @@ import {
   createRequestId,
   type AuthenticatedContext,
 } from "@ibb/auth";
-import type { ZodType } from "@ibb/validation";
+import { boundedZodFieldErrors, type ZodType } from "@ibb/validation";
 import { getCmsRuntime, type CmsRuntime } from "./runtime";
 
 function jsonHeaders(extra?: HeadersInit): Headers {
@@ -72,7 +72,17 @@ export async function parseJsonBody<T>(
   } catch {
     throw new AuthHttpError(400, "MALFORMED_JSON", "Invalid JSON body.");
   }
-  if (JSON.stringify(raw)?.length > MAX_JSON_BODY_BYTES * 4) {
+  // F6: bounded, byte-based fallback when Content-Length was absent or lied.
+  let serialized: string | undefined;
+  try {
+    serialized = JSON.stringify(raw);
+  } catch {
+    throw new AuthHttpError(400, "MALFORMED_JSON", "Invalid JSON body.");
+  }
+  if (
+    serialized !== undefined &&
+    new TextEncoder().encode(serialized).length > MAX_JSON_BODY_BYTES
+  ) {
     throw new AuthHttpError(
       413,
       "PAYLOAD_TOO_LARGE",
@@ -82,16 +92,11 @@ export async function parseJsonBody<T>(
 
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
-    const fieldErrors: Record<string, string[]> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path.length > 0 ? issue.path.join(".") : "_root";
-      fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
-    }
     throw new AuthHttpError(
       422,
       "VALIDATION_ERROR",
       "Request validation failed.",
-      fieldErrors,
+      boundedZodFieldErrors(parsed.error),
     );
   }
   return parsed.data;

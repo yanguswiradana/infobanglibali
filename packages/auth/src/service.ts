@@ -17,8 +17,10 @@ import { APIError } from "better-auth/api";
 import type { ZodError } from "zod";
 import {
   bootstrapOwnerSchema,
+  boundedZodFieldErrors,
   canonicalDocSchema,
   createArticleSchema,
+  inspectArticlePayloadBounds,
   provisionFirstAdminSchema,
   saveRevisionSchema,
 } from "@ibb/validation";
@@ -44,7 +46,9 @@ import {
 import {
   ARTICLE_SCHEMA_VERSION,
   ROLE_RANK,
+  SEALED_REVISION_INTEGRITY_VERSION,
   authorizeAction,
+  buildRevisionAttributionManifest,
   canRoleHoldScope,
   canTierHoldRole,
   canonicalJson,
@@ -55,6 +59,7 @@ import {
   isGrantSetReductionOnly,
   isStepUpFresh,
   normalizeGrantSpecKey,
+  revisionSealPayload,
   roleHasPermission,
   validateAccountPolicyProposal,
   validateGovernanceConfirmation,
@@ -70,6 +75,7 @@ import {
   type ObjectScopeTarget,
   type Permission,
   type ProposedGrantSpec,
+  type RevisionAttributionManifest,
   type Role,
   type ScopeType,
   type UserStatus,
@@ -158,6 +164,12 @@ export interface M01AuthServiceDeps {
   secret: string;
   secureCookies: boolean;
   clock?: () => Date;
+  /**
+   * M04-00 staff own-or-assigned access. Returns the user ids with a live
+   * assignment for an article. Empty until WF-02 wires real assignments; it is
+   * an interface seam so the service never infers assignment from desk alone.
+   */
+  listAssignmentsForArticle?: (articleId: string) => Promise<readonly string[]>;
 }
 
 interface ArticleRow {
@@ -222,7 +234,14 @@ export interface DiffChange {
 // outside the immutable application path, so callers must fail closed.
 
 export type RevisionIntegrityFailure =
-  "HASH_MISMATCH" | "UNSUPPORTED_SCHEMA_VERSION" | "INVALID_CONTENT";
+  | "HASH_MISMATCH"
+  | "UNSUPPORTED_SCHEMA_VERSION"
+  | "INVALID_CONTENT"
+  | "SEAL_INCOMPLETE"
+  | "UNSUPPORTED_INTEGRITY_VERSION"
+  | "INVALID_ATTRIBUTION"
+  | "MANIFEST_MISMATCH"
+  | "DIGEST_MISMATCH";
 
 export interface StoredRevisionIntegrityInput {
   schemaVersion: string;
@@ -235,6 +254,18 @@ export interface StoredRevisionIntegrityInput {
   riskFlags: unknown;
   embargoAt: Date | string | null;
   contentHash: string;
+}
+
+export interface SealedRevisionIntegrityInput extends StoredRevisionIntegrityInput {
+  integrityVersion?: string | null;
+  sealedAt?: Date | string | null;
+  sealedDigest?: string | null;
+  attributionManifest?: unknown;
+}
+
+export interface RevisionAttributionSnapshot {
+  authors: string[];
+  contributors: string[];
 }
 
 export function verifyArticleRevisionIntegrity(
@@ -268,6 +299,106 @@ export function verifyArticleRevisionIntegrity(
   }
   if (!canonicalDocSchema.safeParse(row.content).success) {
     return { ok: false, reason: "INVALID_CONTENT" };
+  }
+  return { ok: true };
+}
+
+/**
+ * Single v2 digest decision (M04-00 contract §3):
+ * `sha256(stableStringify({ v: 2, contentHash, authors, contributors, schemaVersion }))`.
+ */
+export function revisionSealDigest(input: {
+  contentHash: string;
+  authors: readonly string[];
+  contributors: readonly string[];
+  schemaVersion: string;
+}): string {
+  return createHash("sha256").update(revisionSealPayload(input)).digest("hex");
+}
+
+export function parseRevisionAttributionManifest(
+  value: unknown,
+): RevisionAttributionManifest | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const { authors, contributors } = record;
+  if (!Array.isArray(authors) || !Array.isArray(contributors)) return null;
+  if (!authors.every((entry) => typeof entry === "string")) return null;
+  if (!contributors.every((entry) => typeof entry === "string")) return null;
+  return {
+    authors: authors as string[],
+    contributors: contributors as string[],
+  };
+}
+
+function manifestsMatch(
+  stored: RevisionAttributionManifest,
+  live: RevisionAttributionManifest,
+): boolean {
+  if (stored.authors.length !== live.authors.length) return false;
+  if (stored.contributors.length !== live.contributors.length) return false;
+  for (let index = 0; index < stored.authors.length; index += 1) {
+    if (stored.authors[index] !== live.authors[index]) return false;
+  }
+  for (let index = 0; index < stored.contributors.length; index += 1) {
+    if (stored.contributors[index] !== live.contributors[index]) return false;
+  }
+  return true;
+}
+
+/**
+ * Read-time integrity for persisted revisions.
+ *
+ * - `v1` (legacy): content-only verification, no seal fields.
+ * - `v2`: verify content, then recompute the digest from live attribution and
+ *   compare it with the frozen `sealed_digest`; the stored manifest must equal
+ *   the recomputed manifest as well.
+ *
+ * Any divergence fails closed. Corrupt snapshots are never returned.
+ */
+export function verifyArticleRevisionSealIntegrity(
+  row: SealedRevisionIntegrityInput,
+  attribution: RevisionAttributionSnapshot,
+): { ok: true } | { ok: false; reason: RevisionIntegrityFailure } {
+  const contentVerdict = verifyArticleRevisionIntegrity(row);
+  if (!contentVerdict.ok) return contentVerdict;
+
+  const integrityVersion = row.integrityVersion ?? "v1";
+  if (integrityVersion === "v1") {
+    // Legacy rows are still only served once the one-way seal ran.
+    return row.sealedAt
+      ? { ok: true }
+      : { ok: false, reason: "SEAL_INCOMPLETE" };
+  }
+  if (integrityVersion !== SEALED_REVISION_INTEGRITY_VERSION) {
+    return { ok: false, reason: "UNSUPPORTED_INTEGRITY_VERSION" };
+  }
+  if (!row.sealedAt || !row.sealedDigest) {
+    return { ok: false, reason: "SEAL_INCOMPLETE" };
+  }
+  const storedManifest = parseRevisionAttributionManifest(
+    row.attributionManifest,
+  );
+  if (!storedManifest) {
+    return { ok: false, reason: "SEAL_INCOMPLETE" };
+  }
+  const liveManifest = buildRevisionAttributionManifest({
+    authors: attribution.authors,
+    contributors: attribution.contributors,
+  });
+  const expectedDigest = revisionSealDigest({
+    contentHash: row.contentHash,
+    authors: liveManifest.authors,
+    contributors: liveManifest.contributors,
+    schemaVersion: row.schemaVersion,
+  });
+  if (expectedDigest !== row.sealedDigest) {
+    return { ok: false, reason: "DIGEST_MISMATCH" };
+  }
+  if (!manifestsMatch(storedManifest, liveManifest)) {
+    return { ok: false, reason: "MANIFEST_MISMATCH" };
   }
   return { ok: true };
 }
@@ -3829,12 +3960,60 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       .digest("hex");
   }
 
+  async function loadRevisionAttribution(
+    revisionId: string,
+  ): Promise<RevisionAttributionSnapshot | null> {
+    const authorRows = await deps.db
+      .select({ userId: editorialProfiles.userId })
+      .from(revisionAuthors)
+      .innerJoin(
+        editorialProfiles,
+        eq(revisionAuthors.profileId, editorialProfiles.id),
+      )
+      .where(eq(revisionAuthors.revisionId, revisionId))
+      .orderBy(asc(revisionAuthors.authorOrder));
+    const authorUserIds: string[] = [];
+    for (const row of authorRows) {
+      // A legacy-free v2 author profile must always resolve to a user; a null
+      // user means the attribution rows were mutated outside the service.
+      if (row.userId === null) return null;
+      authorUserIds.push(row.userId);
+    }
+    const contributorRows = await deps.db
+      .select({ userId: revisionContributors.userId })
+      .from(revisionContributors)
+      .where(eq(revisionContributors.revisionId, revisionId));
+    return buildRevisionAttributionManifest({
+      authors: authorUserIds,
+      contributors: contributorRows.map((row) => row.userId),
+    });
+  }
+
   async function assertRevisionIntegrity(
     ctx: AuthenticatedContext,
     articleId: string,
     revisionRow: typeof articleRevisions.$inferSelect,
   ): Promise<void> {
-    const verdict = verifyArticleRevisionIntegrity(revisionRow);
+    let verdict: { ok: true } | { ok: false; reason: RevisionIntegrityFailure };
+    // F1-SVC: only sealed revisions may ever be served. A v1/v2 row with
+    // sealed_at IS NULL is still in its creation window (or was tampered) and
+    // must fail closed instead of falling back to the legacy content check.
+    if (!revisionRow.sealedAt) {
+      verdict = { ok: false, reason: "SEAL_INCOMPLETE" };
+    } else if (revisionRow.integrityVersion === "v1") {
+      // Legacy rows keep the content-only check, but must be sealed first.
+      verdict = verifyArticleRevisionIntegrity(revisionRow);
+    } else if (
+      revisionRow.integrityVersion === SEALED_REVISION_INTEGRITY_VERSION
+    ) {
+      const attribution = await loadRevisionAttribution(revisionRow.id);
+      verdict = attribution
+        ? verifyArticleRevisionSealIntegrity(revisionRow, attribution)
+        : { ok: false, reason: "INVALID_ATTRIBUTION" };
+    } else {
+      // F5: never degrade an unknown version to the legacy path.
+      verdict = { ok: false, reason: "UNSUPPORTED_INTEGRITY_VERSION" };
+    }
     if (verdict.ok) return;
     await recordAuditFailClosed(deps.db, {
       actorUserId: ctx.actor.id,
@@ -3852,6 +4031,139 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       "ARTICLE_CORRUPT",
       "Article revision failed integrity verification.",
     );
+  }
+
+  function mapAuthorUserIds(
+    orderedProfileIds: readonly string[],
+    profileRows: ReadonlyArray<{ id: string; userId: string | null }>,
+  ): string[] | null {
+    const userIdByProfile = new Map(
+      profileRows.map((row) => [row.id, row.userId]),
+    );
+    const userIds: string[] = [];
+    for (const profileId of orderedProfileIds) {
+      const userId = userIdByProfile.get(profileId);
+      if (!userId) return null;
+      userIds.push(userId);
+    }
+    return userIds;
+  }
+
+  /**
+   * Seal a freshly created revision in the creation transaction. Must run after
+   * attribution inserts and before moving `articles.working_revision_id`
+   * (the DB trigger only accepts a sealed target for the working pointer).
+   */
+  async function sealRevisionInTx(
+    tx: ArticleTx,
+    input: {
+      revisionId: string;
+      contentHash: string;
+      schemaVersion: string;
+      authors: readonly string[];
+      contributors: readonly string[];
+    },
+  ): Promise<RevisionAttributionManifest> {
+    const manifest = buildRevisionAttributionManifest({
+      authors: input.authors,
+      contributors: input.contributors,
+    });
+    const sealedDigest = revisionSealDigest({
+      contentHash: input.contentHash,
+      authors: manifest.authors,
+      contributors: manifest.contributors,
+      schemaVersion: input.schemaVersion,
+    });
+    const [sealed] = await tx
+      .update(articleRevisions)
+      .set({
+        integrityVersion: SEALED_REVISION_INTEGRITY_VERSION,
+        // F4: use the database clock so sealed_at can never precede created_at
+        // because of app-host clock skew.
+        sealedAt: sql`now()`,
+        sealedDigest,
+        attributionManifest: manifest,
+      })
+      .where(eq(articleRevisions.id, input.revisionId))
+      .returning({ id: articleRevisions.id });
+    if (!sealed) {
+      throw new AuthHttpError(
+        503,
+        "ARTICLE_UNAVAILABLE",
+        "Revision sealing failed.",
+      );
+    }
+    return manifest;
+  }
+
+  /**
+   * Staff access = own-or-assigned under the active grant. Desk membership
+   * alone is never sufficient: the actor must be the article owner, the
+   * working revision creator/contributor/author, or hold a live assignment.
+   */
+  async function staffCanReachArticle(
+    ctx: AuthenticatedContext,
+    row: {
+      id: string;
+      ownerUserId: string;
+      workingRevisionId: string | null;
+    },
+  ): Promise<boolean> {
+    const assignments = deps.listAssignmentsForArticle
+      ? await deps.listAssignmentsForArticle(row.id)
+      : [];
+    if (assignments.includes(ctx.actor.id)) return true;
+    if (row.ownerUserId === ctx.actor.id) return true;
+    if (!row.workingRevisionId) return false;
+    const [working] = await deps.db
+      .select({ creatorUserId: articleRevisions.creatorUserId })
+      .from(articleRevisions)
+      .where(eq(articleRevisions.id, row.workingRevisionId))
+      .limit(1);
+    if (!working) return false;
+    if (working.creatorUserId === ctx.actor.id) return true;
+    const [contributor] = await deps.db
+      .select({ userId: revisionContributors.userId })
+      .from(revisionContributors)
+      .where(
+        and(
+          eq(revisionContributors.revisionId, row.workingRevisionId),
+          eq(revisionContributors.userId, ctx.actor.id),
+        ),
+      )
+      .limit(1);
+    if (contributor) return true;
+    const [author] = await deps.db
+      .select({ profileId: revisionAuthors.profileId })
+      .from(revisionAuthors)
+      .innerJoin(
+        editorialProfiles,
+        eq(revisionAuthors.profileId, editorialProfiles.id),
+      )
+      .where(
+        and(
+          eq(revisionAuthors.revisionId, row.workingRevisionId),
+          eq(editorialProfiles.userId, ctx.actor.id),
+        ),
+      )
+      .limit(1);
+    return Boolean(author);
+  }
+
+  async function assertStaffArticleAccess(
+    ctx: AuthenticatedContext,
+    action: string,
+    row: {
+      id: string;
+      ownerUserId: string;
+      workingRevisionId: string | null;
+    },
+  ): Promise<void> {
+    if (ctx.activeGrant.role !== "staff") return;
+    const allowed = await staffCanReachArticle(ctx, row);
+    if (!allowed) {
+      await denyArticle(ctx, action, row.id, "SCOPE_DENIED");
+    }
   }
 
   function slugifyPublicName(name: string): string {
@@ -3907,12 +4219,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
   }
 
   function zodFieldErrors(error: ZodError): Record<string, string[]> {
-    const fields: Record<string, string[]> = {};
-    for (const issue of error.issues) {
-      const key = issue.path.map(String).join(".") || "input";
-      (fields[key] ??= []).push(issue.message);
-    }
-    return fields;
+    return boundedZodFieldErrors(error);
   }
 
   async function denyArticle(
@@ -4145,12 +4452,14 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         embargoAt: null as string | null,
         content: initialContent,
       };
+      const schemaVersion = "cms-blocks/1";
+      const initialHash = articleHash(snapshot);
       const [revisionRow] = await tx
         .insert(articleRevisions)
         .values({
           articleId: articleRow.id,
           revisionNo: 1,
-          schemaVersion: "cms-blocks/1",
+          schemaVersion,
           content: snapshot.content,
           title: snapshot.title,
           summary: snapshot.summary,
@@ -4159,7 +4468,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           articleType: snapshot.articleType,
           riskFlags: snapshot.riskFlags,
           embargoAt: null,
-          contentHash: articleHash(snapshot),
+          contentHash: initialHash,
           creatorUserId: ctx.actor.id,
         })
         .returning({
@@ -4185,6 +4494,22 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           authorOrder: order,
         });
       }
+      const authorUserIds = mapAuthorUserIds(requestedAuthors, profileRows);
+      if (!authorUserIds) {
+        throw new AuthHttpError(
+          403,
+          "ATTRIBUTION_DENIED",
+          "Author attribution is not permitted.",
+        );
+      }
+      // Seal last: attribution is frozen, then the working pointer may move.
+      await sealRevisionInTx(tx, {
+        revisionId: revisionRow.id,
+        contentHash: initialHash,
+        schemaVersion,
+        authors: authorUserIds,
+        contributors: [ctx.actor.id],
+      });
       await tx
         .update(articles)
         .set({ workingRevisionId: revisionRow.id, updatedAt: authz.now })
@@ -4241,6 +4566,25 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       authorProfileIds?: string[];
     },
   ) {
+    const boundsIssue = inspectArticlePayloadBounds({
+      content: input.content,
+      metadata: input.metadata,
+      authorProfileIds: input.authorProfileIds ?? [],
+    });
+    if (boundsIssue) {
+      if (boundsIssue.code === "PAYLOAD_TOO_LARGE") {
+        throw new AuthHttpError(
+          413,
+          "PAYLOAD_TOO_LARGE",
+          "Article payload is too large.",
+        );
+      }
+      throw new AuthHttpError(
+        422,
+        "PAYLOAD_TOO_COMPLEX",
+        "Article payload exceeds structural limits.",
+      );
+    }
     const parsed = saveRevisionSchema.safeParse({
       expectedVersion: input.expectedVersion,
       baseRevisionId: input.baseRevisionId,
@@ -4287,6 +4631,33 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       });
       if (!authz.allowed)
         return { ok: false as const, error: authz.error, audit: authz.audit };
+
+      // M04-00: Staff access is own-or-assigned; the desk grant alone is not
+      // enough. Admins keep org/desk scope; Owner never holds article.edit.
+      if (
+        authz.activeGrant.role === "staff" &&
+        !(await staffCanReachArticle(ctx, lockedArticle))
+      ) {
+        return {
+          ok: false as const,
+          error: new AuthHttpError(
+            403,
+            "SCOPE_DENIED",
+            "Article access is not available.",
+          ),
+          audit: {
+            actorUserId: authz.actor.id,
+            actorActiveGrantId: authz.activeGrant.id,
+            actorActiveRole: authz.activeGrant.role,
+            action: "article.revision.create",
+            targetType: "article",
+            targetId: lockedArticle.id,
+            outcome: "denied" as const,
+            traceId: ctx.requestId,
+            redactedDiff: { code: "SCOPE_DENIED" },
+          },
+        };
+      }
 
       if (lockedArticle.version !== parsed.data.expectedVersion) {
         return {
@@ -4343,6 +4714,8 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           "Working revision is missing.",
         );
       }
+      // Save-base read: a corrupt base must never seed a new revision.
+      await assertRevisionIntegrity(ctx, lockedArticle.id, working);
 
       const embargoAt = parsed.data.metadata.embargoAt
         ? new Date(parsed.data.metadata.embargoAt).toISOString()
@@ -4391,11 +4764,14 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       );
       // Attribution is stored per revision, so an explicit author list that
       // differs from the base revision is a real edit even when content is
-      // unchanged; otherwise the request would be silently discarded.
+      // unchanged; otherwise the request would be silently discarded. Order is
+      // part of attribution, so a pure reorder also creates a new revision.
       const authorsUnchanged =
         requestedAuthors.length === 0 ||
-        JSON.stringify([...requestedAuthors].sort()) ===
-          JSON.stringify([...baseAuthorIds].sort());
+        (requestedAuthors.length === baseAuthorIds.length &&
+          requestedAuthors.every(
+            (profileId, index) => profileId === baseAuthorIds[index],
+          ));
 
       if (sameContent && authorsUnchanged) {
         const [workflowRow] = await tx
@@ -4514,6 +4890,23 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           authorOrder: order,
         });
       }
+      const authorUserIds = mapAuthorUserIds(nextAuthors, profileRows);
+      if (!authorUserIds) {
+        throw new AuthHttpError(
+          403,
+          "ATTRIBUTION_DENIED",
+          "Author attribution is not permitted.",
+        );
+      }
+      // Seal last: freeze attribution and content, then move the working
+      // pointer (the DB only accepts a sealed working revision).
+      await sealRevisionInTx(tx, {
+        revisionId: revisionRow.id,
+        contentHash: nextHash,
+        schemaVersion: "cms-blocks/1",
+        authors: authorUserIds,
+        contributors: contributorIds,
+      });
       const nextVersion = lockedArticle.version + 1;
       await tx
         .update(articles)
@@ -4638,11 +5031,33 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     }
     const grant = ctx.activeGrant;
     const conditions = [];
-    if (
-      grant.role === "owner" ||
-      (grant.scopeType === "org" && input.scope === "all")
-    ) {
-      // Owner oversight and org-wide admin listing: no row filter.
+    if (grant.role === "owner") {
+      // Owner oversight: metadata-only listing over every article.
+    } else if (grant.role === "staff") {
+      // M04-00 R0-4: Staff listing is own-or-assigned. Desk membership alone
+      // never widens the set; relations are bound to the working revision.
+      conditions.push(sql`(
+        ${articles.ownerUserId} = ${ctx.actor.id}
+        OR EXISTS (
+          SELECT 1 FROM private_core.revision_contributors rc
+          WHERE rc.revision_id = ${articles.workingRevisionId}
+            AND rc.user_id = ${ctx.actor.id}
+        )
+        OR EXISTS (
+          SELECT 1 FROM private_core.article_revisions r
+          WHERE r.id = ${articles.workingRevisionId}
+            AND r.creator_user_id = ${ctx.actor.id}
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM private_core.revision_authors ra
+          JOIN private_core.editorial_profiles ep ON ep.id = ra.profile_id
+          WHERE ra.revision_id = ${articles.workingRevisionId}
+            AND ep.user_id = ${ctx.actor.id}
+        )
+      )`);
+    } else if (grant.scopeType === "org" && input.scope === "all") {
+      // Org-wide admin listing: no row filter.
     } else if (grant.scopeType === "desk") {
       if (input.scope === "own") {
         conditions.push(eq(articles.ownerUserId, ctx.actor.id));
@@ -4680,13 +5095,21 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           session: ctx.session,
           activeGrant: ctx.activeGrant,
           permission: "article.read",
-          target: toArticleScopeTarget(row),
+          // Staff scope is resolved by the own-or-assigned SQL filter above;
+          // applying grant scope again would deny legitimate own/contributor
+          // rows for `assigned`/`commercial` grants.
+          ...(grant.role === "staff"
+            ? {}
+            : { target: toArticleScopeTarget(row) }),
           now: ctx.now,
         });
         return d;
       })();
       if (!decision.allowed) {
         await denyArticle(ctx, "article.list", row.id, decision.code);
+      }
+      if (grant.role === "staff" && !(await staffCanReachArticle(ctx, row))) {
+        await denyArticle(ctx, "article.list", row.id, "SCOPE_DENIED");
       }
       items.push(await describeArticle(row));
     }
@@ -4711,12 +5134,15 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       session: ctx.session,
       activeGrant: ctx.activeGrant,
       permission: "article.read",
-      target: toArticleScopeTarget(row),
+      ...(ctx.activeGrant.role === "staff"
+        ? {}
+        : { target: toArticleScopeTarget(row) }),
       now: ctx.now,
     });
     if (!decision.allowed) {
       await denyArticle(ctx, "article.read", row.id, decision.code);
     }
+    await assertStaffArticleAccess(ctx, "article.read", row);
     return describeArticle(row);
   }
 
@@ -4785,7 +5211,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       session: ctx.session,
       activeGrant: ctx.activeGrant,
       permission: "article.read",
-      target: toArticleScopeTarget(row),
+      ...(ctx.activeGrant.role === "staff"
+        ? {}
+        : { target: toArticleScopeTarget(row) }),
       now: ctx.now,
     });
     if (!decision.allowed) {
@@ -4794,6 +5222,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     if (ctx.activeGrant.role === "owner") {
       await denyArticle(ctx, action, row.id, "SCOPE_DENIED");
     }
+    await assertStaffArticleAccess(ctx, action, row);
     return row;
   }
 

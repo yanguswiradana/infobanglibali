@@ -1,10 +1,15 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
   applyM03IntegrityMigration,
+  applyM04ApprovalMigration,
+  applyM04AssignmentsReviewsMigration,
+  applyM04PublicationMigration,
+  applyM04SchedulesFreezeMigration,
+  applyM04SealMigration,
   createServerDatabasePool,
   editorialProfiles,
   type CmsDatabase,
@@ -12,10 +17,12 @@ import {
 import {
   createCmsAuth,
   createM01AuthService,
+  verifyArticleRevisionIntegrity,
   type AuthenticatedContext,
   type CmsAuth,
   type M01AuthService,
 } from "../packages/auth/src/server.js";
+import { canonicalSnapshotJson } from "../packages/domain/src/articles.js";
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -230,6 +237,16 @@ describe("M03 integrity hardening at the database boundary", () => {
     // Second application proves the hardening migration is idempotent.
     await applyM03IntegrityMigration(migratorPool);
     await resetM03Tables();
+    // M04-00 seals every revision in the service creation transaction; 005
+    // must follow the 003/004 reset so the seal triggers are active.
+    await applyM04SealMigration(migratorPool, {
+      verifyRevision: verifyArticleRevisionIntegrity,
+    });
+    // Wave 1: apply the full chain so this suite is order-independent.
+    await applyM04AssignmentsReviewsMigration(migratorPool);
+    await applyM04ApprovalMigration(migratorPool);
+    await applyM04SchedulesFreezeMigration(migratorPool);
+    await applyM04PublicationMigration(migratorPool);
 
     const pair = createServerDatabasePool(cmsUrl);
     db = pair.db;
@@ -371,16 +388,40 @@ describe("M03 integrity hardening at the database boundary", () => {
     );
     expect(crossArticle?.code).toBe("23514");
 
+    const sameBaseContent = docV1("Same base body.");
+    const sameBaseHash = createHash("sha256")
+      .update(
+        canonicalSnapshotJson({
+          content: sameBaseContent,
+          title: "Same base",
+          summary: "",
+          seoTitle: "",
+          seoDescription: "",
+          articleType: "news",
+          riskFlags: [],
+          embargoAt: null,
+        } as Parameters<typeof canonicalSnapshotJson>[0]),
+      )
+      .digest("hex");
+
     const sameArticle = await capturePgError(() =>
       cmsPool.query(
         `INSERT INTO private_core.article_revisions
            (article_id, revision_no, base_revision_id, content, title, content_hash, creator_user_id)
-         VALUES ($1, 2, $2, '{"version":1,"blocks":[]}'::jsonb, 'Same base', 'hash-same', $3)`,
-        [first.id, first.workingRevisionId, adminCtx.actor.id],
+         VALUES ($1, 2, $2, $5::jsonb, 'Same base', $4, $3)`,
+        [
+          first.id,
+          first.workingRevisionId,
+          adminCtx.actor.id,
+          sameBaseHash,
+          JSON.stringify(sameBaseContent),
+        ],
       ),
     );
     expect(sameArticle).toBeNull();
 
+    // M04-00 §2: revision_no = 1 <=> base_revision_id IS NULL, so a later
+    // revision without a base is now rejected (was allowed under 004).
     const nullBase = await capturePgError(() =>
       cmsPool.query(
         `INSERT INTO private_core.article_revisions
@@ -389,13 +430,16 @@ describe("M03 integrity hardening at the database boundary", () => {
         [first.id, adminCtx.actor.id],
       ),
     );
-    expect(nullBase).toBeNull();
+    expect(nullBase?.code).toBe("23514");
   }, 120_000);
 
-  it("re-applies idempotently and installs exactly one of each guard", async () => {
-    await applyM03ArticleMigration(migratorPool);
-    await applyM03IntegrityMigration(migratorPool);
-    await applyM03IntegrityMigration(migratorPool);
+  it("re-applies 005 idempotently and installs exactly one seal guard", async () => {
+    await applyM04SealMigration(migratorPool, {
+      verifyRevision: verifyArticleRevisionIntegrity,
+    });
+    await applyM04SealMigration(migratorPool, {
+      verifyRevision: verifyArticleRevisionIntegrity,
+    });
 
     const triggers = await migratorPool.query<{ tgname: string }>(`
       SELECT t.tgname
@@ -404,24 +448,29 @@ describe("M03 integrity hardening at the database boundary", () => {
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'private_core' AND NOT t.tgisinternal
         AND t.tgname IN (
-          'article_revisions_lineage_trg',
-          'revision_contributors_newest_only_trg',
-          'revision_authors_newest_only_trg'
+          'article_revisions_seal_insert_trg',
+          'revision_contributors_sealed_trg',
+          'revision_authors_sealed_trg'
         )
       ORDER BY t.tgname
     `);
     expect(triggers.rows.map((row) => row.tgname)).toEqual([
-      "article_revisions_lineage_trg",
-      "revision_authors_newest_only_trg",
-      "revision_contributors_newest_only_trg",
+      "article_revisions_seal_insert_trg",
+      "revision_authors_sealed_trg",
+      "revision_contributors_sealed_trg",
     ]);
 
     const functions = await migratorPool.query<{ proname: string }>(`
       SELECT p.proname
       FROM pg_proc p
       JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'private_core' AND p.proname = 'enforce_revision_ancestry'
+      WHERE n.nspname = 'private_core'
+        AND p.proname IN ('enforce_attribution_seal', 'enforce_revision_ancestry')
+      ORDER BY p.proname
     `);
-    expect(functions.rows).toHaveLength(1);
+    expect(functions.rows.map((row) => row.proname)).toEqual([
+      "enforce_attribution_seal",
+      "enforce_revision_ancestry",
+    ]);
   }, 120_000);
 });

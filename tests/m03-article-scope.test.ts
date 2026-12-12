@@ -4,12 +4,19 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applyM01AuthMigration,
   applyM03ArticleMigration,
+  applyM03IntegrityMigration,
+  applyM04ApprovalMigration,
+  applyM04AssignmentsReviewsMigration,
+  applyM04PublicationMigration,
+  applyM04SchedulesFreezeMigration,
+  applyM04SealMigration,
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
 import {
   createCmsAuth,
   createM01AuthService,
+  verifyArticleRevisionIntegrity,
   type AuthenticatedContext,
   type CmsAuth,
   type M01AuthService,
@@ -360,6 +367,16 @@ describe("M03 staff ownership and scope regression matrix", () => {
     migratorPool = new Pool({ connectionString: migratorUrl, max: 2 });
     await applyM01AuthMigration(migratorPool);
     await applyM03ArticleMigration(migratorPool);
+    await applyM03IntegrityMigration(migratorPool);
+    await applyM04SealMigration(migratorPool, {
+      verifyRevision: verifyArticleRevisionIntegrity,
+    });
+    // Wave 1: the service layers assume the full chain (assignments seam,
+    // worker grants); apply 006-009 so this suite is order-independent.
+    await applyM04AssignmentsReviewsMigration(migratorPool);
+    await applyM04ApprovalMigration(migratorPool);
+    await applyM04SchedulesFreezeMigration(migratorPool);
+    await applyM04PublicationMigration(migratorPool);
     await resetM03Tables();
 
     const pair = createServerDatabasePool(cmsUrl);
@@ -580,10 +597,11 @@ describe("M03 staff ownership and scope regression matrix", () => {
       title: "Berita gianyar",
     });
 
-    // Same desk (different owner) is covered by the explicit desk grant.
+    // M04-00 R0-4: same-desk Staff without creator/contributor/author relation
+    // or a live assignment is denied; the desk grant alone is insufficient.
     await expect(
       authService.getArticle(staffDeskCtx, ownDesk.id),
-    ).resolves.toMatchObject({ slug: "scope-desk-own-bangli" });
+    ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED" });
 
     // Different desk is denied for read and edit.
     await expect(
@@ -934,7 +952,9 @@ describe("M03 staff ownership and scope regression matrix", () => {
       },
     });
 
-    // Positive control: the grant is active and does cover a gianyar article.
+    // R0-4 negative control: a matching desk grant alone is not enough. The
+    // org-Admin-created article has no creator/contributor/author relation to
+    // otherDeskStaff and no assignment, so read must be denied.
     const gianyar = await authService.createArticle(orgAdminCtx, {
       slug: "scope-desk-other-control-gianyar",
       deskScopeKey: "desk:gianyar",
@@ -942,7 +962,18 @@ describe("M03 staff ownership and scope regression matrix", () => {
     });
     await expect(
       authService.getArticle(otherDeskStaff.ctx, gianyar.id),
-    ).resolves.toMatchObject({ slug: "scope-desk-other-control-gianyar" });
+    ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED" });
+
+    // Positive control (R0-4 own relation): the same Staff reads an article
+    // they created, in the same desk:gianyar scope.
+    const owned = await authService.createArticle(otherDeskStaff.ctx, {
+      slug: "scope-desk-other-owned-gianyar",
+      deskScopeKey: "desk:gianyar",
+      title: "Draf milik other desk staff",
+    });
+    await expect(
+      authService.getArticle(otherDeskStaff.ctx, owned.id),
+    ).resolves.toMatchObject({ slug: "scope-desk-other-owned-gianyar" });
 
     // Staff-A owns a desk:bangli draft; the desk:gianyar grant must not reach it.
     const bangli = await authService.createArticle(staffOwnCtx, {
@@ -968,30 +999,50 @@ describe("M03 staff ownership and scope regression matrix", () => {
     expect(history.items).toHaveLength(1);
   }, 120_000);
 
-  it("allows a desk:bangli staff member to read and edit another staff member's same-desk article by design", async () => {
-    // PINNED SEMANTIC — not a bug. `grantCoversObjectScope` intentionally lets
-    // an explicit `desk:<slug>` grant cover every article in that desk,
-    // regardless of owner (see packages/domain/src/authz.ts, `case "desk"` ->
-    // `grant.scopeKey === target.deskKey`). This is the documented M03
-    // same-desk collaboration model: desk-scoped staff collaborate on the desk's
-    // drafts. Changing the owner-independence here would require a D024-level
-    // contract change, not a local bug fix.
+  it("denies a desk:bangli staff member another staff member's same-desk article (R0-4 own-or-assigned)", async () => {
+    // M04-00 R0-4 supersedes the M03 same-desk collaboration semantic for
+    // Staff: an explicit desk grant does not widen access. Only the owner, a
+    // working-revision contributor/author, or a live assignment is allowed.
     const created = await authService.createArticle(staffOwnCtx, {
       slug: "scope-same-desk-collaboration",
       deskScopeKey: "desk:bangli",
       title: "Kolaborasi satu desk",
     });
 
-    // Read is allowed for a different staff member holding the same desk grant.
     await expect(
       authService.getArticle(staffDeskCtx, created.id),
-    ).resolves.toMatchObject({ slug: "scope-same-desk-collaboration" });
+    ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED" });
+    await expect(
+      authService.saveRevision(staffDeskCtx, created.id, {
+        expectedVersion: 1,
+        baseRevisionId: created.workingRevisionId,
+        content: docV1("Percobaan rekan satu desk."),
+        metadata: { title: "Kolaborasi satu desk" },
+      }),
+    ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED" });
+    await expect(
+      authService.getPreview(staffDeskCtx, created.id),
+    ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED" });
+    await expect(
+      authService.listRevisions(staffDeskCtx, created.id, { limit: 10 }),
+    ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED" });
+    await expect(
+      authService.diffRevisions(staffDeskCtx, created.id, 1, 1),
+    ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED" });
+    const listed = await authService.listArticles(staffDeskCtx, {
+      limit: 50,
+      scope: "desk",
+    });
+    expect(listed.items.map((item) => item.id)).not.toContain(created.id);
 
-    // Edit is likewise allowed, and the edit is attributed through the service.
-    const saved = await authService.saveRevision(staffDeskCtx, created.id, {
+    // The owner still reads and edits their own draft.
+    await expect(
+      authService.getArticle(staffOwnCtx, created.id),
+    ).resolves.toMatchObject({ slug: "scope-same-desk-collaboration" });
+    const saved = await authService.saveRevision(staffOwnCtx, created.id, {
       expectedVersion: 1,
       baseRevisionId: created.workingRevisionId,
-      content: docV1("Disunting rekan satu desk."),
+      content: docV1("Disunting pemilik."),
       metadata: { title: "Kolaborasi satu desk" },
     });
     expect(saved.version).toBe(2);
