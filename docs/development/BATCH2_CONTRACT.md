@@ -16,9 +16,12 @@ migration registration and shared article-service changes.
   created), `media_processing_jobs` (id, asset_id FK, state, lease_owner
   NULL, lease_expires_at NULL, attempt_count default 0, last_error NULL,
   idempotency_key UNIQUE, created/updated; named to avoid the M00
-  `ops.media_jobs` table, which is never altered), `worker_media` role
-  creation (only if absent — verify first) + scoped grants (intents/jobs/
-  assets per §contract tables; no account/approval/publication rights).
+  `ops.media_jobs` table, which is never altered; expired `processing`
+  leases are reclaimable by claim queries), `worker_media` role
+  creation (only if absent — verify first; fail loudly if the deployer
+  lacks CREATEROLE instead of creating passwordless LOGIN roles)
+  + scoped grants (intents/jobs/assets per tables above; no
+  account/approval/publication rights).
   Lane A adds catalog/grant both-sign evidence for all 011 objects in its
   own suites (M00 SEC-10 test file stays untouched).
   Private preview route: `no-store`, sniff-safe content-type,
@@ -26,12 +29,15 @@ migration registration and shared article-service changes.
   cross-staff/desk denial, revoked after archive/withdrawal; private URLs
   never stored in browser storage. Media text fields (credit/alt/caption/
   source_note) are plain-text (reject markup/unsafe URLs, reuse M03
-  keyword policy incl. anti-judol test); source URLs are never fetched.
+  keyword policy; no keyword blocklists per SEC-17 — markup/URL safety
+  only); source URLs are never fetched.
 - **012 (Lane D)**: `categories` (id, parent_id FK NULL, slug UNIQUE
-  normalized, name, state `active|archived`, version int default 1),
+  normalized (case-insensitive unique index), name, state
+  `active|archived`, version int default 1),
   `regions` (id, parent_id FK NULL, admin_code UNIQUE, slug UNIQUE, name,
   state, version), `tags` (id, slug UNIQUE normalized, name, state,
-  version), `tag_aliases` (namespace, alias UNIQUE per namespace,
+  version), `tag_aliases` (namespace, alias UNIQUE per namespace
+  case-insensitive,
   tag_id FK; alias-namespace cycles rejected — an alias may not equal or
   prefix-resolve to another alias in the same namespace),
   `redirects` (namespace, old_path UNIQUE, target_kind, target_id, status;
@@ -40,11 +46,16 @@ migration registration and shared article-service changes.
   depth ≤ 4 (categories ≤ 2 levels + root); cycle rejection is
   service-enforced under row locks for categories AND regions AND tags
   (DB trigger where expressible, else service + tests). Term text fields
-  (names/slugs/aliases) are plain-text (reject markup/unsafe URLs,
-  anti-judol keyword test); metadata URLs are never fetched.
+  (names/slugs/aliases) are plain-text (reject markup/unsafe URLs;
+  no keyword blocklists per SEC-17); metadata URLs are never fetched.
 - **013 (Lane D)**: `revision_categories` (revision_id, category_id,
   is_primary; PK(revision, category); partial UNIQUE(revision) WHERE
   is_primary), `revision_regions` (same shape),
+  Lane D adds catalog/grant both-sign evidence for all 012/013 objects in
+  its own suite (M00 SEC-10 file untouched). Classification memberships
+  are replaceable while their revision is unsealed (service + trigger
+  allow DELETE/INSERT pre-seal) and frozen at seal; 011
+  `revision_media` follows the same rule (Lane A aligns).
   `revision_tags` (revision_id, tag_id PK; max-10 enforced by service +
   trigger count check), FKs RESTRICT on referenced terms (no destructive
   referenced delete; archive instead).
@@ -53,6 +64,12 @@ migration registration and shared article-service changes.
   (+ shape checks); default `integrity_version` stays `v2` (new eligible
   revisions seal as `v3`; service-owned); seal trigger compares v3
   manifests vs live rows on seal; attribution/lineage triggers unchanged.
+  014 ALSO owns DB enforcement that sealed revisions accept no new
+  memberships: triggers on `revision_media` + `revision_categories` /
+  `revision_regions` / `revision_tags` consulting
+  `article_revisions.sealed_at` (014 may add triggers to other lanes'
+  tables — declared dependency). Lane F adds catalog/grant both-sign
+  evidence for 014 objects in its own suite.
 - Loaders follow the `m04-*` pattern (advisory locks 72819411–14,
   same-txn verify-then-DDL where integrity-relevant). Each lane adds its
   loader + drizzle schema + `server.ts` export (append-only lines).
@@ -79,6 +96,8 @@ Lane F delivers `packages/auth/src/seal-v3.ts` (pure builders/verifiers +
 ## 3. Eligibility gates (PublicationGate shape, M07 stays blocked)
 
 Lane F delivers `packages/auth/src/publication-gates.ts`:
+`mediaGate`/`taxonomyGate` apply to v3 revisions (legacy v1/v2 keep their
+M04 paths — gates must not fail closed on non-v3 seals):
 `mediaGate` (asset exists + ready + rights complete + variant immutable +
 checksum match + refs bound) and `taxonomyGate` (classification complete:
 exactly 1 primary category, ≤3 secondary, primary region when required,
