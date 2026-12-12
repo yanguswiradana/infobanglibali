@@ -13,20 +13,35 @@ migration registration and shared article-service changes.
   default 1, created/updated), `media_upload_intents` (id, key UNIQUE,
   expected_bytes, expected_format, expected_checksum, owner_user_id,
   desk_scope_key, expires_at, state `open|finalized|expired|cancelled`,
-  created), `media_jobs` (id, asset_id FK, state, lease_owner NULL,
-  lease_expires_at NULL, attempt_count default 0, last_error NULL,
-  idempotency_key UNIQUE, created/updated), `worker_media` role creation
-  (only if absent — verify first) + scoped grants (intents/jobs/assets
-  per §contract tables; no account/approval/publication rights).
+  created), `media_processing_jobs` (id, asset_id FK, state, lease_owner
+  NULL, lease_expires_at NULL, attempt_count default 0, last_error NULL,
+  idempotency_key UNIQUE, created/updated; named to avoid the M00
+  `ops.media_jobs` table, which is never altered), `worker_media` role
+  creation (only if absent — verify first) + scoped grants (intents/jobs/
+  assets per §contract tables; no account/approval/publication rights).
+  Lane A adds catalog/grant both-sign evidence for all 011 objects in its
+  own suites (M00 SEC-10 test file stays untouched).
+  Private preview route: `no-store`, sniff-safe content-type,
+  `Content-Disposition: attachment` for originals, opaque asset IDs,
+  cross-staff/desk denial, revoked after archive/withdrawal; private URLs
+  never stored in browser storage. Media text fields (credit/alt/caption/
+  source_note) are plain-text (reject markup/unsafe URLs, reuse M03
+  keyword policy incl. anti-judol test); source URLs are never fetched.
 - **012 (Lane D)**: `categories` (id, parent_id FK NULL, slug UNIQUE
   normalized, name, state `active|archived`, version int default 1),
   `regions` (id, parent_id FK NULL, admin_code UNIQUE, slug UNIQUE, name,
   state, version), `tags` (id, slug UNIQUE normalized, name, state,
   version), `tag_aliases` (namespace, alias UNIQUE per namespace,
-  tag_id FK), `redirects` (namespace, old_path UNIQUE, target_kind,
-  target_id, status), CHECKs: no self-parent; hierarchy depth ≤ 4
-  (categories ≤ 2 levels + root); cycle rejection is service-enforced
-  under row locks (DB trigger where expressible, else service + tests).
+  tag_id FK; alias-namespace cycles rejected — an alias may not equal or
+  prefix-resolve to another alias in the same namespace),
+  `redirects` (namespace, old_path UNIQUE, target_kind, target_id, status;
+  safe by construction — internal IDs only, never URLs; chains resolved
+  to depth 1 at write time, no cycles), CHECKs: no self-parent; hierarchy
+  depth ≤ 4 (categories ≤ 2 levels + root); cycle rejection is
+  service-enforced under row locks for categories AND regions AND tags
+  (DB trigger where expressible, else service + tests). Term text fields
+  (names/slugs/aliases) are plain-text (reject markup/unsafe URLs,
+  anti-judol keyword test); metadata URLs are never fetched.
 - **013 (Lane D)**: `revision_categories` (revision_id, category_id,
   is_primary; PK(revision, category); partial UNIQUE(revision) WHERE
   is_primary), `revision_regions` (same shape),
@@ -68,9 +83,12 @@ Lane F delivers `packages/auth/src/publication-gates.ts`:
 checksum match + refs bound) and `taxonomyGate` (classification complete:
 exactly 1 primary category, ≤3 secondary, primary region when required,
 ≤10 tags; terms exist + eligible lifecycle; binding valid).
-ORCHESTRATOR swaps them into the publish/schedule cascade; the terminal
-M07 public-activation block stays (synthetic projection only, portal
-never reads it). No prod-bypass flags; synthetic adapters test-only.
+ORCHESTRATOR swaps them into the publish AND schedule-execution cascade
+(revalidation at execution covers post-approval drift, not just publish);
+the terminal M07 public-activation block stays (synthetic projection only,
+portal never reads it). No prod-bypass flags; synthetic adapters test-only.
+`taxonomy.merge`/`merge.publish` additionally require proposer≠approver
+plus step-up authentication (Lane D implements + tests).
 
 ## 4. Service modules (disjoint new files)
 
@@ -102,7 +120,9 @@ never reads it). No prod-bypass flags; synthetic adapters test-only.
 articles → article_revisions → revision_workflow → assignments → reviews →
 approvals → media_assets → media_variants → revision_media → categories →
 regions → tags → revision_categories → revision_regions → revision_tags →
-publication_schedules → publication_events/corrections/withdrawals →
+publication_schedules (freeze-vs-attach and lease double-claim serialize
+here: schedule-claim before freeze check, row locks in this order) →
+publication_events/corrections/withdrawals →
 emergency_controls → outbox → audit. Row locks in this order.
 
 ## 6. Routes (disjoint paths; same envelopes/guards as M04)
@@ -148,8 +168,16 @@ media, no draft memberships, no quarantine). Audit append-only, redacted
 - F: `tests/m05m06-seal.test.ts` (v3 binding, late-insert denial,
   manifest mismatch, legacy v1/v2 preserved, attribution/class-only
   changes → new revision, stale approval after edit)
-- G: `tests/m05m06-e-*.test.ts` (SEC-08/09/12 matrices, concurrency,
-  M07 blocker, isolation) + real browser E2E.
+- G: `tests/m05m06-e-*.test.ts` (SEC-08/09/12 matrices, concurrency incl.
+  freeze-vs-attach + lease double-claim, schedule-execution drift after
+  approval, M04 SEC-16 projection probes re-run + v3 mismatch emitting the
+  same redacted audit/outbox evidence, M07 blocker, isolation) + real
+  browser E2E: staff upload→process→attach→classify→save→preview→submit;
+  admin media/taxonomy/merge/approval incl. stale conflict; owner
+  read-only + denials; cross-staff denial; rejected upload; invalid
+  classification; public activation blocked; desktop 1920 + mobile 390
+  viewports; keyboard-only paths; artifacts retained under
+  docs/development/evidence/m05m06/; no demo-app dependency.
 - M01–M04 suites stay green (full-chain beforeAll where the code under
   test assumes newer schema/grants).
 
