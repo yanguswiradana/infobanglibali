@@ -109,7 +109,8 @@ export function detectMediaFormat(buffer: Buffer): {
   }
 
   let detected = "unknown";
-  if (ascii.startsWith("gif87a") || ascii.startsWith("gif89a")) detected = "gif";
+  if (ascii.startsWith("gif87a") || ascii.startsWith("gif89a"))
+    detected = "gif";
   else if (ascii.startsWith("bm")) detected = "bmp";
   else if (ascii.startsWith("ii*") || ascii.startsWith("mm")) detected = "tiff";
   else if (ascii.startsWith("%pdf")) detected = "pdf";
@@ -148,7 +149,9 @@ function expectedFormatFromMime(
 
 function isPixelLimitError(error: unknown): boolean {
   const message = error instanceof Error ? error.message.toLowerCase() : "";
-  return message.includes("pixel limit") || message.includes("limitinputpixels");
+  return (
+    message.includes("pixel limit") || message.includes("limitinputpixels")
+  );
 }
 
 async function withTimeout<T>(
@@ -213,7 +216,9 @@ export async function processMediaBytes(
   if (!magic.format) {
     return { ok: false, code: "FORMAT_NOT_ALLOWED", retryable: false };
   }
-  if (magic.format !== expectedFormatFromMime(options.declaredMime, magic.format)) {
+  if (
+    magic.format !== expectedFormatFromMime(options.declaredMime, magic.format)
+  ) {
     return { ok: false, code: "FORMAT_MISMATCH", retryable: false };
   }
 
@@ -373,7 +378,10 @@ export function createHttpMediaScanner(input: {
         return { status: "unavailable", reason: "SCANNER_UNREACHABLE" };
       }
       if (!response.ok) {
-        return { status: "unavailable", reason: `SCANNER_HTTP_${response.status}` };
+        return {
+          status: "unavailable",
+          reason: `SCANNER_HTTP_${response.status}`,
+        };
       }
       let payload: unknown;
       try {
@@ -384,7 +392,8 @@ export function createHttpMediaScanner(input: {
       const status = (payload as { status?: unknown } | null)?.status;
       if (status === "clean") return { status: "clean" };
       if (status === "infected") {
-        const signature = (payload as { signature?: unknown } | null)?.signature;
+        const signature = (payload as { signature?: unknown } | null)
+          ?.signature;
         return {
           status: "infected",
           ...(typeof signature === "string" ? { signature } : {}),
@@ -426,8 +435,7 @@ function createMediaStorageFromEnv(
     throw new Error("MEDIA_STORAGE_ENDPOINT must be configured in production.");
   }
   const accessKeyId = env.MEDIA_STORAGE_ACCESS_KEY_ID ?? "s3mock-local";
-  const secretAccessKey =
-    env.MEDIA_STORAGE_SECRET_ACCESS_KEY ?? "s3mock-local";
+  const secretAccessKey = env.MEDIA_STORAGE_SECRET_ACCESS_KEY ?? "s3mock-local";
   if (
     isProduction &&
     (!env.MEDIA_STORAGE_ACCESS_KEY_ID || !env.MEDIA_STORAGE_SECRET_ACCESS_KEY)
@@ -455,7 +463,9 @@ function createMediaStorageFromEnv(
  * dependencies. It never loads CMS sessions, CMS credentials or publication
  * code.
  */
-export function startMediaWorker(options: MediaWorkerOptions): MediaWorkerHandle {
+export function startMediaWorker(
+  options: MediaWorkerOptions,
+): MediaWorkerHandle {
   const workerIdentity =
     options.workerIdentity ?? `worker_media:${process.pid}`;
   const intervalMs = options.intervalMs ?? WORKER_INTERVAL_MS;

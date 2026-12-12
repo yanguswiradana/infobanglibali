@@ -92,8 +92,7 @@ export function buildTree(terms: FlatTerm[]): TermNode[] {
   }
   const roots: TermNode[] = [];
   for (const node of byId.values()) {
-    const parent =
-      node.parentId === null ? undefined : byId.get(node.parentId);
+    const parent = node.parentId === null ? undefined : byId.get(node.parentId);
     if (parent && parent.id !== node.id) {
       parent.children.push(node);
     } else {
@@ -150,10 +149,7 @@ export function subtreeHeight(node: TermNode): number {
 }
 
 /** Cari node dalam pohon. */
-export function findNode(
-  roots: TermNode[],
-  id: string,
-): TermNode | undefined {
+export function findNode(roots: TermNode[], id: string): TermNode | undefined {
   for (const node of roots) {
     if (node.id === id) return node;
     const found = findNode(node.children, id);
@@ -321,7 +317,8 @@ export function describeTaxonomyError(input: {
   if (status === 0) {
     return {
       tone: "unavailable",
-      message: "Layanan tidak dapat dihubungi. Periksa koneksi lalu muat ulang.",
+      message:
+        "Layanan tidak dapat dihubungi. Periksa koneksi lalu muat ulang.",
     };
   }
   if (status === 401) {

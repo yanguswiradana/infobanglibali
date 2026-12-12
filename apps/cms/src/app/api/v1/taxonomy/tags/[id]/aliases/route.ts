@@ -1,8 +1,5 @@
 import { AuthHttpError } from "@ibb/auth";
-import {
-  aliasQuerySchema,
-  tagAliasCreateHttpSchema,
-} from "@ibb/validation";
+import { aliasQuerySchema, tagAliasCreateHttpSchema } from "@ibb/validation";
 import { jsonSuccess, parseJsonBody, withCmsRoute } from "@/lib/http";
 import { parseUuid, taxonomyService } from "../../../_shared";
 

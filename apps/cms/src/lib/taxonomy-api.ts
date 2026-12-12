@@ -231,9 +231,7 @@ export function archiveTerm(
 }
 
 export function listAliases(tagId: string): Promise<TagAlias[]> {
-  return request<TagAlias[]>(
-    `/api/v1/taxonomy/tags/${tagId}/aliases`,
-  );
+  return request<TagAlias[]>(`/api/v1/taxonomy/tags/${tagId}/aliases`);
 }
 
 export function addAlias(
@@ -258,11 +256,10 @@ export function removeAlias(
   );
 }
 
-export function listSuggestions(state?: SuggestionState | "all"): Promise<
-  Suggestion[]
-> {
-  const suffix =
-    state && state !== "all" ? `?state=${state}` : "";
+export function listSuggestions(
+  state?: SuggestionState | "all",
+): Promise<Suggestion[]> {
+  const suffix = state && state !== "all" ? `?state=${state}` : "";
   return request<Suggestion[]>(`/api/v1/taxonomy/suggestions${suffix}`);
 }
 
@@ -279,7 +276,11 @@ export function createSuggestion(input: {
 
 export function decideSuggestion(
   id: string,
-  input: { decision: "approved" | "rejected"; expectedVersion: number; note?: string },
+  input: {
+    decision: "approved" | "rejected";
+    expectedVersion: number;
+    note?: string;
+  },
 ): Promise<Suggestion> {
   return request<Suggestion>(`/api/v1/taxonomy/suggestions/${id}`, {
     method: "PATCH",

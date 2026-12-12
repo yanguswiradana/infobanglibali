@@ -24,11 +24,10 @@ export async function PATCH(
       body.decision === "accept" || body.decision === "approved"
         ? "accept"
         : "reject";
-    const tag = await taxonomyService(runtime).moderateTagSuggestion(
-      ctx,
-      id,
-      { expectedVersion, decision },
-    );
+    const tag = await taxonomyService(runtime).moderateTagSuggestion(ctx, id, {
+      expectedVersion,
+      decision,
+    });
     return jsonSuccess(
       {
         id: tag.id,

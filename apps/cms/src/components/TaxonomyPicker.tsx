@@ -35,9 +35,7 @@ export interface TaxonomyPickerProps {
 }
 
 function toggleInList(list: string[], id: string): string[] {
-  return list.includes(id)
-    ? list.filter((item) => item !== id)
-    : [...list, id];
+  return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
 }
 
 export function TaxonomyPicker({
@@ -85,10 +83,9 @@ export function TaxonomyPicker({
                       onChange({
                         ...value,
                         primaryCategoryId: option.id,
-                        secondaryCategoryIds:
-                          value.secondaryCategoryIds.filter(
-                            (id) => id !== option.id,
-                          ),
+                        secondaryCategoryIds: value.secondaryCategoryIds.filter(
+                          (id) => id !== option.id,
+                        ),
                       })
                     }
                   />{" "}
@@ -102,9 +99,7 @@ export function TaxonomyPicker({
       <fieldset disabled={disabled}>
         <legend>Kategori sekunder (maksimal 3)</legend>
         <p role="status">
-          <small>
-            Terpilih {secondaryCount} dari 3.
-          </small>
+          <small>Terpilih {secondaryCount} dari 3.</small>
         </p>
         {categories.length === 0 ? (
           <p role="status">Belum ada kategori.</p>
@@ -156,9 +151,7 @@ export function TaxonomyPicker({
                   name={`${idPrefix}-primary-region`}
                   value=""
                   checked={value.primaryRegionId === null}
-                  onChange={() =>
-                    onChange({ ...value, primaryRegionId: null })
-                  }
+                  onChange={() => onChange({ ...value, primaryRegionId: null })}
                 />{" "}
                 Tanpa wilayah
               </label>
@@ -186,9 +179,7 @@ export function TaxonomyPicker({
       <fieldset disabled={disabled} aria-describedby={describedBy}>
         <legend>Tagar (maksimal 10, terkendali)</legend>
         <p role="status">
-          <small>
-            Terpilih {tagCount} dari 10.
-          </small>
+          <small>Terpilih {tagCount} dari 10.</small>
         </p>
         {tags.length === 0 ? (
           <p role="status">

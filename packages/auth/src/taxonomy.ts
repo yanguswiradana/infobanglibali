@@ -1,15 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNull,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   articleRevisions,
   articles,
@@ -495,11 +487,8 @@ async function countImpact(
           SELECT count(*)::int AS count FROM tree`,
     );
     descendants = Number(
-      (
-        descendantResult.rows?.[0] as
-          | { count: number | string }
-          | undefined
-      )?.count ?? 0,
+      (descendantResult.rows?.[0] as { count: number | string } | undefined)
+        ?.count ?? 0,
     );
   }
 
@@ -576,8 +565,7 @@ async function readClassificationRows(
     secondaryCategoryIds: categoryRows
       .filter((row) => !row.isPrimary)
       .map((row) => row.categoryId),
-    primaryRegionId:
-      regionRows.find((row) => row.isPrimary)?.regionId ?? null,
+    primaryRegionId: regionRows.find((row) => row.isPrimary)?.regionId ?? null,
     secondaryRegionIds: regionRows
       .filter((row) => !row.isPrimary)
       .map((row) => row.regionId),
@@ -885,13 +873,19 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
     });
   }
 
-  async function createCategory(ctx: AuthenticatedContext, input: CreateCategoryInput) {
+  async function createCategory(
+    ctx: AuthenticatedContext,
+    input: CreateCategoryInput,
+  ) {
     const { now, grant } = await readGrant(ctx);
     assertWorkflowPermission(ctx, grant, "taxonomy.create", undefined, now);
     return createTerm(ctx, "category", input, now, grant);
   }
 
-  async function createRegion(ctx: AuthenticatedContext, input: CreateRegionInput) {
+  async function createRegion(
+    ctx: AuthenticatedContext,
+    input: CreateRegionInput,
+  ) {
     const { now, grant } = await readGrant(ctx);
     assertWorkflowPermission(ctx, grant, "taxonomy.create", undefined, now);
     return createTerm(ctx, "region", input, now, grant);
@@ -1103,7 +1097,11 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
       const table = termTable(kind);
       const [saved] = await tx
         .update(table)
-        .set({ state: "archived", version: row.version + 1, updatedAt: sql`now()` })
+        .set({
+          state: "archived",
+          version: row.version + 1,
+          updatedAt: sql`now()`,
+        })
         .where(and(eq(table.id, id), eq(table.version, row.version)))
         .returning();
       if (!saved) {
@@ -1467,7 +1465,8 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
     ctx: AuthenticatedContext,
     namespace: string,
     alias: string,
-  ): Promise<{ tag: TermDto; matchedBy: "alias" | "slug" }> {    const { now, grant } = await readGrant(ctx);
+  ): Promise<{ tag: TermDto; matchedBy: "alias" | "slug" }> {
+    const { now, grant } = await readGrant(ctx);
     assertWorkflowPermission(ctx, grant, "taxonomy.read", undefined, now);
     const ns = validateNamespace(namespace);
     const normalized = normalizeAlias(alias);
@@ -1581,9 +1580,7 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
         "Redirect paths must be internal absolute paths.",
       );
     }
-    if (
-      !["category", "region", "tag", "article"].includes(input.targetKind)
-    ) {
+    if (!["category", "region", "tag", "article"].includes(input.targetKind)) {
       throw new AuthHttpError(
         422,
         "INVALID_REDIRECT_TARGET",
@@ -1703,7 +1700,11 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
       )
       .limit(1);
     if (!row) {
-      throw new AuthHttpError(404, "REDIRECT_NOT_FOUND", "Redirect is missing.");
+      throw new AuthHttpError(
+        404,
+        "REDIRECT_NOT_FOUND",
+        "Redirect is missing.",
+      );
     }
     let targetState: string | null = null;
     if (row.targetKind !== "article") {
@@ -1772,9 +1773,7 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
         const [child] = await tx
           .select({ id: table.id })
           .from(table)
-          .where(
-            and(eq(table.parentId, source.id), eq(table.state, "active")),
-          )
+          .where(and(eq(table.parentId, source.id), eq(table.state, "active")))
           .limit(1);
         if (child) {
           throw new AuthHttpError(
@@ -1785,12 +1784,7 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
         }
       }
       await assertRedirectDepthOne(tx, input.kind, target.id, target.slug);
-      const impact = await countImpact(
-        tx,
-        input.kind,
-        source.id,
-        source.slug,
-      );
+      const impact = await countImpact(tx, input.kind, source.id, source.slug);
       const proposalHash = proposalHashFor({
         kind: input.kind,
         source: { id: source.id, version: source.version, slug: source.slug },
@@ -2150,7 +2144,10 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
       }
       const assigneeIds =
         grant.role === "staff"
-          ? await listLiveAssigneeUserIdsForArticle(tx, revisionLocator.articleId)
+          ? await listLiveAssigneeUserIdsForArticle(
+              tx,
+              revisionLocator.articleId,
+            )
           : [];
       const target: ObjectScopeTarget = {
         ownerId: article.ownerUserId,
@@ -2218,7 +2215,8 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
       );
       if (
         input.secondaryCategoryIds &&
-        input.secondaryCategoryIds.length !== new Set(input.secondaryCategoryIds).size
+        input.secondaryCategoryIds.length !==
+          new Set(input.secondaryCategoryIds).size
       ) {
         throw new AuthHttpError(
           422,
@@ -2226,7 +2224,10 @@ export function createTaxonomyService(deps: TaxonomyServiceDeps) {
           "Secondary categories must be unique.",
         );
       }
-      if (primaryCategoryId && secondaryCategoryIds.includes(primaryCategoryId)) {
+      if (
+        primaryCategoryId &&
+        secondaryCategoryIds.includes(primaryCategoryId)
+      ) {
         throw new AuthHttpError(
           422,
           "DUPLICATE_CATEGORY",

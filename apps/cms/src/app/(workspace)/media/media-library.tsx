@@ -74,7 +74,8 @@ const STATE_TONE: Record<MediaState, "ok" | "wait" | "bad" | "mute"> = {
   archived: "mute",
 };
 
-const ACCEPT_HINT = "JPG, PNG, WebP, atau GIF hingga 25 MB. SVG tidak diterima.";
+const ACCEPT_HINT =
+  "JPG, PNG, WebP, atau GIF hingga 25 MB. SVG tidak diterima.";
 
 const MIME_BY_FORMAT = {
   jpeg: "image/jpeg",
@@ -101,7 +102,10 @@ export function MediaLibrary({
   const [view, setView] = useState<ViewMode>("grid");
 
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<{ tone: "bad" | "wait"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    tone: "bad" | "wait";
+    text: string;
+  } | null>(null);
   const [assets, setAssets] = useState<MediaAsset[]>([]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -281,7 +285,13 @@ export function MediaLibrary({
     setFile(null);
     setFileBytes(null);
     setFileError(null);
-    setUploadFields({ license: "", credit: "", altText: "", caption: "", sourceNote: "" });
+    setUploadFields({
+      license: "",
+      credit: "",
+      altText: "",
+      caption: "",
+      sourceNote: "",
+    });
     setProgress(null);
     setProgressPhase(null);
     setUploadError(null);
@@ -336,7 +346,11 @@ export function MediaLibrary({
     try {
       const format = sniffUploadFormat(fileBytes);
       if (!format) {
-        throw new ApiError(400, "VALIDATION_ERROR", "Format berkas tidak didukung.");
+        throw new ApiError(
+          400,
+          "VALIDATION_ERROR",
+          "Format berkas tidak didukung.",
+        );
       }
       const checksum = await sha256HexOfFile(file);
       setProgressPhase("Meminta izin unggah…");
@@ -345,9 +359,7 @@ export function MediaLibrary({
         expectedFormat: format,
         expectedChecksum: checksum,
         kind: "image",
-        ...(role === "admin" && scopeType === "desk"
-          ? { deskScopeKey }
-          : {}),
+        ...(role === "admin" && scopeType === "desk" ? { deskScopeKey } : {}),
       });
 
       setProgressPhase("Mengunggah berkas ke karantina…");
@@ -392,15 +404,38 @@ export function MediaLibrary({
       );
 
       const metadata = {
-        license: clampField(uploadFields.license.trim(), MEDIA_FIELD_LIMITS.license),
-        credit: clampField(uploadFields.credit.trim(), MEDIA_FIELD_LIMITS.credit),
-        altText: clampField(uploadFields.altText.trim(), MEDIA_FIELD_LIMITS.altText),
-        caption: clampField(uploadFields.caption.trim(), MEDIA_FIELD_LIMITS.caption),
-        sourceNote: clampField(uploadFields.sourceNote.trim(), MEDIA_FIELD_LIMITS.sourceNote),
+        license: clampField(
+          uploadFields.license.trim(),
+          MEDIA_FIELD_LIMITS.license,
+        ),
+        credit: clampField(
+          uploadFields.credit.trim(),
+          MEDIA_FIELD_LIMITS.credit,
+        ),
+        altText: clampField(
+          uploadFields.altText.trim(),
+          MEDIA_FIELD_LIMITS.altText,
+        ),
+        caption: clampField(
+          uploadFields.caption.trim(),
+          MEDIA_FIELD_LIMITS.caption,
+        ),
+        sourceNote: clampField(
+          uploadFields.sourceNote.trim(),
+          MEDIA_FIELD_LIMITS.sourceNote,
+        ),
       };
       const patched =
-        metadata.license || metadata.credit || metadata.altText || metadata.caption || metadata.sourceNote
-          ? await updateMediaMetadata(finalized.asset.id, finalized.asset.version, metadata)
+        metadata.license ||
+        metadata.credit ||
+        metadata.altText ||
+        metadata.caption ||
+        metadata.sourceNote
+          ? await updateMediaMetadata(
+              finalized.asset.id,
+              finalized.asset.version,
+              metadata,
+            )
           : finalized.asset;
 
       closeUpload();
@@ -428,15 +463,29 @@ export function MediaLibrary({
     setEditMessage(null);
     try {
       const updated = await updateMediaMetadata(detail.id, detail.version, {
-        license: clampField(editFields.license.trim(), MEDIA_FIELD_LIMITS.license),
+        license: clampField(
+          editFields.license.trim(),
+          MEDIA_FIELD_LIMITS.license,
+        ),
         credit: clampField(editFields.credit.trim(), MEDIA_FIELD_LIMITS.credit),
-        altText: clampField(editFields.altText.trim(), MEDIA_FIELD_LIMITS.altText),
-        caption: clampField(editFields.caption.trim(), MEDIA_FIELD_LIMITS.caption),
-        sourceNote: clampField(editFields.sourceNote.trim(), MEDIA_FIELD_LIMITS.sourceNote),
+        altText: clampField(
+          editFields.altText.trim(),
+          MEDIA_FIELD_LIMITS.altText,
+        ),
+        caption: clampField(
+          editFields.caption.trim(),
+          MEDIA_FIELD_LIMITS.caption,
+        ),
+        sourceNote: clampField(
+          editFields.sourceNote.trim(),
+          MEDIA_FIELD_LIMITS.sourceNote,
+        ),
         retention: editFields.retention,
       });
       setDetail(updated);
-      setAssets((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setAssets((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
       setEditMessage("Metadata dan hak berhasil disimpan.");
     } catch (error) {
       if (!markUnavailable(error)) {
@@ -458,7 +507,9 @@ export function MediaLibrary({
         archiveReason.trim().slice(0, MEDIA_FIELD_LIMITS.archiveReason),
       );
       setDetail(archived);
-      setAssets((prev) => prev.map((item) => (item.id === archived.id ? archived : item)));
+      setAssets((prev) =>
+        prev.map((item) => (item.id === archived.id ? archived : item)),
+      );
       setConfirmArchive(false);
       setArchiveReason("");
     } catch (error) {
@@ -546,7 +597,11 @@ export function MediaLibrary({
         </div>
       )}
 
-      <div className={styles.toolbar} role="search" aria-label="Cari dan saring media">
+      <div
+        className={styles.toolbar}
+        role="search"
+        aria-label="Cari dan saring media"
+      >
         <label>
           Cakupan
           <select
@@ -565,7 +620,9 @@ export function MediaLibrary({
           Status
           <select
             value={stateFilter}
-            onChange={(event) => setStateFilter(event.target.value as MediaState | "all")}
+            onChange={(event) =>
+              setStateFilter(event.target.value as MediaState | "all")
+            }
             aria-label="Saring status"
           >
             <option value="all">Semua status</option>
@@ -580,7 +637,9 @@ export function MediaLibrary({
           Jenis
           <select
             value={kindFilter}
-            onChange={(event) => setKindFilter(event.target.value as MediaKind | "all")}
+            onChange={(event) =>
+              setKindFilter(event.target.value as MediaKind | "all")
+            }
             aria-label="Saring jenis"
           >
             <option value="all">Semua jenis</option>
@@ -627,12 +686,14 @@ export function MediaLibrary({
       </div>
       {role === "staff" && scope === "assigned" && (
         <p className={styles.meta} role="note">
-          Cakupan “Ditugaskan” memakai filter pemilik yang sama di server
-          hingga backend menambah tautan penugasan media.
+          Cakupan “Ditugaskan” memakai filter pemilik yang sama di server hingga
+          backend menambah tautan penugasan media.
         </p>
       )}
       {uploadDisabledReason && capabilities.canUpload && (
-        <p className={styles.inlineReason} role="status">{uploadDisabledReason}</p>
+        <p className={styles.inlineReason} role="status">
+          {uploadDisabledReason}
+        </p>
       )}
 
       {loading || backend === "probing" ? (
@@ -644,8 +705,7 @@ export function MediaLibrary({
           <h2>Belum dapat memuat media</h2>
           <p>
             Backend media (jalur A/B) belum mendarat sehingga daftar masih
-            kosong. Coba lagi setelah rute <code>/api/v1/media</code>{" "}
-            tersedia.
+            kosong. Coba lagi setelah rute <code>/api/v1/media</code> tersedia.
           </p>
           <button type="button" onClick={() => void reload()}>
             Muat ulang
@@ -657,8 +717,13 @@ export function MediaLibrary({
           <p>
             Tidak ada berkas pada cakupan dan saringan ini. Saringan saat ini:{" "}
             {MEDIA_SCOPE_LABEL[scope]} ·{" "}
-            {stateFilter === "all" ? "semua status" : MEDIA_STATE_LABEL[stateFilter]} ·{" "}
-            {kindFilter === "all" ? "semua jenis" : MEDIA_KIND_LABEL[kindFilter]}
+            {stateFilter === "all"
+              ? "semua status"
+              : MEDIA_STATE_LABEL[stateFilter]}{" "}
+            ·{" "}
+            {kindFilter === "all"
+              ? "semua jenis"
+              : MEDIA_KIND_LABEL[kindFilter]}
             {query.trim() ? ` · “${query.trim().slice(0, 120)}”` : ""}.
           </p>
         </section>
@@ -672,16 +737,18 @@ export function MediaLibrary({
           <ul className={view === "grid" ? styles.grid : styles.list}>
             {visible.map((asset) => {
               const row = isRowEditable(role, actorId, asset);
-              const editable = capabilities.canEdit && row.editable && backend === "available";
+              const editable =
+                capabilities.canEdit && row.editable && backend === "available";
               return (
                 <li key={asset.id} className={styles.card}>
                   <h3>{asset.caption?.trim() || "(Tanpa judul)"}</h3>
-                  <span className={styles.chip} data-tone={STATE_TONE[asset.state]}>
+                  <span
+                    className={styles.chip}
+                    data-tone={STATE_TONE[asset.state]}
+                  >
                     {MEDIA_STATE_LABEL[asset.state]}
                   </span>
-                  <p className={styles.meta}>
-                    {MEDIA_STATE_HINT[asset.state]}
-                  </p>
+                  <p className={styles.meta}>{MEDIA_STATE_HINT[asset.state]}</p>
                   <p className={styles.meta}>
                     {formatBytes(asset.byteSize)} ·{" "}
                     {asset.width && asset.height
@@ -689,13 +756,18 @@ export function MediaLibrary({
                       : ""}
                     {buildAttribution(asset)}
                     {!asset.rightsComplete && " · hak belum lengkap"} ·{" "}
-                    <time dateTime={asset.updatedAt}>{formatDateTime(asset.updatedAt)}</time>
+                    <time dateTime={asset.updatedAt}>
+                      {formatDateTime(asset.updatedAt)}
+                    </time>
                   </p>
                   {asset.referenced && (
                     <p className={styles.meta}>Dipakai oleh revisi naskah.</p>
                   )}
                   <div className={styles.actions}>
-                    <button type="button" onClick={() => void openDetail(asset)}>
+                    <button
+                      type="button"
+                      onClick={() => void openDetail(asset)}
+                    >
                       {editable ? "Buka dan kelola" : "Lihat detail"}
                     </button>
                   </div>
@@ -733,7 +805,9 @@ export function MediaLibrary({
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif"
-                  onChange={(event) => void onPickFile(event.target.files?.[0] ?? null)}
+                  onChange={(event) =>
+                    void onPickFile(event.target.files?.[0] ?? null)
+                  }
                   aria-describedby="unggah-bantuan"
                   required
                 />
@@ -751,7 +825,10 @@ export function MediaLibrary({
                   value={uploadFields.license}
                   maxLength={MEDIA_FIELD_LIMITS.license}
                   onChange={(event) =>
-                    setUploadFields((prev) => ({ ...prev, license: event.target.value }))
+                    setUploadFields((prev) => ({
+                      ...prev,
+                      license: event.target.value,
+                    }))
                   }
                   placeholder="mis. CC-BY 4.0"
                 />
@@ -762,7 +839,10 @@ export function MediaLibrary({
                   value={uploadFields.credit}
                   maxLength={MEDIA_FIELD_LIMITS.credit}
                   onChange={(event) =>
-                    setUploadFields((prev) => ({ ...prev, credit: event.target.value }))
+                    setUploadFields((prev) => ({
+                      ...prev,
+                      credit: event.target.value,
+                    }))
                   }
                   placeholder="Nama fotografer/sumber"
                   required
@@ -774,7 +854,10 @@ export function MediaLibrary({
                   value={uploadFields.altText}
                   maxLength={MEDIA_FIELD_LIMITS.altText}
                   onChange={(event) =>
-                    setUploadFields((prev) => ({ ...prev, altText: event.target.value }))
+                    setUploadFields((prev) => ({
+                      ...prev,
+                      altText: event.target.value,
+                    }))
                   }
                   placeholder="Deskripsi untuk pembaca layar"
                   required
@@ -786,7 +869,10 @@ export function MediaLibrary({
                   value={uploadFields.caption}
                   maxLength={MEDIA_FIELD_LIMITS.caption}
                   onChange={(event) =>
-                    setUploadFields((prev) => ({ ...prev, caption: event.target.value }))
+                    setUploadFields((prev) => ({
+                      ...prev,
+                      caption: event.target.value,
+                    }))
                   }
                 />
               </label>
@@ -796,7 +882,10 @@ export function MediaLibrary({
                   value={uploadFields.sourceNote}
                   maxLength={MEDIA_FIELD_LIMITS.sourceNote}
                   onChange={(event) =>
-                    setUploadFields((prev) => ({ ...prev, sourceNote: event.target.value }))
+                    setUploadFields((prev) => ({
+                      ...prev,
+                      sourceNote: event.target.value,
+                    }))
                   }
                 />
               </label>
@@ -821,7 +910,11 @@ export function MediaLibrary({
                 <button type="submit" disabled={!file || uploadBusy}>
                   {uploadBusy ? "Mengunggah…" : "Kirim ke karantina"}
                 </button>
-                <button type="button" className="secondary" onClick={closeUpload}>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={closeUpload}
+                >
                   Batal
                 </button>
               </div>
@@ -844,7 +937,9 @@ export function MediaLibrary({
             if (event.target === event.currentTarget) closeDetail();
           }}
         >
-          <h2 id="media-detail-judul">{detail.caption?.trim() || "(Tanpa judul)"}</h2>
+          <h2 id="media-detail-judul">
+            {detail.caption?.trim() || "(Tanpa judul)"}
+          </h2>
           {detailLoading && <p role="status">Memuat detail terbaru…</p>}
           <span className={styles.chip} data-tone={STATE_TONE[detail.state]}>
             {MEDIA_STATE_LABEL[detail.state]}
@@ -852,11 +947,17 @@ export function MediaLibrary({
           <p>{MEDIA_STATE_HINT[detail.state]}</p>
           <p className={styles.meta}>
             {formatBytes(detail.byteSize)} · {detail.mimeType} ·{" "}
-            {detail.width && detail.height ? `${detail.width}×${detail.height} px · ` : ""}
-            versi {detail.version} · {MEDIA_RETENTION_LABEL[detail.retention] ?? detail.retention} ·{" "}
+            {detail.width && detail.height
+              ? `${detail.width}×${detail.height} px · `
+              : ""}
+            versi {detail.version} ·{" "}
+            {MEDIA_RETENTION_LABEL[detail.retention] ?? detail.retention} ·{" "}
             {detail.rightsComplete ? "hak lengkap" : "hak belum lengkap"} ·{" "}
-            {detail.referenced ? "dipakai revisi" : "belum dipakai"} · diperbarui{" "}
-            <time dateTime={detail.updatedAt}>{formatDateTime(detail.updatedAt)}</time>
+            {detail.referenced ? "dipakai revisi" : "belum dipakai"} ·
+            diperbarui{" "}
+            <time dateTime={detail.updatedAt}>
+              {formatDateTime(detail.updatedAt)}
+            </time>
           </p>
 
           <section aria-label="Pratinjau resmi">
@@ -869,7 +970,11 @@ export function MediaLibrary({
               return (
                 <>
                   <p>
-                    <button type="button" onClick={() => void loadPreview()} disabled={previewBusy}>
+                    <button
+                      type="button"
+                      onClick={() => void loadPreview()}
+                      disabled={previewBusy}
+                    >
                       {previewBusy ? "Memuat…" : "Tampilkan pratinjau aman"}
                     </button>
                   </p>
@@ -883,11 +988,19 @@ export function MediaLibrary({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={previewUrl}
-                        alt={detail.altText?.trim() || detail.caption?.trim() || "Pratinjau media"}
+                        alt={
+                          detail.altText?.trim() ||
+                          detail.caption?.trim() ||
+                          "Pratinjau media"
+                        }
                         className={styles.preview}
                       />
                       <p>
-                        <button type="button" className="secondary" onClick={closePreview}>
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={closePreview}
+                        >
                           Sembunyikan pratinjau
                         </button>
                       </p>
@@ -913,7 +1026,8 @@ export function MediaLibrary({
             <h3>Metadata dan hak</h3>
             {(() => {
               const row = isRowEditable(role, actorId, detail);
-              const editable = capabilities.canEdit && row.editable && backend === "available";
+              const editable =
+                capabilities.canEdit && row.editable && backend === "available";
               if (!editable) {
                 return (
                   <p role="status">
@@ -938,7 +1052,10 @@ export function MediaLibrary({
                       value={editFields.license}
                       maxLength={MEDIA_FIELD_LIMITS.license}
                       onChange={(event) =>
-                        setEditFields((prev) => ({ ...prev, license: event.target.value }))
+                        setEditFields((prev) => ({
+                          ...prev,
+                          license: event.target.value,
+                        }))
                       }
                     />
                   </label>
@@ -948,7 +1065,10 @@ export function MediaLibrary({
                       value={editFields.credit}
                       maxLength={MEDIA_FIELD_LIMITS.credit}
                       onChange={(event) =>
-                        setEditFields((prev) => ({ ...prev, credit: event.target.value }))
+                        setEditFields((prev) => ({
+                          ...prev,
+                          credit: event.target.value,
+                        }))
                       }
                       required
                     />
@@ -959,7 +1079,10 @@ export function MediaLibrary({
                       value={editFields.altText}
                       maxLength={MEDIA_FIELD_LIMITS.altText}
                       onChange={(event) =>
-                        setEditFields((prev) => ({ ...prev, altText: event.target.value }))
+                        setEditFields((prev) => ({
+                          ...prev,
+                          altText: event.target.value,
+                        }))
                       }
                       required
                     />
@@ -970,7 +1093,10 @@ export function MediaLibrary({
                       value={editFields.caption}
                       maxLength={MEDIA_FIELD_LIMITS.caption}
                       onChange={(event) =>
-                        setEditFields((prev) => ({ ...prev, caption: event.target.value }))
+                        setEditFields((prev) => ({
+                          ...prev,
+                          caption: event.target.value,
+                        }))
                       }
                     />
                   </label>
@@ -980,7 +1106,10 @@ export function MediaLibrary({
                       value={editFields.sourceNote}
                       maxLength={MEDIA_FIELD_LIMITS.sourceNote}
                       onChange={(event) =>
-                        setEditFields((prev) => ({ ...prev, sourceNote: event.target.value }))
+                        setEditFields((prev) => ({
+                          ...prev,
+                          sourceNote: event.target.value,
+                        }))
                       }
                     />
                   </label>
@@ -995,15 +1124,21 @@ export function MediaLibrary({
                         }))
                       }
                     >
-                      <option value="standard">{MEDIA_RETENTION_LABEL.standard}</option>
+                      <option value="standard">
+                        {MEDIA_RETENTION_LABEL.standard}
+                      </option>
                       <option value="long">{MEDIA_RETENTION_LABEL.long}</option>
-                      <option value="legal_hold">{MEDIA_RETENTION_LABEL.legal_hold}</option>
+                      <option value="legal_hold">
+                        {MEDIA_RETENTION_LABEL.legal_hold}
+                      </option>
                     </select>
                   </label>
                   {editMessage && <p role="status">{editMessage}</p>}
                   <div className="row">
                     <button type="submit" disabled={editBusy}>
-                      {editBusy ? "Menyimpan…" : `Simpan (versi ${detail.version})`}
+                      {editBusy
+                        ? "Menyimpan…"
+                        : `Simpan (versi ${detail.version})`}
                     </button>
                   </div>
                 </form>

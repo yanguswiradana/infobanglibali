@@ -294,9 +294,7 @@ export function archiveMedia(
     {
       method: "POST",
       headers: { "if-match": String(expectedVersion) },
-      body: JSON.stringify(
-        reason.trim() ? { reason: reason.trim() } : {},
-      ),
+      body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
     },
   );
 }
@@ -312,10 +310,10 @@ export async function fetchMediaPreview(id: string): Promise<{
 }> {
   let response: Response;
   try {
-    response = await fetch(
-      `/api/v1/media/${encodeURIComponent(id)}/preview`,
-      { cache: "no-store", credentials: "same-origin" },
-    );
+    response = await fetch(`/api/v1/media/${encodeURIComponent(id)}/preview`, {
+      cache: "no-store",
+      credentials: "same-origin",
+    });
   } catch {
     throw new ApiError(
       0,
@@ -364,7 +362,12 @@ export async function sha256HexOfFile(file: File | Blob): Promise<string> {
 export function sniffUploadFormat(
   bytes: Uint8Array,
 ): "jpeg" | "png" | "webp" | "gif" | null {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
     return "jpeg";
   }
   if (

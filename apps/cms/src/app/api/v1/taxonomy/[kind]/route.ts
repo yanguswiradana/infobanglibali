@@ -6,10 +6,7 @@ import {
   taxonomyListQuerySchema,
 } from "@ibb/validation";
 import { jsonSuccess, parseJsonBody, withCmsRoute } from "@/lib/http";
-import {
-  parseTaxonomyKind,
-  taxonomyService,
-} from "../_shared";
+import { parseTaxonomyKind, taxonomyService } from "../_shared";
 
 export async function GET(
   request: Request,

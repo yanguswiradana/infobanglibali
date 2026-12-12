@@ -40,7 +40,11 @@ export async function GET(request: Request) {
               ? "all"
               : null;
     if (!state) {
-      throw new AuthHttpError(422, "INVALID_QUERY", "Suggestion state is invalid.");
+      throw new AuthHttpError(
+        422,
+        "INVALID_QUERY",
+        "Suggestion state is invalid.",
+      );
     }
     const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
     const data = await taxonomyService(runtime).listTerms(ctx, "tag", {

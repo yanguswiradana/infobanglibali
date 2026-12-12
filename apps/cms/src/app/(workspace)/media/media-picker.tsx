@@ -100,8 +100,7 @@ export function MediaPicker({
           {items.map((item) => {
             const checked = selected.has(item.id);
             const blocked = Boolean(item.disabledReason);
-            const disableForLimit =
-              limitReached && !checked ? true : false;
+            const disableForLimit = limitReached && !checked ? true : false;
             const disabled = blocked || disableForLimit;
             return (
               <li key={item.id} className={styles.pickerItem}>

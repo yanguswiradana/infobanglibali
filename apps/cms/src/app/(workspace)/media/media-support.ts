@@ -54,7 +54,8 @@ export const MEDIA_STATE_LABEL: Record<MediaState, string> = {
 /** Penjelasan operasional tiap status untuk pembaca (bukan hanya warna). */
 export const MEDIA_STATE_HINT: Record<MediaState, string> = {
   pending: "Berkas diterima dan menunggu pemeriksaan keamanan.",
-  quarantined: "Berkas ditahan karantina; tidak dapat dipakai sebelum lolos pindai.",
+  quarantined:
+    "Berkas ditahan karantina; tidak dapat dipakai sebelum lolos pindai.",
   scanning: "Berkas sedang diperiksa keamanannya.",
   processing: "Turunan aman sedang dibuat; pratinjau belum tersedia.",
   ready: "Turunan aman tersedia dan boleh dipakai di naskah.",
@@ -199,8 +200,7 @@ export interface AttributionInput {
 export function buildAttribution(input: AttributionInput): string {
   const credit = (input.credit ?? "").trim();
   const license = (input.license ?? "").trim();
-  const creditPart =
-    credit.length > 0 ? credit : "Kredit tidak tersedia";
+  const creditPart = credit.length > 0 ? credit : "Kredit tidak tersedia";
   const licensePart =
     license.length > 0 ? `Lisensi ${license}` : "Lisensi belum dilengkapi";
   return `${creditPart} — ${licensePart}`;
@@ -269,10 +269,7 @@ export function buildMediaListParams(input: MediaListParams): string {
   if (input.state !== "all") params.set("state", input.state);
   if (input.kind !== "all") params.set("kind", input.kind);
   if (input.deskScopeKey) params.set("deskScopeKey", input.deskScopeKey);
-  const limit = Math.min(
-    Math.max(Math.floor(input.limit) || 20, 1),
-    50,
-  );
+  const limit = Math.min(Math.max(Math.floor(input.limit) || 20, 1), 50);
   params.set("limit", String(limit));
   return params.toString();
 }

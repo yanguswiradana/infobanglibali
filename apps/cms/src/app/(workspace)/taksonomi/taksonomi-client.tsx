@@ -325,9 +325,7 @@ function TermNodeView({
           <small>{manageDisabledReason}</small>
         </p>
       )}
-      {message && (
-        <p role={tone === "fail" ? "alert" : "status"}>{message}</p>
-      )}
+      {message && <p role={tone === "fail" ? "alert" : "status"}>{message}</p>}
       {mode === "edit" && canManage && (
         <form
           onSubmit={(e) => {
@@ -385,8 +383,8 @@ function TermNodeView({
           }}
         >
           <p>
-            Mengarsipkan mempertahankan tautan dan riwayat; istilah yang
-            dirujuk tidak dihapus.
+            Mengarsipkan mempertahankan tautan dan riwayat; istilah yang dirujuk
+            tidak dihapus.
           </p>
           <label>
             Alasan pengarsipan
@@ -470,10 +468,7 @@ function MoveForm({
       </p>
       <label>
         Induk baru
-        <select
-          value={parentId}
-          onChange={(e) => setParentId(e.target.value)}
-        >
+        <select value={parentId} onChange={(e) => setParentId(e.target.value)}>
           <option value="">Akar (tanpa induk)</option>
           {options.map((o) => (
             <option key={o.id} value={o.id}>
@@ -700,9 +695,7 @@ function TagAliasManager({
                     setAlias("");
                     return load();
                   })
-                  .catch((err: unknown) =>
-                    setMessage(toLoadError(err).message),
-                  )
+                  .catch((err: unknown) => setMessage(toLoadError(err).message))
                   .finally(() => setBusy(false));
               }}
             >
@@ -873,7 +866,11 @@ function SuggestionPanel({
         </p>
       )}
       {status === "error" && error && (
-        <StateNotice error={error} onRetry={() => void load()} context="Usulan" />
+        <StateNotice
+          error={error}
+          onRetry={() => void load()}
+          context="Usulan"
+        />
       )}
       {status === "ready" && items.length === 0 && (
         <p role="status">Belum ada usulan.</p>
@@ -952,7 +949,8 @@ function MergePanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const options = kind === "category" ? categories : kind === "region" ? regions : tags;
+  const options =
+    kind === "category" ? categories : kind === "region" ? regions : tags;
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -1109,12 +1107,8 @@ function MergePanel({
           </p>
           {preview.impact ? (
             <ul>
-              <li>
-                Revisi terdampak: {preview.impact.affectedRevisions}
-              </li>
-              <li>
-                Pengalihan dibuat: {preview.impact.affectedRedirects}
-              </li>
+              <li>Revisi terdampak: {preview.impact.affectedRevisions}</li>
+              <li>Pengalihan dibuat: {preview.impact.affectedRedirects}</li>
             </ul>
           ) : (
             <p role="status">
@@ -1223,8 +1217,13 @@ export function TaksonomiClient({ role }: { role: Role }) {
       <h1>Taksonomi</h1>
       <p role="note">
         <small>
-          Peran aktif: {role === "owner" ? "Owner (baca saja)" : role === "admin" ? "Admin (kelola)" : "Staf (baca + usul)"}.
-          Seluruh data dimuat dari layanan runtime; tanpa data contoh.
+          Peran aktif:{" "}
+          {role === "owner"
+            ? "Owner (baca saja)"
+            : role === "admin"
+              ? "Admin (kelola)"
+              : "Staf (baca + usul)"}
+          . Seluruh data dimuat dari layanan runtime; tanpa data contoh.
         </small>
       </p>
       <div className="row" role="tablist" aria-label="Bagian taksonomi">
@@ -1245,7 +1244,10 @@ export function TaksonomiClient({ role }: { role: Role }) {
       {(tab === "kategori" || tab === "wilayah") && (
         <section className="panel" aria-label={`${kindLabel}`}>
           <h2>
-            Pohon {kindLabel.toLowerCase()} — {kindLabel === "Kategori" ? "maks. 2 tingkat + akar" : "maks. 4 tingkat"}
+            Pohon {kindLabel.toLowerCase()} —{" "}
+            {kindLabel === "Kategori"
+              ? "maks. 2 tingkat + akar"
+              : "maks. 4 tingkat"}
           </h2>
           <form
             onSubmit={(e) => {
@@ -1295,9 +1297,7 @@ export function TaksonomiClient({ role }: { role: Role }) {
           {active.status === "ready" && active.terms.length === 0 && (
             <p role="status">
               Belum ada {kindLabel.toLowerCase()} yang dapat ditampilkan.
-              {caps.canManage
-                ? " Buat istilah pertama di bawah."
-                : ""}
+              {caps.canManage ? " Buat istilah pertama di bawah." : ""}
             </p>
           )}
           {active.status === "ready" && active.terms.length > 0 && (

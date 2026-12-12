@@ -45,10 +45,7 @@ describe("taxonomy tree (Lane E, pure, no fixtures)", () => {
       term("b", "a", "Susut"),
     ]);
     const flat = flattenTree(roots);
-    expect(flat.map((f) => f.label)).toEqual([
-      "Bangli",
-      "Bangli / Susut",
-    ]);
+    expect(flat.map((f) => f.label)).toEqual(["Bangli", "Bangli / Susut"]);
   });
 
   it("detects descendants for cycle rejection", () => {
@@ -69,10 +66,7 @@ describe("taxonomy tree (Lane E, pure, no fixtures)", () => {
   });
 
   it("rejects cyclic moves", () => {
-    const roots = buildTree([
-      term("a", null, "A"),
-      term("b", "a", "B"),
-    ]);
+    const roots = buildTree([term("a", null, "A"), term("b", "a", "B")]);
     const check = validateMoveLocal(roots, "category", "a", "b");
     expect(check.ok).toBe(false);
     expect(check.reason).toMatch(/siklus/);
@@ -92,10 +86,7 @@ describe("taxonomy tree (Lane E, pure, no fixtures)", () => {
   });
 
   it("allows valid moves to root", () => {
-    const roots = buildTree([
-      term("a", null, "A"),
-      term("b", "a", "B"),
-    ]);
+    const roots = buildTree([term("a", null, "A"), term("b", "a", "B")]);
     expect(validateMoveLocal(roots, "region", "b", null).ok).toBe(true);
   });
 });

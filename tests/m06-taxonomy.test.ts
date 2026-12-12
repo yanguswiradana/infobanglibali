@@ -256,7 +256,11 @@ async function createCategory(
   return service.createCategory(ctx, { slug, name, parentId });
 }
 
-async function createTag(ctx: AuthenticatedContext, slug: string, name: string) {
+async function createTag(
+  ctx: AuthenticatedContext,
+  slug: string,
+  name: string,
+) {
   return service.createTag(ctx, { slug, name });
 }
 
@@ -541,9 +545,8 @@ describe("M06 taxonomy and classification", () => {
           adminA,
           `baca-${i}`,
           `Baca ${i}`,
-          (
-            await createCategory(adminA, `induk-baca-${i}`, `Induk Baca ${i}`)
-          ).id,
+          (await createCategory(adminA, `induk-baca-${i}`, `Induk Baca ${i}`))
+            .id,
         );
       }
       const first = await service.listTerms(adminA, "category", {
@@ -582,11 +585,7 @@ describe("M06 taxonomy and classification", () => {
 
   describe("TAX-02 controlled tags, suggestions and aliases", () => {
     it("preserves Indonesian/Balinese Unicode while normalizing uniqueness", async () => {
-      const tag = await createTag(
-        adminA,
-        "budaya-bali",
-        "Budaya Bali ᬩᬮᬶ",
-      );
+      const tag = await createTag(adminA, "budaya-bali", "Budaya Bali ᬩᬮᬶ");
       expect(tag.name).toBe("Budaya Bali ᬩᬮᬶ");
       await expectAuthError(
         createTag(adminA, "budaya-bali-lain", "  budaya   bali ᬩᬮᬶ "),
@@ -696,8 +695,16 @@ describe("M06 taxonomy and classification", () => {
 
   describe("TAX-03 merge, redirects and archive", () => {
     it("requires proposer/approver independence and fresh step-up", async () => {
-      const source = await createCategory(adminA, "merge-sumber", "Merge Sumber");
-      const target = await createCategory(adminA, "merge-target", "Merge Target");
+      const source = await createCategory(
+        adminA,
+        "merge-sumber",
+        "Merge Sumber",
+      );
+      const target = await createCategory(
+        adminA,
+        "merge-target",
+        "Merge Target",
+      );
       const proposal = await service.proposeMerge(adminA, {
         kind: "category",
         sourceId: source.id,
@@ -738,7 +745,11 @@ describe("M06 taxonomy and classification", () => {
         { expectedVersion: child.version, reason: "uji dampak" },
       );
       expect(archivedChild.state).toBe("archived");
-      const target = await createCategory(adminA, "merge-tujuan", "Merge Tujuan");
+      const target = await createCategory(
+        adminA,
+        "merge-tujuan",
+        "Merge Tujuan",
+      );
       const { revisionId } = await createArticleRevision({
         slug: "merge-anggota",
         ownerUserId: adminAUserId,
@@ -786,7 +797,11 @@ describe("M06 taxonomy and classification", () => {
 
     it("rejects stale proposals, redirect chains and external paths", async () => {
       const source = await createCategory(adminA, "stale-asal", "Stale Asal");
-      const target = await createCategory(adminA, "stale-target", "Stale Target");
+      const target = await createCategory(
+        adminA,
+        "stale-target",
+        "Stale Target",
+      );
       const proposal = await service.proposeMerge(adminA, {
         kind: "category",
         sourceId: source.id,
@@ -861,12 +876,12 @@ describe("M06 taxonomy and classification", () => {
 
   describe("TAX-04 revision classification", () => {
     it("enforces primary/secondary/tag limits and supports replace pre-seal", async () => {
-      const primary = await createCategory(adminA, "kelas-utama", "Kelas Utama");
-      const secondary = await createCategory(
+      const primary = await createCategory(
         adminA,
-        "kelas-dua",
-        "Kelas Dua",
+        "kelas-utama",
+        "Kelas Utama",
       );
+      const secondary = await createCategory(adminA, "kelas-dua", "Kelas Dua");
       const third = await createCategory(adminA, "kelas-tiga", "Kelas Tiga");
       const fourth = await createCategory(adminA, "kelas-empat", "Kelas Empat");
       const fifth = await createCategory(adminA, "kelas-lima", "Kelas Lima");
@@ -915,12 +930,7 @@ describe("M06 taxonomy and classification", () => {
       await expectAuthError(
         service.setRevisionClassification(adminA, revisionId, {
           primaryCategoryId: primary.id,
-          secondaryCategoryIds: [
-            secondary.id,
-            third.id,
-            fourth.id,
-            fifth.id,
-          ],
+          secondaryCategoryIds: [secondary.id, third.id, fourth.id, fifth.id],
         }),
         422,
         "TOO_MANY_SECONDARY_CATEGORIES",
@@ -1056,7 +1066,9 @@ describe("M06 taxonomy and classification", () => {
       });
       const tags = [];
       for (let i = 0; i < 12; i += 1) {
-        tags.push(await createTag(adminA, `konkuren-tag-${i}`, `Konkuren ${i}`));
+        tags.push(
+          await createTag(adminA, `konkuren-tag-${i}`, `Konkuren ${i}`),
+        );
       }
       await cmsPool.query(
         `INSERT INTO private_core.revision_tags (revision_id, tag_id)
