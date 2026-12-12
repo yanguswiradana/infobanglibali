@@ -187,7 +187,9 @@ const EXTENSION_BY_FORMAT: Readonly<Record<MediaUploadFormat, string>> = {
   webp: "webp",
 };
 
-const SAFE_MIME_TYPES: ReadonlySet<string> = new Set(Object.values(MIME_BY_FORMAT));
+const SAFE_MIME_TYPES: ReadonlySet<string> = new Set(
+  Object.values(MIME_BY_FORMAT),
+);
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -203,7 +205,9 @@ function mediaError(
   return new AuthHttpError(status, code, message);
 }
 
-function deny(decision: Extract<AuthzDecision, { allowed: false }>): AuthHttpError {
+function deny(
+  decision: Extract<AuthzDecision, { allowed: false }>,
+): AuthHttpError {
   switch (decision.code) {
     case "UNAUTHENTICATED":
     case "SESSION_EXPIRED":
@@ -453,7 +457,12 @@ function generateUnpredictableKey(): string {
 }
 
 export function sniffUploadFormat(bytes: Uint8Array): MediaUploadFormat | null {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
     return "jpeg";
   }
   if (
@@ -672,7 +681,11 @@ export async function finalizeMediaUpload(
     );
   }
   if (snapshot.state !== "open") {
-    throw mediaError(409, "INTENT_NOT_OPEN", "Upload intent is no longer open.");
+    throw mediaError(
+      409,
+      "INTENT_NOT_OPEN",
+      "Upload intent is no longer open.",
+    );
   }
   if (ctx.now.getTime() >= new Date(snapshot.expires_at).getTime()) {
     await db.transaction(async (tx) => {
@@ -809,9 +822,8 @@ export async function finalizeMediaUpload(
          'standard')
       RETURNING id
     `);
-    const assetId = (
-      insertedAsset.rows as unknown as Array<{ id: string }>
-    )[0]!.id;
+    const assetId = (insertedAsset.rows as unknown as Array<{ id: string }>)[0]!
+      .id;
     const asset = (await loadAsset(tx, assetId))!;
 
     const jobIdempotencyKey = `${MEDIA_FINALIZE_JOB_PREFIX}:${intent.id}`;
@@ -1065,7 +1077,9 @@ export async function getMediaPreview(
   }
   const format = sniffUploadFormat(object.body);
   // Sniff-safe type: never echo the stored/declared MIME for rendering.
-  const contentType = format ? MIME_BY_FORMAT[format] : "application/octet-stream";
+  const contentType = format
+    ? MIME_BY_FORMAT[format]
+    : "application/octet-stream";
   const extension = format ? EXTENSION_BY_FORMAT[format] : "bin";
   return {
     asset: toAssetDto(row),
@@ -1101,10 +1115,15 @@ export async function updateMediaMetadata(
 
   return db.transaction(async (tx) => {
     const row = await loadAsset(tx, id, "update");
-    if (!row) throw mediaError(404, "MEDIA_NOT_FOUND", "Media asset not found.");
+    if (!row)
+      throw mediaError(404, "MEDIA_NOT_FOUND", "Media asset not found.");
     assertPermission(ctx, "media.edit", assetTarget(row));
     if (Number(row.version) !== expectedVersion) {
-      throw mediaError(409, "VERSION_CONFLICT", "Media asset version is stale.");
+      throw mediaError(
+        409,
+        "VERSION_CONFLICT",
+        "Media asset version is stale.",
+      );
     }
     if (row.state === "archived") {
       throw mediaError(409, "ASSET_ARCHIVED", "Archived media is read-only.");
@@ -1126,11 +1145,19 @@ export async function updateMediaMetadata(
       throw mediaError(404, "MEDIA_NOT_FOUND", "Media asset not found.");
     }
     const next = (await loadAsset(tx, id))!;
-    await writeAudit(tx, ctx, "media.metadata.update", "media_asset", id, "allowed", {
-      version: Number(next.version),
-      rightsComplete: rightsComplete(next),
-      fields: Object.keys(data),
-    });
+    await writeAudit(
+      tx,
+      ctx,
+      "media.metadata.update",
+      "media_asset",
+      id,
+      "allowed",
+      {
+        version: Number(next.version),
+        rightsComplete: rightsComplete(next),
+        fields: Object.keys(data),
+      },
+    );
     return toAssetDto(next);
   });
 }
@@ -1145,7 +1172,11 @@ export async function archiveMedia(
   const id = assertUuid(assetId, "media asset");
   const parsed = archiveMediaSchema.safeParse(input);
   if (!parsed.success) {
-    throw new AuthHttpError(422, "VALIDATION_ERROR", "Invalid archive request.");
+    throw new AuthHttpError(
+      422,
+      "VALIDATION_ERROR",
+      "Invalid archive request.",
+    );
   }
   if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
     throw mediaError(400, "INVALID_VERSION", "Expected version is required.");
@@ -1153,13 +1184,22 @@ export async function archiveMedia(
 
   return db.transaction(async (tx) => {
     const row = await loadAsset(tx, id, "update");
-    if (!row) throw mediaError(404, "MEDIA_NOT_FOUND", "Media asset not found.");
+    if (!row)
+      throw mediaError(404, "MEDIA_NOT_FOUND", "Media asset not found.");
     assertPermission(ctx, "media.archive", assetTarget(row));
     if (Number(row.version) !== expectedVersion) {
-      throw mediaError(409, "VERSION_CONFLICT", "Media asset version is stale.");
+      throw mediaError(
+        409,
+        "VERSION_CONFLICT",
+        "Media asset version is stale.",
+      );
     }
     if (row.state === "archived") {
-      throw mediaError(409, "ASSET_ALREADY_ARCHIVED", "Media is already archived.");
+      throw mediaError(
+        409,
+        "ASSET_ALREADY_ARCHIVED",
+        "Media is already archived.",
+      );
     }
 
     const updated = await tx.execute(sql`
@@ -1180,9 +1220,7 @@ export async function archiveMedia(
   });
 }
 
-export type MediaReferenceVerdict =
-  | { ok: true }
-  | { ok: false; code: string };
+export type MediaReferenceVerdict = { ok: true } | { ok: false; code: string };
 
 /**
  * Attach-time validation shared with Lane F's publication gate. Never trusts
@@ -1215,11 +1253,7 @@ export async function validateMediaReference(
   if (row.asset_state !== "ready") {
     return { ok: false, code: "MEDIA_ASSET_NOT_READY" };
   }
-  if (
-    !row.license?.trim() ||
-    !row.credit?.trim() ||
-    !row.alt_text?.trim()
-  ) {
+  if (!row.license?.trim() || !row.credit?.trim() || !row.alt_text?.trim()) {
     return { ok: false, code: "MEDIA_RIGHTS_INCOMPLETE" };
   }
   if (!row.variant_asset) {
@@ -1239,11 +1273,20 @@ export async function attachMediaToRevision(
   ctx: AuthenticatedContext,
   revisionId: string,
   input: AttachRevisionMediaInput,
-): Promise<{ id: string; revisionId: string; assetId: string; variantId: string }> {
+): Promise<{
+  id: string;
+  revisionId: string;
+  assetId: string;
+  variantId: string;
+}> {
   const revisionUuid = assertUuid(revisionId, "revision");
   const parsed = attachRevisionMediaSchema.safeParse(input);
   if (!parsed.success) {
-    throw new AuthHttpError(422, "VALIDATION_ERROR", "Invalid media reference.");
+    throw new AuthHttpError(
+      422,
+      "VALIDATION_ERROR",
+      "Invalid media reference.",
+    );
   }
   const data = parsed.data;
 

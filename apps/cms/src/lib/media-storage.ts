@@ -1,9 +1,6 @@
 import "server-only";
 
-import {
-  S3CompatibleStorage,
-  type MediaObjectStorage,
-} from "@ibb/storage-s3";
+import { S3CompatibleStorage, type MediaObjectStorage } from "@ibb/storage-s3";
 
 export interface MediaStorageEnvironment {
   MEDIA_STORAGE_ENDPOINT?: string;
@@ -31,7 +28,9 @@ export function createMediaStorageFromEnv(
   const endpoint = env.MEDIA_STORAGE_ENDPOINT ?? env.S3MOCK_ENDPOINT;
   if (!endpoint) {
     if (isProduction) {
-      throw new Error("MEDIA_STORAGE_ENDPOINT must be configured in production.");
+      throw new Error(
+        "MEDIA_STORAGE_ENDPOINT must be configured in production.",
+      );
     }
     return new S3CompatibleStorage({
       endpoint: "http://127.0.0.1:9090",
@@ -46,9 +45,11 @@ export function createMediaStorageFromEnv(
   }
 
   const accessKeyId = env.MEDIA_STORAGE_ACCESS_KEY_ID ?? "s3mock-local";
-  const secretAccessKey =
-    env.MEDIA_STORAGE_SECRET_ACCESS_KEY ?? "s3mock-local";
-  if (isProduction && (!env.MEDIA_STORAGE_ACCESS_KEY_ID || !env.MEDIA_STORAGE_SECRET_ACCESS_KEY)) {
+  const secretAccessKey = env.MEDIA_STORAGE_SECRET_ACCESS_KEY ?? "s3mock-local";
+  if (
+    isProduction &&
+    (!env.MEDIA_STORAGE_ACCESS_KEY_ID || !env.MEDIA_STORAGE_SECRET_ACCESS_KEY)
+  ) {
     throw new Error(
       "Explicit MEDIA_STORAGE credentials are required in production.",
     );

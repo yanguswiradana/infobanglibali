@@ -36,10 +36,7 @@ export const categories = studio.table(
     index("categories_parent_id_idx").on(table.parentId),
     index("categories_state_idx").on(table.state),
     uniqueIndex("categories_slug_lower_uq").on(sql`lower(${table.slug})`),
-    check(
-      "categories_state_chk",
-      sql`state IN ('active', 'archived')`,
-    ),
+    check("categories_state_chk", sql`state IN ('active', 'archived')`),
     check(
       "categories_no_self_parent_chk",
       sql`parent_id IS NULL OR parent_id <> id`,
@@ -96,10 +93,7 @@ export const tags = studio.table(
     uniqueIndex("tags_name_normalized_uq").on(sql`lower(btrim(${table.name}))`),
     index("tags_state_idx").on(table.state),
     uniqueIndex("tags_slug_lower_uq").on(sql`lower(${table.slug})`),
-    check(
-      "tags_state_chk",
-      sql`state IN ('suggested', 'active', 'archived')`,
-    ),
+    check("tags_state_chk", sql`state IN ('suggested', 'active', 'archived')`),
   ],
 );
 

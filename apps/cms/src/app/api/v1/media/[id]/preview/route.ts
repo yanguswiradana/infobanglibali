@@ -1,8 +1,4 @@
-import {
-  AuthHttpError,
-  getMediaPreview,
-  mediaPreviewHeaders,
-} from "@ibb/auth";
+import { AuthHttpError, getMediaPreview, mediaPreviewHeaders } from "@ibb/auth";
 import { uuidParamSchema } from "@ibb/validation";
 import { NextResponse } from "next/server";
 import { withCmsRoute } from "@/lib/http";

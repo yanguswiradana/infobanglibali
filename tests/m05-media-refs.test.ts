@@ -327,7 +327,13 @@ async function createRevision(
        VALUES ($1, 1, 'cms-blocks/1', $2::jsonb, $3, '', '', '', 'news',
                '[]'::jsonb, $4, $5)
        RETURNING id`,
-      [articleId, JSON.stringify(docText(title)), title, contentHash, owner.actor.id],
+      [
+        articleId,
+        JSON.stringify(docText(title)),
+        title,
+        contentHash,
+        owner.actor.id,
+      ],
     );
     const revisionId = result.rows[0].id as string;
     await client.query(
@@ -380,7 +386,9 @@ describe("M05 media metadata, variants, references and privileges", () => {
     const migratorUrl = process.env.DB_MIGRATOR_DATABASE_URL;
     const cmsUrl = process.env.CMS_RUNTIME_DATABASE_URL;
     if (!migratorUrl || !cmsUrl) {
-      throw new Error("Run M05 tests through scripts/with-local-env.mjs m01-test.");
+      throw new Error(
+        "Run M05 tests through scripts/with-local-env.mjs m01-test.",
+      );
     }
     migratorPool = new Pool({ connectionString: migratorUrl, max: 4 });
     await applyM01AuthMigration(migratorPool);
@@ -454,7 +462,10 @@ describe("M05 media metadata, variants, references and privileges", () => {
   });
 
   it("stores typed plain-text metadata and rejects markup/unsafe URLs", async () => {
-    const { assetId } = await createAsset(staff, { ready: false, rights: false });
+    const { assetId } = await createAsset(staff, {
+      ready: false,
+      rights: false,
+    });
     const updated = await updateMediaMetadata(db, staff, assetId, 1, {
       license: "CC BY 4.0",
       credit: "Foto: Redaksi",
@@ -483,7 +494,10 @@ describe("M05 media metadata, variants, references and privileges", () => {
   });
 
   it("never fetches source URLs and keeps confidential keys out of DTOs", async () => {
-    const { assetId } = await createAsset(staff, { ready: false, rights: false });
+    const { assetId } = await createAsset(staff, {
+      ready: false,
+      rights: false,
+    });
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (() => {
       throw new Error("network must not be used for media metadata");
@@ -510,7 +524,9 @@ describe("M05 media metadata, variants, references and privileges", () => {
     const unready = await createAsset(staff, { ready: false, rights: true });
     const noRights = await createAsset(staff, { ready: true, rights: false });
     const articleId = await createArticle(staff, `media-refs-${TAG}-1`);
-    const revisionId = await createRevision(staff, articleId, { sealed: false });
+    const revisionId = await createRevision(staff, articleId, {
+      sealed: false,
+    });
 
     const ok = await attachMediaToRevision(db, staff, revisionId, {
       assetId: ready.assetId,
@@ -580,7 +596,9 @@ describe("M05 media metadata, variants, references and privileges", () => {
   it("allows reference detach only before sealing", async () => {
     const ready = await createAsset(staff, { ready: true, rights: true });
     const articleId = await createArticle(staff, `media-refs-${TAG}-del`);
-    const revisionId = await createRevision(staff, articleId, { sealed: false });
+    const revisionId = await createRevision(staff, articleId, {
+      sealed: false,
+    });
     const attached = await attachMediaToRevision(db, staff, revisionId, {
       assetId: ready.assetId,
       variantId: ready.variantId,
@@ -622,7 +640,9 @@ describe("M05 media metadata, variants, references and privileges", () => {
   it("blocks referenced asset deletion and protects archive semantics", async () => {
     const ready = await createAsset(staff, { ready: true, rights: true });
     const articleId = await createArticle(staff, `media-refs-${TAG}-fk`);
-    const revisionId = await createRevision(staff, articleId, { sealed: false });
+    const revisionId = await createRevision(staff, articleId, {
+      sealed: false,
+    });
     await attachMediaToRevision(db, staff, revisionId, {
       assetId: ready.assetId,
       variantId: ready.variantId,
@@ -632,9 +652,10 @@ describe("M05 media metadata, variants, references and privileges", () => {
 
     await expect(
       withCoreOwner(async (client) => {
-        await client.query("DELETE FROM private_core.media_assets WHERE id = $1", [
-          ready.assetId,
-        ]);
+        await client.query(
+          "DELETE FROM private_core.media_assets WHERE id = $1",
+          [ready.assetId],
+        );
       }),
     ).rejects.toMatchObject({
       code: expect.stringMatching(/^(23001|23503)$/),
@@ -655,11 +676,19 @@ describe("M05 media metadata, variants, references and privileges", () => {
     await expect(
       archiveMedia(db, staff, ready.assetId, ready.version),
     ).rejects.toMatchObject({ status: 403 });
-    const archived = await archiveMedia(db, orgAdmin, ready.assetId, ready.version, {
-      reason: "Synthetic archive",
-    });
+    const archived = await archiveMedia(
+      db,
+      orgAdmin,
+      ready.assetId,
+      ready.version,
+      {
+        reason: "Synthetic archive",
+      },
+    );
     expect(archived.state).toBe("archived");
-    expect(await count("private_core.media_assets", "id = $1", [ready.assetId])).toBe(1);
+    expect(
+      await count("private_core.media_assets", "id = $1", [ready.assetId]),
+    ).toBe(1);
   });
 
   it("serves authorized private previews with no-store attachment headers and revokes archived previews", async () => {
@@ -699,7 +728,9 @@ describe("M05 media metadata, variants, references and privileges", () => {
       staff,
       `media-preview-withdrawn-${TAG}`,
     );
-    const revisionId = await createRevision(staff, articleId, { sealed: false });
+    const revisionId = await createRevision(staff, articleId, {
+      sealed: false,
+    });
     await attachMediaToRevision(db, staff, revisionId, {
       assetId: withdrawn.assetId,
       variantId: withdrawn.variantId,
@@ -827,7 +858,10 @@ describe("M05 media metadata, variants, references and privileges", () => {
     if (!workerPublisherUrl || !portalReaderUrl) {
       throw new Error("Missing runtime database URLs for privilege evidence.");
     }
-    const publisherPool = new Pool({ connectionString: workerPublisherUrl, max: 1 });
+    const publisherPool = new Pool({
+      connectionString: workerPublisherUrl,
+      max: 1,
+    });
     const portalPool = new Pool({ connectionString: portalReaderUrl, max: 1 });
     try {
       await expect(

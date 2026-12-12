@@ -144,7 +144,9 @@ export type UpdateMediaMetadataInput = z.infer<
 
 export const archiveMediaSchema = z
   .object({
-    reason: plainMediaTextSchema(MEDIA_LIMITS.maxArchiveReasonLength).optional(),
+    reason: plainMediaTextSchema(
+      MEDIA_LIMITS.maxArchiveReasonLength,
+    ).optional(),
   })
   .strict();
 
@@ -179,10 +181,7 @@ export type AttachRevisionMediaInput = z.infer<
   typeof attachRevisionMediaSchema
 >;
 
-export function requireMediaSchema<T>(
-  schema: ZodType<T>,
-  value: unknown,
-): T {
+export function requireMediaSchema<T>(schema: ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0]?.message ?? "Invalid media input.");

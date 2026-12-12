@@ -12,11 +12,11 @@ M05 Lane A. Server-only abstraction over an S3-compatible endpoint.
 
 Three explicit capabilities map to three distinct private buckets:
 
-| capability  | purpose                                             | public access |
-| ----------- | --------------------------------------------------- | ------------- |
-| `quarantine`| direct-to-storage upload target before validation   | never         |
-| `originals` | processed private originals (Lane B)                | never         |
-| `variants`  | immutable processed derivatives (Lane B)            | never         |
+| capability   | purpose                                           | public access |
+| ------------ | ------------------------------------------------- | ------------- |
+| `quarantine` | direct-to-storage upload target before validation | never         |
+| `originals`  | processed private originals (Lane B)              | never         |
+| `variants`   | immutable processed derivatives (Lane B)          | never         |
 
 The module intentionally exposes **no public-URL/`getPublicUrl` method**. There
 is no public bucket, no CDN URL and no anonymous read path in Batch 2. M07

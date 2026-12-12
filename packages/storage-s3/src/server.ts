@@ -276,7 +276,10 @@ export class S3CompatibleStorage implements MediaObjectStorage {
 
   private bucketFor(capability: StorageCapability): string {
     if (!(STORAGE_CAPABILITIES as readonly string[]).includes(capability)) {
-      throw new StorageError("INVALID_CAPABILITY", "Unknown storage capability.");
+      throw new StorageError(
+        "INVALID_CAPABILITY",
+        "Unknown storage capability.",
+      );
     }
     return this.buckets[capability];
   }
@@ -397,7 +400,9 @@ export class S3CompatibleStorage implements MediaObjectStorage {
         response.status,
       );
     }
-    const declaredLength = Number(response.headers.get("content-length") ?? "0");
+    const declaredLength = Number(
+      response.headers.get("content-length") ?? "0",
+    );
     if (declaredLength > input.maxBytes) {
       throw new StorageError(
         "OBJECT_TOO_LARGE",
@@ -473,7 +478,11 @@ export class S3CompatibleStorage implements MediaObjectStorage {
   }): Promise<void> {
     const url = this.objectUrl(input.capability, input.key);
     const response = await this.send("DELETE", url, undefined, undefined);
-    if (response.status !== 204 && response.status !== 200 && response.status !== 404) {
+    if (
+      response.status !== 204 &&
+      response.status !== 200 &&
+      response.status !== 404
+    ) {
       throw new StorageError(
         "DELETE_FAILED",
         `Storage DELETE failed with HTTP ${response.status}.`,

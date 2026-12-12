@@ -241,7 +241,9 @@ describe("M05 media upload intents and quarantine finalize", () => {
     const migratorUrl = process.env.DB_MIGRATOR_DATABASE_URL;
     const cmsUrl = process.env.CMS_RUNTIME_DATABASE_URL;
     if (!migratorUrl || !cmsUrl) {
-      throw new Error("Run M05 tests through scripts/with-local-env.mjs m01-test.");
+      throw new Error(
+        "Run M05 tests through scripts/with-local-env.mjs m01-test.",
+      );
     }
     migratorPool = new Pool({ connectionString: migratorUrl, max: 4 });
     await applyM01AuthMigration(migratorPool);
@@ -466,7 +468,11 @@ describe("M05 media upload intents and quarantine finalize", () => {
   });
 
   it("enforces open-intent quota per user", async () => {
-    for (let index = 0; index < MEDIA_LIMITS.maxOpenIntentsPerUser; index += 1) {
+    for (
+      let index = 0;
+      index < MEDIA_LIMITS.maxOpenIntentsPerUser;
+      index += 1
+    ) {
       await createIntent(quotaUser, PNG);
     }
     await expect(createIntent(quotaUser, PNG)).rejects.toMatchObject({
@@ -517,7 +523,11 @@ describe("M05 media upload intents and quarantine finalize", () => {
       scopeType: "org",
       scopeKey: "org",
     });
-    for (let index = 0; index < MEDIA_LIMITS.maxOpenIntentsPerUser - 1; index += 1) {
+    for (
+      let index = 0;
+      index < MEDIA_LIMITS.maxOpenIntentsPerUser - 1;
+      index += 1
+    ) {
       await createIntent(concurrencyUser, PNG);
     }
     const results = await Promise.allSettled([
@@ -528,9 +538,10 @@ describe("M05 media upload intents and quarantine finalize", () => {
     const rejected = results.filter((result) => result.status === "rejected");
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);
-    expect(
-      (rejected[0] as PromiseRejectedResult).reason,
-    ).toMatchObject({ status: 429, code: "MEDIA_QUOTA_EXCEEDED" });
+    expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({
+      status: 429,
+      code: "MEDIA_QUOTA_EXCEEDED",
+    });
     const open = await withCoreOwner(async (client) => {
       const result = await client.query(
         "SELECT count(*)::int AS n FROM private_core.media_upload_intents WHERE owner_user_id = $1 AND state = 'open'",
@@ -559,7 +570,9 @@ describe("M05 media upload intents and quarantine finalize", () => {
     const own = await listMedia(db, uploader, { limit: 50 });
     expect(own.length).toBeGreaterThan(0);
     const other = await listMedia(db, otherStaff, { limit: 50 });
-    expect(other.every((asset) => asset.ownerUserId === otherStaff.actor.id)).toBe(true);
+    expect(
+      other.every((asset) => asset.ownerUserId === otherStaff.actor.id),
+    ).toBe(true);
     const all = await listMedia(db, orgAdmin, { limit: 50 });
     expect(all.length).toBeGreaterThanOrEqual(own.length);
     await expect(

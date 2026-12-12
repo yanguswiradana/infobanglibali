@@ -97,7 +97,12 @@ function gpsJpeg(): Buffer {
   const header = Buffer.alloc(4);
   header.writeUInt16BE(0xffe1, 0);
   header.writeUInt16BE(payload.length + 2, 2);
-  return Buffer.concat([JPEG.subarray(0, 2), header, payload, JPEG.subarray(2)]);
+  return Buffer.concat([
+    JPEG.subarray(0, 2),
+    header,
+    payload,
+    JPEG.subarray(2),
+  ]);
 }
 
 const limits: MediaProcessingLimits = { ...DEFAULT_MEDIA_LIMITS };
@@ -330,7 +335,10 @@ describe.skipIf(!dbReady)("MED-02 media worker lifecycle (real PG)", () => {
     // Base roles/users must exist before the raw 011 apply below.
     await applyM01AuthMigration(migrator);
     const migration = readFileSync(
-      path.resolve(process.cwd(), "infra/postgres/migrations/011-m05-media.sql"),
+      path.resolve(
+        process.cwd(),
+        "infra/postgres/migrations/011-m05-media.sql",
+      ),
       "utf8",
     );
     await withRole("core_owner", async (client) => {
@@ -529,7 +537,10 @@ describe.skipIf(!dbReady)("MED-02 media worker lifecycle (real PG)", () => {
       lease_owner: null,
     });
 
-    const audit = await execAudit<{ action: string; actor_active_role: string }>(
+    const audit = await execAudit<{
+      action: string;
+      actor_active_role: string;
+    }>(
       `SELECT action, actor_active_role FROM audit.audit_events
         WHERE target_id = $1 AND action LIKE 'media.job.%'`,
       [seeded.jobId],
@@ -740,9 +751,9 @@ describe.skipIf(!dbReady)("MED-02 media worker lifecycle (real PG)", () => {
     await expect(assertWorkerDatabaseRole(db)).resolves.toBeUndefined();
     const nonWorkerPool = createServerDatabasePool(migratorUrl!);
     try {
-      await expect(
-        assertWorkerDatabaseRole(nonWorkerPool.db),
-      ).rejects.toThrow("worker_media");
+      await expect(assertWorkerDatabaseRole(nonWorkerPool.db)).rejects.toThrow(
+        "worker_media",
+      );
     } finally {
       await nonWorkerPool.pool.end();
     }

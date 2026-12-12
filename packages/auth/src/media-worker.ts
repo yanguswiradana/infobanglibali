@@ -495,7 +495,10 @@ export async function runMediaJobs(
         targetType: "media_job",
         targetId: row.id,
         outcome: "allowed",
-        diff: { leaseExpiresAt: leaseExpiresAt.toISOString(), attempt: row.attempt_count },
+        diff: {
+          leaseExpiresAt: leaseExpiresAt.toISOString(),
+          attempt: row.attempt_count,
+        },
       });
     }
     return rows;
@@ -553,7 +556,13 @@ async function executeLeasedJob(
   const asset = await loadAsset(db, job.asset_id);
   if (!asset) {
     await db.transaction(async (tx) => {
-      await markJobTerminal(tx, job, workerIdentity, "failed", "ASSET_NOT_FOUND");
+      await markJobTerminal(
+        tx,
+        job,
+        workerIdentity,
+        "failed",
+        "ASSET_NOT_FOUND",
+      );
       await writeAudit(tx, job, {
         action: "media.job.failed",
         targetType: "media_job",
@@ -585,7 +594,13 @@ async function executeLeasedJob(
   }
   if (asset.state === "archived") {
     await db.transaction(async (tx) => {
-      await markJobTerminal(tx, job, workerIdentity, "cancelled", "ASSET_ARCHIVED");
+      await markJobTerminal(
+        tx,
+        job,
+        workerIdentity,
+        "cancelled",
+        "ASSET_ARCHIVED",
+      );
       await writeAudit(tx, job, {
         action: "media.job.cancelled",
         targetType: "media_job",
@@ -598,7 +613,13 @@ async function executeLeasedJob(
   }
   if (asset.state === "rejected") {
     await db.transaction(async (tx) => {
-      await markJobTerminal(tx, job, workerIdentity, "failed", "ASSET_REJECTED");
+      await markJobTerminal(
+        tx,
+        job,
+        workerIdentity,
+        "failed",
+        "ASSET_REJECTED",
+      );
       await writeAudit(tx, job, {
         action: "media.job.failed",
         targetType: "media_job",
@@ -825,9 +846,16 @@ async function executeLeasedJob(
       });
     } catch (error) {
       // Never leave an orphaned private variant after a failed write/commit.
-      await options.store.deleteVariant(written.storageKey).catch(() => undefined);
+      await options.store
+        .deleteVariant(written.storageKey)
+        .catch(() => undefined);
       if (error instanceof LeaseLostError) {
-        log({ event: "media.lease_lost", stage: "commit", reason: error.stage, jobId: job.id });
+        log({
+          event: "media.lease_lost",
+          stage: "commit",
+          reason: error.stage,
+          jobId: job.id,
+        });
         return { outcome: "skipped", id: job.id };
       }
       const code = errorCode(error);
@@ -849,10 +877,20 @@ async function executeLeasedJob(
     return { outcome: "succeeded", id: job.id };
   } catch (error) {
     if (error instanceof LeaseLostError) {
-      log({ event: "media.lease_lost", stage: "execution", reason: error.stage, jobId: job.id });
+      log({
+        event: "media.lease_lost",
+        stage: "execution",
+        reason: error.stage,
+        jobId: job.id,
+      });
       return { outcome: "skipped", id: job.id };
     }
-    return await retryOrFail(db, job, options, errorCode(error) ?? "UNEXPECTED_ERROR");
+    return await retryOrFail(
+      db,
+      job,
+      options,
+      errorCode(error) ?? "UNEXPECTED_ERROR",
+    );
   }
 }
 
