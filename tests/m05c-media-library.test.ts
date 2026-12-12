@@ -104,20 +104,20 @@ describe("hak peran MED-05", () => {
 describe("validasi unggah MED-05", () => {
   it("menolak SVG eksplisit", () => {
     expect(
-      validateUploadFile({ name: "logo.svg", size: 1024, type: "image/svg+xml" }),
+      validateUploadFile({
+        name: "logo.svg",
+        size: 1024,
+        type: "image/svg+xml",
+      }),
     ).toEqual({ ok: false, reason: expect.stringMatching(/SVG/i) });
     expect(
-      validateUploadFile({ name: "foto.svg", size: 1024, type: "image/png" }).ok,
+      validateUploadFile({ name: "foto.svg", size: 1024, type: "image/png" })
+        .ok,
     ).toBe(false);
   });
 
   it("menerima jenis yang diizinkan dalam batas", () => {
-    for (const type of [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/gif",
-    ]) {
+    for (const type of ["image/jpeg", "image/png", "image/webp", "image/gif"]) {
       expect(
         validateUploadFile({ name: "foto.jpg", size: 1024, type }),
       ).toEqual({ ok: true, reason: null });
@@ -129,8 +129,11 @@ describe("validasi unggah MED-05", () => {
       validateUploadFile({ name: "vid.mp4", size: 1024, type: "video/mp4" }).ok,
     ).toBe(false);
     expect(
-      validateUploadFile({ name: "besar.jpg", size: 26 * 1024 * 1024, type: "image/jpeg" })
-        .ok,
+      validateUploadFile({
+        name: "besar.jpg",
+        size: 26 * 1024 * 1024,
+        type: "image/jpeg",
+      }).ok,
     ).toBe(false);
   });
 });
