@@ -20,7 +20,9 @@ migration registration and shared article-service changes.
   leases are reclaimable by claim queries), `worker_media` role
   creation (only if absent — verify first; fail loudly if the deployer
   lacks CREATEROLE instead of creating passwordless LOGIN roles)
-  + scoped grants (intents/jobs/assets per tables above; no
+  + scoped grants (intents/jobs/assets per tables above, including
+  `worker_publisher` SELECT on `media_assets`, `media_variants` and
+  `revision_media` for eligibility revalidation; no
   account/approval/publication rights).
   Lane A adds catalog/grant both-sign evidence for all 011 objects in its
   own suites (M00 SEC-10 test file stays untouched).
@@ -28,9 +30,9 @@ migration registration and shared article-service changes.
   `Content-Disposition: attachment` for originals, opaque asset IDs,
   cross-staff/desk denial, revoked after archive/withdrawal; private URLs
   never stored in browser storage. Media text fields (credit/alt/caption/
-  source_note) are plain-text (reject markup/unsafe URLs, reuse M03
-  keyword policy; no keyword blocklists per SEC-17 — markup/URL safety
-  only); source URLs are never fetched.
+  source_note) are plain-text (reject markup/unsafe URLs; no keyword
+  blocklists per SEC-17 — markup/URL safety only); source URLs are never
+  fetched.
 - **012 (Lane D)**: `categories` (id, parent_id FK NULL, slug UNIQUE
   normalized (case-insensitive unique index), name, state
   `active|archived`, version int default 1),
@@ -99,6 +101,7 @@ Lane F delivers `packages/auth/src/publication-gates.ts`:
 `mediaGate`/`taxonomyGate` apply to v3 revisions (legacy v1/v2 keep their
 M04 paths — gates must not fail closed on non-v3 seals):
 `mediaGate` (asset exists + ready + rights complete + variant immutable +
+variant `state === 'ready'` (never a caller-supplied flag) +
 checksum match + refs bound) and `taxonomyGate` (classification complete:
 exactly 1 primary category, ≤3 secondary, primary region when required,
 ≤10 tags; terms exist + eligible lifecycle; binding valid).
