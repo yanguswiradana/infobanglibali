@@ -4492,6 +4492,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       contributors: readonly string[];
       media?: readonly RevisionMediaSource[];
       taxonomy?: readonly RevisionTaxonomySource[];
+      requireV3?: boolean;
     },
   ): Promise<RevisionAttributionManifest> {
     const manifest = buildRevisionAttributionManifest({
@@ -4500,6 +4501,21 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
     });
     const media = input.media ?? [];
     const taxonomy = input.taxonomy ?? [];
+    // Sticky v3 lineage: a revision whose base sealed as v3 can never
+    // downgrade to v2 by saving without references. Fail closed instead of
+    // sealing a reference-free v2 that would bypass the media/taxonomy
+    // publication gates.
+    if (
+      input.requireV3 === true &&
+      media.length === 0 &&
+      taxonomy.length === 0
+    ) {
+      throw new AuthHttpError(
+        503,
+        "ARTICLE_CORRUPT",
+        "v3 revision lineage cannot seal without references.",
+      );
+    }
     if (media.length > 0 || taxonomy.length > 0) {
       // Batch 2 — v3 seal binds content + attribution + media/taxonomy
       // manifests. Empty references keep the M04 v2 path unchanged.
@@ -5246,8 +5262,140 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       // (or a changed snapshot, e.g. edited asset metadata) is a real edit
       // even when content and attribution are unchanged. Binding keys are
       // compared; snapshot drift is caught again at seal time.
+      // Sticky v3 lineage (v3-to-v2 downgrade guard). The `references` field
+      // is optional for M04 back-compat, so a content-only save on a v3
+      // article would previously seal a reference-free v2 that defers past
+      // both publication gates. A v3 base now carries its bindings forward
+      // when the field is absent; an explicitly emptied set on a v3 base is
+      // rejected fail-closed.
+      const baseIsV3Lineage =
+        (working as { integrityVersion?: unknown }).integrityVersion === "v3";
+      let requestedRefs = parsed.data.references;
+      if (baseIsV3Lineage) {
+        const explicitlyEmptied =
+          !!requestedRefs &&
+          requestedRefs.media.length === 0 &&
+          requestedRefs.taxonomy.categories.length === 0 &&
+          requestedRefs.taxonomy.regions.length === 0 &&
+          requestedRefs.taxonomy.tags.length === 0;
+        if (explicitlyEmptied) {
+          return {
+            ok: false as const,
+            error: new AuthHttpError(
+              409,
+              "REFERENCE_REMOVAL_DENIED",
+              "References cannot be removed from a sealed revision lineage.",
+            ),
+            audit: {
+              actorUserId: authz.actor.id,
+              actorActiveGrantId: authz.activeGrant.id,
+              actorActiveRole: authz.activeGrant.role,
+              action: "article.revision.create",
+              targetType: "article",
+              targetId: lockedArticle.id,
+              outcome: "denied" as const,
+              traceId: ctx.requestId,
+              redactedDiff: { code: "REFERENCE_REMOVAL_DENIED" },
+            },
+          };
+        }
+        if (!requestedRefs) {
+          const [baseMediaRows, baseCats, baseRegs, baseTagRows] =
+            await Promise.all([
+              tx
+                .select({
+                  assetId: revisionMedia.assetId,
+                  variantId: revisionMedia.variantId,
+                })
+                .from(revisionMedia)
+                .where(eq(revisionMedia.revisionId, working.id)),
+              tx
+                .select({
+                  termId: revisionCategories.categoryId,
+                  isPrimary: revisionCategories.isPrimary,
+                })
+                .from(revisionCategories)
+                .where(eq(revisionCategories.revisionId, working.id)),
+              tx
+                .select({
+                  termId: revisionRegions.regionId,
+                  isPrimary: revisionRegions.isPrimary,
+                })
+                .from(revisionRegions)
+                .where(eq(revisionRegions.revisionId, working.id)),
+              tx
+                .select({ termId: revisionTags.tagId })
+                .from(revisionTags)
+                .where(eq(revisionTags.revisionId, working.id)),
+            ]);
+          const carriedMedia: Array<{
+            asset: string;
+            variant: string;
+            version: number;
+            checksum: string;
+            license: string;
+            credit: string;
+            alt: string;
+            caption: string;
+            sourceNote: string;
+          }> = [];
+          for (const row of baseMediaRows) {
+            const [liveAsset] = await tx
+              .select({
+                version: mediaAssets.version,
+                license: mediaAssets.license,
+                credit: mediaAssets.credit,
+                altText: mediaAssets.altText,
+              })
+              .from(mediaAssets)
+              .where(eq(mediaAssets.id, row.assetId))
+              .limit(1);
+            const [liveVariant] = await tx
+              .select({ checksum: mediaVariants.checksum })
+              .from(mediaVariants)
+              .where(
+                and(
+                  eq(mediaVariants.id, row.variantId),
+                  eq(mediaVariants.assetId, row.assetId),
+                ),
+              )
+              .limit(1);
+            if (!liveAsset || !liveVariant || !liveVariant.checksum) {
+              throw new AuthHttpError(
+                409,
+                "MEDIA_ASSET_MISSING",
+                "Carried media reference is no longer eligible.",
+              );
+            }
+            carriedMedia.push({
+              asset: row.assetId,
+              variant: row.variantId,
+              version: liveAsset.version,
+              checksum: liveVariant.checksum,
+              license: liveAsset.license,
+              credit: liveAsset.credit,
+              alt: liveAsset.altText,
+              caption: "",
+              sourceNote: "",
+            });
+          }
+          requestedRefs = {
+            media: carriedMedia,
+            taxonomy: {
+              categories: baseCats.map((entry) => ({
+                termId: entry.termId,
+                isPrimary: entry.isPrimary,
+              })),
+              regions: baseRegs.map((entry) => ({
+                termId: entry.termId,
+                isPrimary: entry.isPrimary,
+              })),
+              tags: baseTagRows.map((entry) => entry.termId),
+            },
+          };
+        }
+      }
       let referencesUnchanged = true;
-      const requestedRefs = parsed.data.references;
       if (
         requestedRefs &&
         (requestedRefs.media.length > 0 ||
@@ -5447,14 +5595,15 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       }
       // Memberships are inserted before the one-way seal: media and
       // taxonomy references are frozen with the revision. Empty references
-      // keep the M04 v2 path.
+      // keep the M04 v2 path for pre-Batch-2 lineages; v3 lineages carry
+      // forward (or supply) references and can never downgrade.
       const { media: mediaSources, taxonomy: taxonomySources } =
         await insertRevisionReferences(
           tx,
           ctx,
           lockedArticle,
           revisionRow.id,
-          parsed.data.references,
+          requestedRefs,
         );
       // Seal last: freeze attribution and content, then move the working
       // pointer (the DB only accepts a sealed working revision).
@@ -5466,6 +5615,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         contributors: contributorIds,
         media: mediaSources,
         taxonomy: taxonomySources,
+        requireV3: baseIsV3Lineage,
       });
       const nextVersion = lockedArticle.version + 1;
       await tx

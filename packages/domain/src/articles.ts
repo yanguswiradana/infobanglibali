@@ -81,7 +81,15 @@ export function hasDisallowedControlChars(value: string): boolean {
 }
 
 function isBlockedIpHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
+  // Node's WHATWG URL keeps IPv6 literals bracketed in `hostname`
+  // ("[::1]"); strip brackets (and any zone id) before matching so the
+  // IPv6 branch below is reachable.
+  let lower = hostname.toLowerCase();
+  if (lower.startsWith("[") && lower.endsWith("]")) {
+    lower = lower.slice(1, -1);
+  }
+  const zoneAt = lower.indexOf("%");
+  if (zoneAt >= 0) lower = lower.slice(0, zoneAt);
   // Local names that never resolve to public content.
   if (
     lower === "localhost" ||
@@ -109,11 +117,13 @@ function isBlockedIpHostname(hostname: string): boolean {
     return false;
   }
   if (lower.includes(":")) {
-    // IPv6 loopback, link-local, and IPv4-mapped forms.
-    if (lower === "::1" || lower === "[::1]") return true;
-    if (/^fe[89ab][0-9a-f]?(:|$)/.test(lower)) return true;
-    const mapped = lower.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isBlockedIpHostname(mapped[1]!);
+    // IPv6 loopback, unspecified, link-local, ULA, and IPv4-mapped forms.
+    // Fail closed: any mapped form is rejected (no legitimate article link
+    // uses an IPv4-mapped IPv6 literal).
+    if (lower === "::1" || lower === "::") return true;
+    if (/^fe[89ab][0-9a-f]{0,4}:/.test(lower)) return true;
+    if (/^f[cd][0-9a-f]{0,2}:/.test(lower)) return true;
+    if (lower.includes("::ffff:")) return true;
     return false;
   }
   return false;
