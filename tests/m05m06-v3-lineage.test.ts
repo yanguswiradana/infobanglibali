@@ -405,7 +405,10 @@ async function taxonomyBindingCount(revisionId: string): Promise<number> {
   });
 }
 
-async function setReviewState(revisionId: string, state: string): Promise<void> {
+async function setReviewState(
+  revisionId: string,
+  state: string,
+): Promise<void> {
   await withCoreOwner(async (client) => {
     await client.query(
       `UPDATE private_core.revision_workflow
@@ -430,7 +433,12 @@ async function readArticleVersion(articleId: string): Promise<number> {
 async function setupV3Article(slug: string): Promise<{
   articleId: string;
   v3RevisionId: string;
-  asset: { assetId: string; variantId: string; version: number; checksum: string };
+  asset: {
+    assetId: string;
+    variantId: string;
+    version: number;
+    checksum: string;
+  };
   categoryId: string;
   tagId: string;
 }> {
@@ -717,18 +725,14 @@ describe("M05/M06 sticky v3 lineage against PostgreSQL", () => {
 
   it("stays v3 and preserves bindings when references are omitted", async () => {
     const setup = await setupV3Article("bawa");
-const articleVersion = await readArticleVersion(setup.articleId);
+    const articleVersion = await readArticleVersion(setup.articleId);
 
-    const saved = await authService.saveRevision(
-      admin1Ctx,
-      setup.articleId,
-      {
-        expectedVersion: articleVersion,
-        baseRevisionId: setup.v3RevisionId,
-        content: doc("Isi revisi tanpa referensi eksplisit"),
-        metadata: { title: "V3 bawa" },
-      },
-    );
+    const saved = await authService.saveRevision(admin1Ctx, setup.articleId, {
+      expectedVersion: articleVersion,
+      baseRevisionId: setup.v3RevisionId,
+      content: doc("Isi revisi tanpa referensi eksplisit"),
+      metadata: { title: "V3 bawa" },
+    });
     const sealed = await revisionRow(saved.id);
     expect(sealed.integrityVersion).toBe("v3");
     expect(sealed.revisionNo).toBe(3);
@@ -742,7 +746,7 @@ const articleVersion = await readArticleVersion(setup.articleId);
 
   it("rejects intentional reference removal without creating a v2", async () => {
     const setup = await setupV3Article("hapus");
-const articleVersion = await readArticleVersion(setup.articleId);
+    const articleVersion = await readArticleVersion(setup.articleId);
 
     await expect(
       authService.saveRevision(admin1Ctx, setup.articleId, {
@@ -750,7 +754,10 @@ const articleVersion = await readArticleVersion(setup.articleId);
         baseRevisionId: setup.v3RevisionId,
         content: doc("Isi dengan referensi dikosongkan"),
         metadata: { title: "V3 hapus" },
-        references: { media: [], taxonomy: { categories: [], regions: [], tags: [] } },
+        references: {
+          media: [],
+          taxonomy: { categories: [], regions: [], tags: [] },
+        },
       }),
     ).rejects.toBeTruthy();
 
@@ -767,7 +774,7 @@ const articleVersion = await readArticleVersion(setup.articleId);
 
   it("serializes concurrent saves with exactly one v3 successor", async () => {
     const setup = await setupV3Article("balap");
-const articleVersion = await readArticleVersion(setup.articleId);
+    const articleVersion = await readArticleVersion(setup.articleId);
 
     const attempts = await Promise.allSettled([
       authService.saveRevision(admin1Ctx, setup.articleId, {
@@ -820,7 +827,7 @@ const articleVersion = await readArticleVersion(setup.articleId);
     });
     expect(whileWorking.approvalComplete).toBe(true);
 
-const articleVersion = await readArticleVersion(setup.articleId);
+    const articleVersion = await readArticleVersion(setup.articleId);
     const next = await authService.saveRevision(admin1Ctx, setup.articleId, {
       expectedVersion: articleVersion,
       baseRevisionId: setup.v3RevisionId,
