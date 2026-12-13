@@ -327,7 +327,10 @@ async function readArticleVersion(articleId: string): Promise<number> {
   });
 }
 
-async function setReviewState(revisionId: string, state: string): Promise<void> {
+async function setReviewState(
+  revisionId: string,
+  state: string,
+): Promise<void> {
   await withCoreOwner(async (client) => {
     await client.query(
       `UPDATE private_core.revision_workflow
@@ -699,7 +702,10 @@ describe("M07 public publication core", () => {
         revisionId: saved.id,
         idempotencyKey: `m07-pub-${TAG}-legacy`,
       }),
-    ).rejects.toMatchObject({ status: 409, code: "LEGACY_REVISION_INELIGIBLE" });
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "LEGACY_REVISION_INELIGIBLE",
+    });
     expect(await readProjection(created.id)).toBeNull();
   });
 
@@ -713,7 +719,7 @@ describe("M07 public publication core", () => {
       revisionId: setup.v3RevisionId,
     });
     const service = createWorkflowPublicPublicationService({ db });
-    const published = await service.publishArticleToPublic(
+    await service.publishArticleToPublic(
       publishIdentity(admin1Ctx),
       setup.articleId,
       {
@@ -725,9 +731,9 @@ describe("M07 public publication core", () => {
     await tamperPayloadDigest(setup.articleId, "0".repeat(64));
     await expect(
       verifyLivePublicPayload(db, {
+        articleId: setup.articleId,
         revisionId: setup.v3RevisionId,
         expectedDigest: "0".repeat(64),
-        publishedAt: new Date(),
         section: "berita",
       }),
     ).rejects.toMatchObject({ status: 409, code: "PAYLOAD_DIGEST_MISMATCH" });
@@ -747,9 +753,9 @@ describe("M07 public publication core", () => {
     expect(healedRow!.payloadDigest).toBe(healed.payloadDigest);
     await expect(
       verifyLivePublicPayload(db, {
+        articleId: setup.articleId,
         revisionId: setup.v3RevisionId,
         expectedDigest: healed.payloadDigest,
-        publishedAt: new Date(healedRow!.publishedAt),
         section: "berita",
       }),
     ).resolves.toBeUndefined();
@@ -765,25 +771,25 @@ describe("M07 public publication core", () => {
       revisionId: setup.v3RevisionId,
     });
     const service = createWorkflowPublicPublicationService({ db });
-    const next = await authService.saveRevision(
-      admin1Ctx,
-      setup.articleId,
-      {
-        expectedVersion: await readArticleVersion(setup.articleId),
-        baseRevisionId: setup.v3RevisionId,
-        content: doc("Isi revisi tiga untuk publikasi"),
-        metadata: { title: "M07 setuju" },
-      },
-    );
+    const next = await authService.saveRevision(admin1Ctx, setup.articleId, {
+      expectedVersion: await readArticleVersion(setup.articleId),
+      baseRevisionId: setup.v3RevisionId,
+      content: doc("Isi revisi tiga untuk publikasi"),
+      metadata: { title: "M07 setuju" },
+    });
     // Old approval is bound to the old revision: publishing the successor
     // without fresh approval fails closed.
     await setReviewState(next.id, "in_review");
     await expect(
-      service.publishArticleToPublic(publishIdentity(admin1Ctx), setup.articleId, {
-        revisionId: next.id,
-        idempotencyKey: `m07-pub-${TAG}-stale`,
-        section: "berita",
-      }),
+      service.publishArticleToPublic(
+        publishIdentity(admin1Ctx),
+        setup.articleId,
+        {
+          revisionId: next.id,
+          idempotencyKey: `m07-pub-${TAG}-stale`,
+          section: "berita",
+        },
+      ),
     ).rejects.toBeTruthy();
     await recordArticleApproval({
       db,

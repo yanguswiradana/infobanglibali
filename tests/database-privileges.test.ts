@@ -285,12 +285,12 @@ afterAll(async () => {
     expect(evidence.schemaPrivileges).toHaveLength(40);
     expect(evidence.defaultPrivileges).toHaveLength(5);
     expect(evidence.tableGrants.length).toBeGreaterThan(0);
-    expect(evidence.deniedOperationSqlstates).toHaveLength(203);
+    expect(evidence.deniedOperationSqlstates).toHaveLength(212);
     expect(
       evidence.deniedOperationSqlstates.filter(
         (entry) => entry.sqlstate === "42501",
       ),
-    ).toHaveLength(202);
+    ).toHaveLength(211);
     expect(
       evidence.deniedOperationSqlstates.some(
         (entry) =>
@@ -879,5 +879,76 @@ describe("M00 PostgreSQL runtime identities", () => {
         );
       }
     }
+  });
+
+  it("keeps the M07 public projection isolated from private_core and ops", async () => {
+    // The probes below need the 015–018 relations; apply the supported
+    // migration command (idempotent on populated databases).
+    const { applyMigrationsToLatest } = await import(
+      "../packages/db/src/server.js"
+    );
+    await applyMigrationsToLatest(migrator(), {
+      verifyRevision: (await import("../packages/auth/src/service.js"))
+        .verifyArticleRevisionIntegrity,
+    });
+
+    // portal_reader reads ONLY the public projection; private_core/ops are
+    // invisible (no USAGE) and writes are denied. Row counts vary with
+    // shared-DB leftovers, so the allowed read only asserts success.
+    await expect(
+      poolFor("portal_reader").query(
+        "SELECT count(*)::text AS n FROM public_read.published_articles",
+      ),
+    ).resolves.toMatchObject({ rowCount: 1 });
+    await expectDenied(
+      "portal_reader",
+      "private article revisions access",
+      "SELECT * FROM private_core.article_revisions",
+    );
+    await expectDenied(
+      "portal_reader",
+      "ops queue access",
+      "SELECT * FROM ops.publisher_jobs",
+    );
+    await expectDenied(
+      "portal_reader",
+      "public projection write",
+      "INSERT INTO public_read.published_articles (article_id, revision_id, revision_no, sealed_digest, payload) VALUES (gen_random_uuid(), gen_random_uuid(), 1, 'unauthorized', '{}'::jsonb)",
+    );
+
+    // worker_publisher revalidates but never deletes or writes curation.
+    await expectDenied(
+      "worker_publisher",
+      "public media delete",
+      "DELETE FROM public_read.published_media",
+    );
+    await expectDenied(
+      "worker_publisher",
+      "curation write",
+      "INSERT INTO private_core.curation_queues (desk_scope_key, mode) VALUES ('desk:bangli', 'manual')",
+    );
+    await expectDenied(
+      "worker_publisher",
+      "preview grant delete",
+      "DELETE FROM private_core.preview_grants",
+    );
+
+    // cms_runtime writes flow through services; destructive and
+    // variant-immutable paths stay denied.
+    await expectDenied(
+      "cms_runtime",
+      "media asset delete",
+      "DELETE FROM private_core.media_assets",
+    );
+    await expectDenied(
+      "cms_runtime",
+      "media variant insert",
+      "INSERT INTO private_core.media_variants (id, asset_id) VALUES (gen_random_uuid(), gen_random_uuid())",
+    );
+    await expectDenied(
+      "cms_runtime",
+      "navigation delete",
+      "DELETE FROM private_core.navigation_entries",
+    );
   });
 });

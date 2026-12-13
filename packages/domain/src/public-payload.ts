@@ -46,7 +46,6 @@ export interface CanonicalPublicPayloadInput {
   articleType: ArticleType;
   riskFlags: readonly string[];
   embargoAt: string | null;
-  publishedAt: string;
   media: readonly PublicPayloadMedia[];
   taxonomy: PublicPayloadTaxonomy;
   section: string | null;
@@ -64,17 +63,27 @@ export interface CanonicalPublicPayload {
   articleType: ArticleType;
   riskFlags: string[];
   embargoAt: string | null;
-  publishedAt: string;
   media: PublicPayloadMedia[];
   taxonomy: PublicPayloadTaxonomy;
   section: string | null;
 }
 
 /**
+ * Byte-wise comparator: deterministic across ICU locales/locales versions
+ * (String.prototype.localeCompare is locale-dependent and can equate
+ * canonically distinct strings). Combined with ORDER BY in loaders, the
+ * digest no longer depends on physical row order.
+ */
+function compareCodeUnits(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/**
  * Builds the canonical public payload with deterministic ordering: media
  * sorted by (asset, variant), categories/regions sorted by (primary first,
- * then term), tags sorted. Any ordering drift changes the digest, so the
- * sort is part of the contract.
+ * then term), tags sorted. `publishedAt` is transport metadata on purpose
+ * OUTSIDE the digest: schedule claim and republish must reproduce the same
+ * digest without carrying a timestamp forward.
  */
 export function buildCanonicalPublicPayload(
   input: CanonicalPublicPayloadInput,
@@ -91,15 +100,15 @@ export function buildCanonicalPublicPayload(
     }))
     .sort(
       (left, right) =>
-        left.asset.localeCompare(right.asset) ||
-        left.variant.localeCompare(right.variant),
+        compareCodeUnits(left.asset, right.asset) ||
+        compareCodeUnits(left.variant, right.variant),
     );
   const byTerm = (
     left: { term: string; primary: boolean },
     right: { term: string; primary: boolean },
   ) =>
     Number(right.primary) - Number(left.primary) ||
-    left.term.localeCompare(right.term);
+    compareCodeUnits(left.term, right.term);
   return {
     v: PUBLIC_PAYLOAD_VERSION,
     article: input.articleId,
@@ -110,27 +119,28 @@ export function buildCanonicalPublicPayload(
     summary: input.summary,
     content: input.content,
     articleType: input.articleType,
-    riskFlags: [...input.riskFlags].sort(),
+    riskFlags: [...input.riskFlags].sort(compareCodeUnits),
     embargoAt: input.embargoAt,
-    publishedAt: input.publishedAt,
     media,
     taxonomy: {
       categories: [...input.taxonomy.categories].sort(byTerm),
       regions: [...input.taxonomy.regions].sort(byTerm),
       tags: [...input.taxonomy.tags]
         .map((entry) => ({ term: entry.term, slug: entry.slug }))
-        .sort((left, right) => left.term.localeCompare(right.term)),
+        .sort((left, right) => compareCodeUnits(left.term, right.term)),
     },
     section: input.section,
   };
 }
 
 /**
- * Canonical byte payload: `canonicalJson({v:"public-payload/1", ...})`.
- * Hash with sha256 hex to obtain the `payload_digest`.
+ * Canonical byte payload. Normalized to NFC so canonically equivalent
+ * Unicode spellings hash identically regardless of input normalization form.
+ * Seals (v1/v2/v3 digests) are untouched — this normalization lives only on
+ * the public-payload path.
  */
 export function canonicalPublicPayloadJson(
   input: CanonicalPublicPayloadInput,
 ): string {
-  return canonicalJson(buildCanonicalPublicPayload(input));
+  return canonicalJson(buildCanonicalPublicPayload(input)).normalize("NFC");
 }

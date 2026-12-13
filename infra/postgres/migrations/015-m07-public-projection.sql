@@ -47,6 +47,11 @@ CREATE TABLE IF NOT EXISTS public_read.homepage_sections (
 
 -- Projection write guard: only sealed v3 revisions with a matching live
 -- digest may be projected. Direct SQL writes outside the service fail closed.
+-- The guard binds the row to the live revision (v3 + digest + article) and
+-- to a well-formed payload: digest and canonical bytes must be present and
+-- the payload must carry the same sealed digest and revision as the row.
+-- (Full byte equality with live rows is verified by the service, which alone
+-- can recompute the canonical payload; the trigger keeps the binding tight.)
 CREATE OR REPLACE FUNCTION public_read.enforce_published_revision_eligible()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -75,6 +80,17 @@ BEGIN
     RAISE EXCEPTION 'Projection binding must match the live sealed revision'
       USING ERRCODE = '23514';
   END IF;
+  IF NEW.payload_digest IS NULL
+     OR NEW.payload_digest !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Public projection requires a bound payload digest'
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.payload IS NULL
+     OR (NEW.payload->>'sealedDigest') IS DISTINCT FROM NEW.sealed_digest
+     OR (NEW.payload->>'revision') IS DISTINCT FROM NEW.revision_id::text THEN
+    RAISE EXCEPTION 'Public payload must carry the bound sealed digest and revision'
+      USING ERRCODE = '23514';
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -88,6 +104,46 @@ CREATE TRIGGER published_articles_eligible_trg
   FOR EACH ROW
   EXECUTE FUNCTION public_read.enforce_published_revision_eligible();
 
+-- Media bindings must reference live revision_media rows for the same
+-- article with a matching variant checksum; orphans and foreign
+-- asset/variant pairs are rejected.
+CREATE OR REPLACE FUNCTION public_read.enforce_published_media_binding()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public_read, private_core
+AS $$
+DECLARE
+  live_checksum text;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  SELECT v.checksum INTO live_checksum
+    FROM private_core.revision_media rm
+    JOIN private_core.article_revisions r ON r.id = rm.revision_id
+    JOIN private_core.media_variants v
+      ON v.id = rm.variant_id AND v.asset_id = rm.asset_id
+   WHERE r.article_id = NEW.article_id
+     AND rm.asset_id = NEW.asset_id
+     AND rm.variant_id = NEW.variant_id
+   LIMIT 1;
+  IF NOT FOUND OR live_checksum IS DISTINCT FROM NEW.variant_checksum THEN
+    RAISE EXCEPTION 'Published media must match a live eligible revision binding'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public_read.enforce_published_media_binding() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS published_media_binding_trg
+  ON public_read.published_media;
+CREATE TRIGGER published_media_binding_trg
+  BEFORE INSERT OR UPDATE ON public_read.published_media
+  FOR EACH ROW
+  EXECUTE FUNCTION public_read.enforce_published_media_binding();
+
 -- Least privilege: portal reads only; writes flow through the publish
 -- command identities. No sequences to grant (uuid PKs, no serials).
 GRANT SELECT ON TABLE
@@ -100,7 +156,22 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public_read.published_articles,
   public_read.published_media,
   public_read.homepage_sections
-TO cms_runtime, worker_publisher;
+TO cms_runtime;
+
+-- worker_publisher writes the scheduled-publish path only; purge and
+-- withdrawal run under cms_runtime grants, so no DELETE here. The explicit
+-- REVOKE converges databases where an earlier file revision briefly granted
+-- it (GRANTS are cumulative; omitting the line would leave it behind).
+GRANT SELECT, INSERT, UPDATE ON TABLE
+  public_read.published_articles,
+  public_read.published_media,
+  public_read.homepage_sections
+TO worker_publisher;
+REVOKE DELETE ON TABLE
+  public_read.published_articles,
+  public_read.published_media,
+  public_read.homepage_sections
+FROM worker_publisher;
 
 REVOKE ALL ON TABLE
   public_read.published_articles,

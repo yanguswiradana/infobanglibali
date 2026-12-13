@@ -26,7 +26,6 @@ function baseInput(): CanonicalPublicPayloadInput {
     articleType: "news",
     riskFlags: ["zeta", "alpha"],
     embargoAt: null,
-    publishedAt: "2026-12-13T00:00:00.000Z",
     media: [
       {
         asset: "b0000000-0000-4000-8000-000000000001",
@@ -49,8 +48,16 @@ function baseInput(): CanonicalPublicPayloadInput {
     ],
     taxonomy: {
       categories: [
-        { term: "22222222-2222-4222-8222-222222222222", slug: "sekunder", primary: false },
-        { term: "11111111-1111-4111-8111-111111111111", slug: "primer", primary: true },
+        {
+          term: "22222222-2222-4222-8222-222222222222",
+          slug: "sekunder",
+          primary: false,
+        },
+        {
+          term: "11111111-1111-4111-8111-111111111111",
+          slug: "primer",
+          primary: true,
+        },
       ],
       regions: [],
       tags: [
@@ -119,7 +126,6 @@ describe("M07 canonical public payload", () => {
       "content",
       "embargoAt",
       "media",
-      "publishedAt",
       "revision",
       "revisionNo",
       "riskFlags",

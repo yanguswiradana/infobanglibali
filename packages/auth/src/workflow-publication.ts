@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   articleRevisions,
   articles,
@@ -9,6 +9,7 @@ import {
   mediaAssets,
   mediaVariants,
   outbox,
+  previewGrants,
   publishedArticles,
   publishedMedia,
   recordAuthAuditEvent,
@@ -28,7 +29,7 @@ import {
   type CanonicalDoc,
   type PublicPayloadTaxonomy,
 } from "@ibb/domain";
-import { canonicalDocSchema, isSafePlainText } from "@ibb/validation";
+import { canonicalDocSchema, isPlainMediaText } from "@ibb/validation";
 import {
   requireSealedRevision,
   type SealedRevisionResult,
@@ -335,6 +336,33 @@ export function toPublicTaxonomy(
   };
 }
 
+function collectTextRuns(content: CanonicalDoc): string[] {
+  const texts: string[] = [];
+  const visitText = (
+    nodes: Array<{ text?: unknown; marks?: unknown }>,
+  ): void => {
+    for (const node of nodes) {
+      if (typeof node.text === "string") texts.push(node.text);
+    }
+  };
+  const visitBlocks = (blocks: CanonicalBlock[]): void => {
+    for (const block of blocks) {
+      if (block.type === "paragraph" || block.type === "heading") {
+        visitText(block.text);
+      } else if (block.type === "blockquote") {
+        visitBlocks(block.blocks);
+      } else {
+        for (const item of block.items) {
+          visitText(item.text);
+          if (item.children) visitBlocks(item.children);
+        }
+      }
+    }
+  };
+  visitBlocks(content.blocks);
+  return texts;
+}
+
 function collectLinkHrefs(content: CanonicalDoc): string[] {
   const hrefs: string[] = [];
   const visitText = (
@@ -369,13 +397,16 @@ function collectLinkHrefs(content: CanonicalDoc): string[] {
 /**
  * Publish-time anti-judol rescan with the CURRENT policy code. Content itself
  * is immutable post-seal, but the policy may have advanced since sealing and
- * metadata/term/asset text is live-read here. Returns blocker codes; an empty
- * array means eligible. Never keyword-blocks (SEC-17 holds).
+ * metadata/term/asset text is live-read here. Body text runs, risk flags,
+ * metadata, term names and media text are all re-scanned with the strict
+ * media-grade predicate (invisible/bidi rejected — stricter by design than
+ * write-time validation). Returns blocker codes; an empty array means
+ * eligible. Never keyword-blocks (SEC-17 holds).
  */
 export function rescanPublicationPolicy(input: {
   content: unknown;
   texts: readonly string[];
-  links: readonly string[];
+  riskFlags: readonly string[];
 }): string[] {
   const blockers: string[] = [];
   const parsed = canonicalDocSchema.safeParse(input.content);
@@ -383,14 +414,19 @@ export function rescanPublicationPolicy(input: {
     blockers.push("POLICY_CONTENT_INVALID");
     return blockers;
   }
-  for (const href of input.links) {
+  const doc = parsed.data as unknown as CanonicalDoc;
+  for (const href of collectLinkHrefs(doc)) {
     if (!isAllowedArticleUrl(href)) {
       blockers.push("POLICY_LINK_BLOCKED");
       break;
     }
   }
-  for (const text of input.texts) {
-    if (!isSafePlainText(text)) {
+  for (const text of [
+    ...collectTextRuns(doc),
+    ...input.texts,
+    ...input.riskFlags,
+  ]) {
+    if (!isPlainMediaText(text)) {
       blockers.push("POLICY_TEXT_BLOCKED");
       break;
     }
@@ -414,7 +450,6 @@ export async function buildLivePublicPayload(
   tx: Tx,
   input: {
     revisionId: string;
-    publishedAt: Date;
     section: string | null;
   },
 ): Promise<LivePublicPayload> {
@@ -449,7 +484,6 @@ export async function buildLivePublicPayload(
       revision.embargoAt instanceof Date
         ? revision.embargoAt.toISOString()
         : revision.embargoAt,
-    publishedAt: input.publishedAt.toISOString(),
     media: media.map((entry) => ({
       asset: entry.assetId,
       version: entry.assetVersion,
@@ -471,22 +505,48 @@ export async function buildLivePublicPayload(
 }
 
 /**
- * Amendment 3 — re-verifies a stored payload digest against live rows.
- * Payload-only tamper (direct projection edit, rights/term drift) fails
- * closed here; callers attach durable incident evidence.
+ * Amendment 3 — re-verifies a stored payload digest against live rows AND the
+ * stored canonical bytes. Payload-only tamper (direct projection edit,
+ * rights/term drift) fails closed here; callers attach durable incident
+ * evidence. The canonical column is the byte source of truth: recomputing
+ * from jsonb would not reproduce the digest (key order is not preserved).
  */
 export async function verifyLivePublicPayload(
   tx: Tx,
   input: {
+    articleId: string;
     revisionId: string;
     expectedDigest: string;
-    publishedAt: Date;
     section: string | null;
   },
 ): Promise<void> {
+  const [stored] = await tx
+    .select({
+      payloadDigest: publishedArticles.payloadDigest,
+      payloadCanonical: publishedArticles.payloadCanonical,
+    })
+    .from(publishedArticles)
+    .where(eq(publishedArticles.articleId, input.articleId))
+    .limit(1);
+  if (!stored || stored.payloadDigest !== input.expectedDigest) {
+    throw new AuthHttpError(
+      409,
+      "PAYLOAD_DIGEST_MISMATCH",
+      "The stored public payload no longer matches the live sealed revision.",
+    );
+  }
+  if (
+    typeof stored.payloadCanonical !== "string" ||
+    sha256Hex(stored.payloadCanonical) !== input.expectedDigest
+  ) {
+    throw new AuthHttpError(
+      409,
+      "PAYLOAD_DIGEST_MISMATCH",
+      "The stored public payload no longer matches the live sealed revision.",
+    );
+  }
   const live = await buildLivePublicPayload(tx, {
     revisionId: input.revisionId,
-    publishedAt: input.publishedAt,
     section: input.section,
   });
   if (live.payloadDigest !== input.expectedDigest) {
@@ -566,7 +626,9 @@ export function createWorkflowPublicPublicationService(
       articleId: string,
       input: PublicPublishInput,
     ): Promise<PublicPublishResult> {
-      const idempotencyKey = assertIdempotencyKey(input.idempotencyKey);
+      // M07 keys live in their own namespace: the outbox key space is shared
+      // with M04, and a raw client key must never collide across paths.
+      const idempotencyKey = `m07:public:${assertIdempotencyKey(input.idempotencyKey)}`;
       const now = identity.now ?? nowFn();
       const section =
         input.section === undefined ? null : (input.section ?? null);
@@ -626,12 +688,17 @@ export function createWorkflowPublicPublicationService(
               .from(publishedArticles)
               .where(eq(publishedArticles.articleId, articleId))
               .limit(1);
-            return {
-              replay: true as const,
-              sealedDigest: String(payload.sealedDigest ?? ""),
-              payloadDigest: String(payload.payloadDigest ?? ""),
-              revisionNo: current?.revisionNo ?? 0,
-            };
+            if (current?.withdrawnAt) {
+              // A withdrawn projection is never replayed as published:
+              // fall through to a full publish (heals the row below).
+            } else {
+              return {
+                replay: true as const,
+                sealedDigest: String(payload.sealedDigest ?? ""),
+                payloadDigest: String(payload.payloadDigest ?? ""),
+                revisionNo: current?.revisionNo ?? 0,
+              };
+            }
           }
 
           if (
@@ -646,14 +713,9 @@ export function createWorkflowPublicPublicationService(
           }
 
           // Amendment 1: v3-only entry, fail-closed for legacy v1/v2.
+          // (requireV3ForPublication resolves the exact revision or throws;
+          // the article-ownership check below binds it to this article.)
           const sealed = await requireV3ForPublication(tx, input.revisionId);
-          if (sealed.revisionId !== input.revisionId) {
-            throw new AuthHttpError(
-              409,
-              "REVISION_MISMATCH",
-              "The revision does not belong to this article.",
-            );
-          }
           const [revision] = await tx
             .select()
             .from(articleRevisions)
@@ -694,12 +756,10 @@ export function createWorkflowPublicPublicationService(
             requirePrimaryRegion: revision.articleType === "news",
           });
 
-          // Existing media/taxonomy gates on the live v3 bindings.
-          const mediaGate = createDefaultMediaGate(deps.db);
-          const taxonomyGate = createDefaultTaxonomyGate(
-            deps.db,
-            primaryRegionRule,
-          );
+          // Existing media/taxonomy gates on the live v3 bindings, read
+          // inside the publish transaction (snapshot-consistent).
+          const mediaGate = createDefaultMediaGate(tx);
+          const taxonomyGate = createDefaultTaxonomyGate(tx, primaryRegionRule);
           const gateInput = {
             articleId,
             revisionId: sealed.revisionId,
@@ -739,9 +799,11 @@ export function createWorkflowPublicPublicationService(
                 entry.alt,
               ]),
             ],
-            links: collectLinkHrefs(
-              revision.content as unknown as CanonicalDoc,
-            ),
+            riskFlags: Array.isArray(revision.riskFlags)
+              ? revision.riskFlags.filter(
+                  (flag): flag is string => typeof flag === "string",
+                )
+              : [],
           });
           if (policyBlockers.length > 0) {
             return {
@@ -754,7 +816,6 @@ export function createWorkflowPublicPublicationService(
           // the revision digest.
           const live = await buildLivePublicPayload(tx, {
             revisionId: sealed.revisionId,
-            publishedAt: now,
             section,
           });
 
@@ -762,6 +823,9 @@ export function createWorkflowPublicPublicationService(
           await assertFreezeClear(tx, [article.deskScopeKey]);
 
           // Atomic projection write: row + media set replaced together.
+          // The canonical bytes are stored verbatim: jsonb key order is not
+          // preserved, so the digest is bound to payload_canonical, never to
+          // a re-serialization of the jsonb column.
           await tx
             .insert(publishedArticles)
             .values({
@@ -771,6 +835,7 @@ export function createWorkflowPublicPublicationService(
               sealedDigest: sealed.digest,
               payloadDigest: live.payloadDigest,
               payloadPolicyVersion: M07_POLICY_VERSION,
+              payloadCanonical: live.payloadJson,
               payload: JSON.parse(live.payloadJson),
               publishedAt: now,
               withdrawnAt: null,
@@ -783,6 +848,7 @@ export function createWorkflowPublicPublicationService(
                 sealedDigest: sealed.digest,
                 payloadDigest: live.payloadDigest,
                 payloadPolicyVersion: M07_POLICY_VERSION,
+                payloadCanonical: live.payloadJson,
                 payload: JSON.parse(live.payloadJson),
                 publishedAt: now,
                 withdrawnAt: null,
@@ -852,7 +918,7 @@ export function createWorkflowPublicPublicationService(
           input.revisionId,
           { code: outcome.blocked as string, blockers: outcome.blockers },
           idempotencyKey,
-          "gate",
+          "m07gate",
         );
         throw gateError(
           outcome.blocked as string,
@@ -882,7 +948,7 @@ export function createWorkflowPublicPublicationService(
       articleId: string,
       input: { idempotencyKey: string; reason: string },
     ): Promise<{ articleId: string; replay: boolean }> {
-      const idempotencyKey = assertIdempotencyKey(input.idempotencyKey);
+      const idempotencyKey = `m07:public:${assertIdempotencyKey(input.idempotencyKey)}`;
       const now = identity.now ?? nowFn();
       if (input.reason.trim().length < 3 || input.reason.length > 500) {
         throw new AuthHttpError(
@@ -937,6 +1003,23 @@ export function createWorkflowPublicPublicationService(
           .update(publishedArticles)
           .set({ withdrawnAt: now })
           .where(eq(publishedArticles.articleId, articleId));
+        // Withdrawing revokes every live preview grant on every revision of
+        // this article: withdrawn content must never be reachable by link.
+        await tx
+          .update(previewGrants)
+          .set({ revokedAt: now })
+          .where(
+            and(
+              isNull(previewGrants.revokedAt),
+              inArray(
+                previewGrants.revisionId,
+                tx
+                  .select({ id: articleRevisions.id })
+                  .from(articleRevisions)
+                  .where(eq(articleRevisions.articleId, articleId)),
+              ),
+            ),
+          );
 
         await tx.insert(outbox).values({
           aggregateType: "article",

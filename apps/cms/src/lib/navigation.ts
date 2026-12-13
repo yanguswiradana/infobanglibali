@@ -19,6 +19,24 @@ const modules = [
     permission: "article.create",
     available: true,
   },
+  {
+    id: "bagian",
+    label: "Bagian beranda",
+    permission: "layout.read",
+    available: true,
+  },
+  {
+    id: "kurasi",
+    label: "Kurasi dan navigasi",
+    permission: "layout.read",
+    available: true,
+  },
+  {
+    id: "pratinjau",
+    label: "Pratinjau terbit",
+    permission: "article.read",
+    available: true,
+  },
   { id: "media", label: "Media", permission: "media.upload", available: false },
   {
     id: "taksonomi",

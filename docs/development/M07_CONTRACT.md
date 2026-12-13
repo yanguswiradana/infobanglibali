@@ -27,13 +27,16 @@ M04/Batch-2 paths are unchanged.
 
 - `015-m07-public-projection.sql` — `public_read` relations (NOT
   `private_core`): `published_articles` (article_id PK, revision_id,
-  sealed_digest, **payload_digest**, payload jsonb, published_at,
-  withdrawn_at), `published_media` (article-scoped ready-variant refs:
-  asset/version/variant/checksum/license/credit/alt, no quarantine keys),
-  `homepage_sections` (typed fixed-shell registry: section key, title,
-  query spec, manual picks, version). `portal_reader` gets
-  `USAGE public_read` + `SELECT` on exactly these three; `REVOKE ALL`
-  from `PUBLIC`; no other grants, no sequences beyond owned PKs.
+  sealed_digest, `payload_digest`, `payload_policy_version`,
+  `payload_canonical` (byte source of truth for the digest), payload jsonb,
+  published_at, withdrawn_at; guarded by an
+  `enforce_published_revision_eligible` trigger: v3-only, digest/binding
+  match, digest required, payload carries the sealed revision), `published_media`
+  (live-bound ready-variant refs with a binding guard trigger; no quarantine
+  keys), `homepage_sections` (typed fixed-shell registry). `portal_reader`
+  gets `USAGE public_read` + `SELECT` on exactly these three new relations
+  (plus the pre-existing M00 `approved_items`/`approved_manifest` fixture
+  grants, untouched); `REVOKE ALL` from `PUBLIC`.
 - `016-m07-curation.sql` — `private_core` curation writes:
   `curation_queues` (desk-scoped, manual/automatic/hybrid mode, version),
   `navigation_entries` (internal paths only, one-hop redirect rule reused
@@ -46,7 +49,7 @@ M04/Batch-2 paths are unchanged.
   version used at publish rescan). No new runtime writes beyond the
   projection writer (cms_runtime/worker_publisher narrow UPDATE already
   granted via the publish command interface).
-- `018-m07-preview-freeze.sql` — `preview_grants` (single-use exhangeable
+- `018-m07-preview-breaking.sql` — `preview_grants` (single-use exhangeable
   token hash, revision binding, expiry ≤15 min, revocation on
   withdraw/supersede) + breaking/rollback journal
   (`publication_breaking`: supersedes chain, purge receipts). Least
@@ -61,9 +64,10 @@ M04/Batch-2 paths are unchanged.
 ## 3. v3-only M07 entry (Amendment 1)
 
 - The M07 publication path enforces `integrity_version === 'v3'` at entry
-  via a new `requireV3ForPublication` guard called before
-  `runPublishInTransaction` and before schedule creation/execution. v1/v2
-  revisions are rejected with `LEGACY_REVISION_INELIGIBLE` (fail-closed),
+  via a new `requireV3ForPublication` guard called before the M07 publish
+  transaction (manual path) and before scheduled public sync (Lane E
+  follow-up reuses the same guard; M04 schedule execution itself is
+  unchanged). v1/v2 revisions are rejected with `LEGACY_REVISION_INELIGIBLE`
   never deferred: the M04 gates' `defer→ok` behavior is preserved for M04
   paths but is NOT the M07 path.
 - Legacy content enters publication only as a NEW v3 revision (sticky
@@ -102,8 +106,9 @@ M04/Batch-2 paths are unchanged.
 
 - `portal_reader` has ZERO access to `private_core` and `ops` (no USAGE,
   no SELECT, no EXECUTE) — enforced by grants + `tests/database-privileges`
-  probes extended for 015–018. Reads come EXCLUSIVELY from approved
-  `public_read` relations (§2).
+  probes covering 015–018 relations and the new guard functions (Lane G
+  acceptance item; the M07 test command runs green before it). Reads come
+  EXCLUSIVELY from approved `public_read` relations (§2).
 - Portal app still imports neither `@ibb/auth` nor `@ibb/db` (boundary
   test). Public reads never touch S3 buckets directly; media bytes flow
   only through the variant gateway (§6).
@@ -128,12 +133,13 @@ M04/Batch-2 paths are unchanged.
 - `portal_reader`: `USAGE public_read` + `SELECT` on the three §2 relations
   only. Denied everything else (existing denies stand).
 - `cms_runtime`: scoped writes on curation/navigation/preview-grant tables
-  + projection writes ONLY through the publish command interface (no direct
-  table UPDATE); `REVOKE DELETE,TRUNCATE` on curation; no new reads on
-  private media jobs/intents.
+  + projection writes ONLY through the publish command interface (direct
+  writes are guarded by the §2 trigger, never bypass it);
+  `REVOKE DELETE,TRUNCATE` on curation/navigation/preview/breaking tables;
+  no new reads on private media jobs/intents.
 - `worker_publisher`: SELECT curation/schedule/projection rows + narrow
-  projection UPDATE (payload/payload_digest/versioned fields) inside the
-  publish transaction; no user/grant/secret writes, no media writes.
+  projection INSERT/UPDATE (no DELETE) inside the publish transaction;
+  no user/grant/secret writes, no media writes.
 - `PUBLIC`: `REVOKE ALL` on every new table/function. New validator/guard
   functions: `REVOKE ALL FROM PUBLIC`, explicit EXECUTE only.
 
@@ -153,6 +159,12 @@ M04/Batch-2 paths are unchanged.
   curation/navigation (016) → preview/breaking (018) → emergency_controls →
   outbox → audit`, row locks in this order; schedule-claim before freeze
   check; `FOR UPDATE SKIP LOCKED` within order.
+- Authorization reuse (accepted): M07 publish/withdraw use the existing
+  `article.publish` / `article.withdraw` permissions (same trusted
+  actor set as M04). Public exposure is additionally gated by the v3-only
+  entry, fresh independent approval, live eligibility gates, and the
+  publish-time policy rescan — a separate `article.publish.public`
+  permission is NOT introduced in M07; revisit if roles diverge.
 
 ## 9. DTOs and canonical payload
 

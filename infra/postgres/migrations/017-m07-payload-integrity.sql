@@ -13,6 +13,12 @@ ALTER TABLE public_read.published_articles
 ALTER TABLE public_read.published_articles
   ADD COLUMN IF NOT EXISTS payload_policy_version text;
 
+-- Byte source of truth for the digest: jsonb key order is not preserved, so
+-- the service stores the exact canonical bytes it hashed. Verification
+-- re-hashes this column AND recomputes from live rows.
+ALTER TABLE public_read.published_articles
+  ADD COLUMN IF NOT EXISTS payload_canonical text;
+
 ALTER TABLE public_read.published_articles
   DROP CONSTRAINT IF EXISTS published_articles_payload_shape_chk;
 

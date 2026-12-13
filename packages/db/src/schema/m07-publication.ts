@@ -20,6 +20,7 @@ export const publishedArticles = projection.table("published_articles", {
   sealedDigest: text("sealed_digest").notNull(),
   payloadDigest: text("payload_digest"),
   payloadPolicyVersion: text("payload_policy_version"),
+  payloadCanonical: text("payload_canonical"),
   payload: jsonb("payload").notNull(),
   publishedAt: timestamp("published_at", { withTimezone: true })
     .notNull()
