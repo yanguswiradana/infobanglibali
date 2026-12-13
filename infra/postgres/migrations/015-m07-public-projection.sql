@@ -58,25 +58,31 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public_read, private_core
 AS $$
 DECLARE
-  live_row private_core.article_revisions%ROWTYPE;
+  -- Scalar bindings only: a %ROWTYPE reference would require USAGE on
+  -- private_core at CREATE time, which projection_owner must never have.
+  live_sealed_digest text;
+  live_article_id uuid;
+  live_integrity_version text;
+  live_sealed_at timestamptz;
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RETURN OLD;
   END IF;
-  SELECT * INTO live_row
-    FROM private_core.article_revisions
-   WHERE id = NEW.revision_id;
+  SELECT r.sealed_digest, r.article_id, r.integrity_version, r.sealed_at
+    INTO live_sealed_digest, live_article_id, live_integrity_version, live_sealed_at
+    FROM private_core.article_revisions r
+   WHERE r.id = NEW.revision_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Published revision % does not exist', NEW.revision_id
       USING ERRCODE = '23503';
   END IF;
-  IF live_row.integrity_version IS DISTINCT FROM 'v3'
-     OR live_row.sealed_at IS NULL THEN
+  IF live_integrity_version IS DISTINCT FROM 'v3'
+     OR live_sealed_at IS NULL THEN
     RAISE EXCEPTION 'Only sealed v3 revisions may enter the public projection'
       USING ERRCODE = '23514';
   END IF;
-  IF live_row.sealed_digest IS DISTINCT FROM NEW.sealed_digest
-     OR live_row.article_id IS DISTINCT FROM NEW.article_id THEN
+  IF live_sealed_digest IS DISTINCT FROM NEW.sealed_digest
+     OR live_article_id IS DISTINCT FROM NEW.article_id THEN
     RAISE EXCEPTION 'Projection binding must match the live sealed revision'
       USING ERRCODE = '23514';
   END IF;

@@ -60,6 +60,18 @@ const INVISIBLE_OR_BIDI =
 const UNSAFE_SCHEME = /(?:javascript|data|vbscript|file|blob)\s*:/i;
 
 /**
+ * Prose-safe subset for publish-time rescan of body text and risk flags:
+ * control characters and invisible/bidi code points only. Deliberately
+ * narrower than `isPlainMediaText` — bare words followed by a colon
+ * ("Data: …", "File: …") are ordinary prose and must never block
+ * publication (SEC-17). URL-shaped tokens are still screened separately
+ * via `hasOnlySafeEmbeddedUrls` on the same text.
+ */
+export function hasInvisibleOrBidi(text: string): boolean {
+  return hasDisallowedControlChars(text) || INVISIBLE_OR_BIDI.test(text);
+}
+
+/**
  * Media text is plain text only: no markup, no control/zero-width/bidi
  * characters and no executable URL schemes. Source notes are stored verbatim
  * as text and are never fetched by the server.

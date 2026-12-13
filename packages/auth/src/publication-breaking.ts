@@ -1,10 +1,11 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
-  articles,
   articleRevisions,
+  articles,
   outbox,
+  previewGrants,
   publicationBreaking,
   publishedArticles,
   publishedMedia,
@@ -309,6 +310,23 @@ export function createBreakingService(deps: BreakingServiceDeps) {
         .set({ withdrawnAt: now })
         .where(eq(publishedArticles.articleId, articleId))
         .returning({ withdrawnAt: publishedArticles.withdrawnAt });
+
+      // Purged articles must never be reachable by preview link either.
+      await tx
+        .update(previewGrants)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            isNull(previewGrants.revokedAt),
+            inArray(
+              previewGrants.revisionId,
+              tx
+                .select({ id: articleRevisions.id })
+                .from(articleRevisions)
+                .where(eq(articleRevisions.articleId, articleId)),
+            ),
+          ),
+        );
 
       const receipt = {
         purgedMedia: deletedMedia.length,

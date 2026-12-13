@@ -629,6 +629,15 @@ describe("M07 public publication core", () => {
       `m07pub-admin2-${TAG}@infobanglibali.test`,
       "M07 Admin Dua",
     );
+    // Section registry rows the publish path validates against (Lane B UI
+    // manages these in production; the test seeds one directly as the
+    // runtime writer role).
+    await cmsPool.query(
+      `INSERT INTO public_read.homepage_sections
+         (section_key, title, query_spec, manual_picks, version)
+       VALUES ('berita', 'Berita', '{}'::jsonb, '[]'::jsonb, 1)
+       ON CONFLICT (section_key) DO NOTHING`,
+    );
   }, 180_000);
 
   afterAll(async () => {
@@ -759,6 +768,18 @@ describe("M07 public publication core", () => {
         section: "berita",
       }),
     ).resolves.toBeUndefined();
+    // A repeated heal with the same key replays instead of writing again.
+    const healedAgain = await service.publishArticleToPublic(
+      publishIdentity(admin1Ctx),
+      setup.articleId,
+      {
+        revisionId: setup.v3RevisionId,
+        idempotencyKey: `m07-pub-${TAG}-heal`,
+        section: "berita",
+      },
+    );
+    expect(healedAgain.replay).toBe(true);
+    expect(healedAgain.payloadDigest).toBe(healed.payloadDigest);
   });
 
   it("requires fresh approval on the new v3 revision, then withdraws", async () => {

@@ -458,4 +458,34 @@ describe("M07 breaking journal and purge", () => {
       }),
     ).rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });
   });
+
+  it("revokes live preview grants when purging", async () => {
+    const seeded = await seedV3Published(`revoke-${TAG}`);
+    const tokenHash = createHash("sha256")
+      .update(`m07brk-token-${TAG}`)
+      .digest("hex");
+    await cmsPool.query(
+      `INSERT INTO private_core.preview_grants
+         (token_hash, revision_id, expires_at, created_by_user_id)
+       VALUES ($1, $2, now() + interval '10 minutes', $3)`,
+      [tokenHash, seeded.revisionId, adminUserId],
+    );
+    const service = createBreakingService({ db });
+    const declared = await service.declareBreaking(adminCtx, seeded.articleId, {
+      supersedesRevisionId: seeded.revisionId,
+      reason: "Penarikan darurat dengan tautan pratinjau aktif",
+    });
+    await service.executePurge(adminCtx, seeded.articleId, {
+      breakingId: declared.id,
+      idempotencyKey: `m07brk-revoke-${TAG}`,
+    });
+    const revoked = await withCoreOwner(migratorPool, async (client) => {
+      const result = await client.query<{ revoked_at: Date | null }>(
+        `SELECT revoked_at FROM private_core.preview_grants WHERE token_hash = $1`,
+        [tokenHash],
+      );
+      return result.rows[0]?.revoked_at ?? null;
+    });
+    expect(revoked).not.toBeNull();
+  });
 });

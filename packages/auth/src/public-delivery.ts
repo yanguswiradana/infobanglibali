@@ -72,6 +72,7 @@ interface PublishedArticleRow {
   payload: unknown;
   payload_digest: string | null;
   payload_policy_version: string | null;
+  payload_canonical: string | null;
   published_at: Date | string;
   withdrawn_at: Date | string | null;
 }
@@ -286,7 +287,8 @@ export async function resolvePublishedArticle(
 ): Promise<PublishedArticleDto | null> {
   const result = await executor.execute(sql`
     SELECT article_id, revision_id, revision_no, sealed_digest, payload,
-           payload_digest, payload_policy_version, published_at, withdrawn_at
+           payload_digest, payload_policy_version, payload_canonical,
+           published_at, withdrawn_at
       FROM public_read.published_articles
      WHERE article_id = ${articleId}::uuid
   `);
@@ -299,6 +301,16 @@ export async function resolvePublishedArticle(
   if (payload.article !== row.article_id) return null;
   if (payload.revision !== row.revision_id) return null;
   if (payload.sealedDigest !== row.sealed_digest) return null;
+  // SEC-16 at serve time: the stored canonical bytes must hash to the stored
+  // digest. A mismatch means out-of-band tamper — fail closed to 404 and let
+  // monitors/integrity jobs raise the incident.
+  if (typeof row.payload_canonical !== "string") return null;
+  if (
+    createHash("sha256").update(row.payload_canonical, "utf8").digest("hex") !==
+    row.payload_digest
+  ) {
+    return null;
+  }
 
   return {
     articleId: row.article_id,

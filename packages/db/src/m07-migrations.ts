@@ -160,6 +160,8 @@ export async function applyM07CurationMigration(
 
 /**
  * Applies 017 (payload integrity columns) forward-only, under lock 72819417.
+ * Verifies both columns exist afterwards (information_schema is visible to
+ * every role, unlike to_regclass on public_read for core_owner).
  */
 export async function applyM07PayloadIntegrityMigration(
   migratorPool: Pool,
@@ -169,7 +171,28 @@ export async function applyM07PayloadIntegrityMigration(
     migratorPool,
     72819417,
     readM07PayloadIntegrityMigrationSql(workspaceRoot),
-    async () => undefined,
+    async (client) => {
+      const columns = await client.query<{ name: string | null }>(
+        `SELECT column_name::text AS name FROM information_schema.columns
+          WHERE table_schema = 'public_read'
+            AND table_name = 'published_articles'
+            AND column_name IN ('payload_digest', 'payload_policy_version', 'payload_canonical')`,
+      );
+      const found = new Set(
+        columns.rows.map((row) => row.name).filter((name) => name !== null),
+      );
+      for (const required of [
+        "payload_digest",
+        "payload_policy_version",
+        "payload_canonical",
+      ]) {
+        if (!found.has(required)) {
+          throw new Error(
+            `017-m07-payload-integrity migration aborted: column ${required} is missing after DDL`,
+          );
+        }
+      }
+    },
   );
 }
 

@@ -172,6 +172,7 @@ export function validateNavigationTargetPath(input: string): string {
   if (
     !value.startsWith("/") ||
     value.startsWith("//") ||
+    value.indexOf("//", 1) !== -1 ||
     EXTERNAL_SCHEME_PATTERN.test(value) ||
     EXTERNAL_PROTOCOL_PATTERN.test(value) ||
     !INTERNAL_PATH_PATTERN.test(value)
@@ -441,6 +442,25 @@ export function createCurationService(deps: CurationServiceDeps) {
     );
   }
 
+  async function assertParentNotRedirect(
+    tx: Parameters<Parameters<CmsDatabase["transaction"]>[0]>[0],
+    parentId: string,
+  ): Promise<void> {
+    // One-hop rule: a redirect's target must be a terminal entry, never
+    // another redirect (chains would bypass the single-hop guarantee).
+    const parent = await tx.execute(
+      sql`SELECT kind FROM private_core.navigation_entries WHERE id = ${parentId}::uuid`,
+    );
+    const row = (parent.rows as unknown as Array<{ kind: string }>)[0];
+    if (row && row.kind === "redirect") {
+      throw new AuthHttpError(
+        422,
+        "INVALID_NAVIGATION_PARENT",
+        "Redirect entries cannot target another redirect.",
+      );
+    }
+  }
+
   async function createEntry(
     ctx: AuthenticatedContext,
     input: CreateNavigationEntryInput,
@@ -461,6 +481,9 @@ export function createCurationService(deps: CurationServiceDeps) {
     return deps.db.transaction(async (tx) => {
       if (parentId !== null) {
         await assertParentExists(tx, parentId);
+        if (kind === "redirect") {
+          await assertParentNotRedirect(tx, parentId);
+        }
       }
       const inserted = await tx.execute(sql`
         INSERT INTO private_core.navigation_entries
@@ -560,6 +583,37 @@ export function createCurationService(deps: CurationServiceDeps) {
         }
         if (nextParentId !== row.parent_id) {
           await assertParentExists(tx, nextParentId);
+          // Bounded ancestor walk: reject cycles (A→B→A) and pathological
+          // depth. Runs inside the entry's row lock scope.
+          let cursor: string | null = nextParentId;
+          const seen = new Set<string>([id]);
+          for (let depth = 0; depth < 32; depth += 1) {
+            if (cursor === null) break;
+            if (seen.has(cursor)) {
+              throw new AuthHttpError(
+                422,
+                "INVALID_NAVIGATION_PARENT",
+                "Navigation hierarchy must not contain cycles.",
+              );
+            }
+            seen.add(cursor);
+            const parent: { rows: unknown } = await tx.execute(
+              sql`SELECT parent_id FROM private_core.navigation_entries WHERE id = ${cursor}::uuid`,
+            );
+            const parentRows = parent.rows as unknown as Array<{
+              parent_id: string | null;
+            }>;
+            const parentRow = parentRows[0];
+            if (!parentRow) break;
+            cursor = parentRow.parent_id;
+            if (depth === 31) {
+              throw new AuthHttpError(
+                422,
+                "INVALID_NAVIGATION_PARENT",
+                "Navigation hierarchy is too deep.",
+              );
+            }
+          }
         }
       }
       if (row.kind === "redirect" && nextParentId === null) {
@@ -568,6 +622,9 @@ export function createCurationService(deps: CurationServiceDeps) {
           "INVALID_NAVIGATION_PARENT",
           "Redirect entries require a parent entry.",
         );
+      }
+      if (row.kind === "redirect" && nextParentId !== null) {
+        await assertParentNotRedirect(tx, nextParentId);
       }
       const nextLabel = label ?? row.label;
       const nextTargetPath = targetPath ?? row.target_path;

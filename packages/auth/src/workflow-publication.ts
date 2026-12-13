@@ -6,6 +6,7 @@ import {
   articleRevisions,
   articles,
   categories,
+  homepageSections,
   mediaAssets,
   mediaVariants,
   outbox,
@@ -29,7 +30,12 @@ import {
   type CanonicalDoc,
   type PublicPayloadTaxonomy,
 } from "@ibb/domain";
-import { canonicalDocSchema, isPlainMediaText } from "@ibb/validation";
+import {
+  canonicalDocSchema,
+  hasInvisibleOrBidi,
+  hasOnlySafeEmbeddedUrls,
+  isPlainMediaText,
+} from "@ibb/validation";
 import {
   requireSealedRevision,
   type SealedRevisionResult,
@@ -421,14 +427,35 @@ export function rescanPublicationPolicy(input: {
       break;
     }
   }
-  for (const text of [
-    ...collectTextRuns(doc),
-    ...input.texts,
-    ...input.riskFlags,
-  ]) {
-    if (!isPlainMediaText(text)) {
+  // Body text and risk flags use the prose-safe predicate (invisible/bidi
+  // only): bare "Word: …" prose must never block (SEC-17). Bare URLs inside
+  // prose are still screened. Short labeled fields (title/summary, term
+  // names, media text) keep the full media-grade predicate.
+  const bodyTexts = collectTextRuns(doc);
+  for (const text of bodyTexts) {
+    if (hasInvisibleOrBidi(text)) {
       blockers.push("POLICY_TEXT_BLOCKED");
       break;
+    }
+    if (!hasOnlySafeEmbeddedUrls(text)) {
+      blockers.push("POLICY_LINK_BLOCKED");
+      break;
+    }
+  }
+  if (blockers.length === 0) {
+    for (const flag of input.riskFlags) {
+      if (hasInvisibleOrBidi(flag)) {
+        blockers.push("POLICY_TEXT_BLOCKED");
+        break;
+      }
+    }
+  }
+  if (blockers.length === 0) {
+    for (const text of input.texts) {
+      if (!isPlainMediaText(text)) {
+        blockers.push("POLICY_TEXT_BLOCKED");
+        break;
+      }
     }
   }
   return [...new Set(blockers)];
@@ -639,6 +666,20 @@ export function createWorkflowPublicPublicationService(
           "Section must be a lowercase slug.",
         );
       }
+      if (section !== null) {
+        const [sectionRow] = await deps.db
+          .select({ sectionKey: homepageSections.sectionKey })
+          .from(homepageSections)
+          .where(eq(homepageSections.sectionKey, section))
+          .limit(1);
+        if (!sectionRow) {
+          throw new AuthHttpError(
+            422,
+            "UNKNOWN_SECTION",
+            "The homepage section is not registered.",
+          );
+        }
+      }
 
       const outcome: PublicPublishTxnOutcome = await deps.db.transaction(
         async (tx) => {
@@ -657,7 +698,10 @@ export function createWorkflowPublicPublicationService(
           }
           await assertLiveActor(tx, identity, article, "article.publish", now);
 
-          // Idempotency replay via the public outbox key (M04 events untouched).
+          // Idempotency replay via the namespaced public outbox key (M04 events
+          // untouched; a key used by any other event type is a conflict,
+          // mirroring the M04 route guard instead of failing later with a
+          // bare unique-violation 500).
           const [existingByKey] = await tx
             .select()
             .from(outbox)
@@ -665,8 +709,16 @@ export function createWorkflowPublicPublicationService(
             .limit(1);
           if (
             existingByKey &&
-            existingByKey.eventType === "article.public.published"
+            existingByKey.eventType !== "article.public.published"
           ) {
+            throw new AuthHttpError(
+              409,
+              "IDEMPOTENCY_CONFLICT",
+              "Idempotency-Key was already used for a different action.",
+            );
+          }
+          let execKey = idempotencyKey;
+          if (existingByKey) {
             const payload = existingByKey.payload as {
               articleId?: unknown;
               revisionId?: unknown;
@@ -688,9 +740,13 @@ export function createWorkflowPublicPublicationService(
               .from(publishedArticles)
               .where(eq(publishedArticles.articleId, articleId))
               .limit(1);
+            // A withdrawn projection is never replayed as published: fall
+            // through to a full publish. The outbox insert below uses a
+            // rotated key so the heal never collides with the original
+            // completion record (F1); repeating the same heal takes the
+            // replay branch because the row is healed by then.
             if (current?.withdrawnAt) {
-              // A withdrawn projection is never replayed as published:
-              // fall through to a full publish (heals the row below).
+              execKey = `${idempotencyKey}:republish`;
             } else {
               return {
                 replay: true as const,
@@ -882,7 +938,7 @@ export function createWorkflowPublicPublicationService(
               payloadDigest: live.payloadDigest,
               policyVersion: M07_POLICY_VERSION,
             },
-            idempotencyKey,
+            idempotencyKey: execKey,
           });
 
           await recordAuthAuditEvent(tx, {
@@ -974,6 +1030,19 @@ export function createWorkflowPublicPublicationService(
         }
         await assertLiveActor(tx, identity, article, "article.withdraw", now);
 
+        const [published] = await tx
+          .select({ articleId: publishedArticles.articleId })
+          .from(publishedArticles)
+          .where(eq(publishedArticles.articleId, articleId))
+          .limit(1);
+        if (!published) {
+          throw new AuthHttpError(
+            404,
+            "NOT_PUBLISHED",
+            "The article has no public projection to withdraw.",
+          );
+        }
+
         const [existingByKey] = await tx
           .select()
           .from(outbox)
@@ -981,8 +1050,15 @@ export function createWorkflowPublicPublicationService(
           .limit(1);
         if (
           existingByKey &&
-          existingByKey.eventType === "article.public.withdrawn"
+          existingByKey.eventType !== "article.public.withdrawn"
         ) {
+          throw new AuthHttpError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "Idempotency-Key was already used for a different action.",
+          );
+        }
+        if (existingByKey) {
           const payload = existingByKey.payload as {
             articleId?: unknown;
           };

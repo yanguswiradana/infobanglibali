@@ -46,9 +46,12 @@ M04/Batch-2 paths are unchanged.
 - `017-m07-payload-integrity.sql` — SEC-16 binding columns on the
   projection side: `payload_digest` (sha256 of the canonical public
   payload, stored at publish), `payload_policy_version` (anti-judol rule
-  version used at publish rescan). No new runtime writes beyond the
-  projection writer (cms_runtime/worker_publisher narrow UPDATE already
-  granted via the publish command interface).
+  version used at publish rescan), `payload_canonical` (byte source of
+  truth for the digest — jsonb key order is not preserved). Verification
+  is layered: the service binds and re-verifies (publish + schedule-claim
+  helper + serve-time canonical re-hash); the DB trigger enforces
+  digest-presence, binding match, and media binding validity. No new
+  runtime writes beyond the projection writer.
 - `018-m07-preview-breaking.sql` — `preview_grants` (single-use exhangeable
   token hash, revision binding, expiry ≤15 min, revocation on
   withdraw/supersede) + breaking/rollback journal
@@ -83,12 +86,15 @@ M04/Batch-2 paths are unchanged.
 - The canonical public payload is built by a single pure builder
   (`@ibb/domain`,unit-tested): exact served fields — title, summary, content
   blocks, resolved media refs (asset/version/variant/checksum only; never
-  storage keys), taxonomy slugs, embargo/published timestamps, section
-  binding. `payload_digest = sha256(canonicalJson(payload))`, stored at
-  publish and independently re-verified at (a) schedule claim, (b) publish
-  execute, (c) projection write — each recomputed from LIVE rows, never
-  trusted from input. Independent of `sealed_digest` (different input,
-  different purpose).
+  storage keys), taxonomy slugs, embargo, section binding. Transport metadata
+  (`publishedAt`) is OUTSIDE the digest so schedule-claim and republish
+  re-verification are byte-identical. Keys are code-unit ordered and the
+  bytes NFC-normalized (locale-independent). `payload_digest =
+  sha256(canonicalPublicPayloadJson(payload))`, stored at publish and
+  independently re-verified at (a) schedule claim, (b) publish execute,
+  (c) projection write, (d) serve time (canonical column re-hash) — each
+  recomputed from LIVE rows, never trusted from input. Independent of
+  `sealed_digest` (different input, different purpose).
 - Payload-only tamper (direct projection edit, out-of-band media/term
   change) fails closed: digest mismatch → publish/schedule blocked,
   `projection.integrity` audit + `integrity.gate` outbox event with
@@ -96,11 +102,14 @@ M04/Batch-2 paths are unchanged.
   dump), incident pointer for responders. No silent repair.
 - Anti-judol rescan at publish uses the CURRENT policy version and stamps
   `payload_policy_version`: re-run `canonicalDocSchema`,
-  `isAllowedArticleUrl` on every link, `isSafePlainText` on all
-  text/metadata, hidden-text and link-pattern checks, and
-  suspicious-change-vs-sealed-manifest comparison. Blockers quarantine the
-  revision for reviewers (`CLASSIFICATION`/policy blocker codes); keyword
-  alone never blocks (SEC-17; existing suites must stay green).
+  `isAllowedArticleUrl` on every link, media-grade text checks
+  (`hasInvisibleOrBidi` for body text + riskFlags — a bare "Data: …" must
+  never block; full `isPlainMediaText` for titles/metadata/media text),
+  `hasOnlySafeEmbeddedUrls` on body text, hidden-text and link-pattern
+  checks, and suspicious-change-vs-sealed-manifest comparison. Blockers
+  quarantine the revision for reviewers (`CLASSIFICATION`/policy blocker
+  codes); keyword alone never blocks (SEC-17; existing suites must stay
+  green).
 
 ## 5. Projection isolation (Amendment 2)
 
@@ -123,10 +132,17 @@ M04/Batch-2 paths are unchanged.
   server-side from `published_media`; no `quarantine_key`, no originals, no
   direct bucket access. `attachment`, `nosniff`, MIME allowlist (preview
   header policy reused).
+- Media bindings are article-scoped with live checksum match (trigger
+  enforced); per-revision exactness is enforced upstream by the approval
+  gate, the media/taxonomy gates, and the sealed manifest comparison at
+  publish time — the projection never binds an unapproved revision.
 - Variant immutability (011) and the v3 seal stay the binding root: a
   rights/term drift after publish is a gate/integrity failure, not a silent
   swap. R2 remains unauthorized for live traffic (S3Mock only); promotion
-  wiring stays behind explicit stubs, never live paths.
+  wiring stays behind explicit stubs, never live paths. CDN delivery is out
+  of scope: no purge/invalidation hook exists yet, so a CDN MUST NOT sit in
+  front of the gateway before a purge path lands (accepted residual risk,
+  pre-launch blocker).
 
 ## 7. Privileges (least privilege, 015–018)
 

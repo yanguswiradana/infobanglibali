@@ -202,14 +202,15 @@ async function seedArticle(options: SeedOptions = {}): Promise<SeededArticle> {
   await cmsPool.query(
     `INSERT INTO public_read.published_articles
        (article_id, revision_id, revision_no, sealed_digest, payload,
-        payload_digest, payload_policy_version, published_at, withdrawn_at)
-     VALUES ($1, $2, 1, $3, $4::jsonb, $5, 'm07-policy/1', $6, $7)`,
+        payload_digest, payload_policy_version, payload_canonical, published_at, withdrawn_at)
+     VALUES ($1, $2, 1, $3, $4::jsonb, $5, 'm07-policy/1', $6, $7, $8)`,
     [
       core.articleId,
       core.revisionId,
       sealedDigest,
       JSON.stringify(payload),
       payloadDigest,
+      canonicalPublicPayloadJson(input),
       publishedAt,
       options.withdrawn ? new Date().toISOString() : null,
     ],
