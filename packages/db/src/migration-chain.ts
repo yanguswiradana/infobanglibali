@@ -21,6 +21,12 @@ import {
   applyM06TaxonomyMigration,
 } from "./m06-migrations.js";
 import { applyM06SealMigration } from "./m06-seal-migration.js";
+import {
+  applyM07CurationMigration,
+  applyM07PayloadIntegrityMigration,
+  applyM07PreviewBreakingMigration,
+  applyM07ProjectionMigration,
+} from "./m07-migrations.js";
 
 export interface MigrationChainOptions {
   workspaceRoot?: string;
@@ -32,7 +38,7 @@ export interface MigrationChainOptions {
 }
 
 /**
- * Supported migration command: applies the complete 002–014 chain
+ * Supported migration command: applies the complete 002–018 chain
  * forward-only in dependency order (001 is container init).
  *
  * Every step is rerun-safe on populated data: the DDL scripts are written
@@ -68,4 +74,8 @@ export async function applyMigrationsToLatest(
   await applyM06TaxonomyMigration(migratorPool, workspaceRoot);
   await applyM06ClassificationMigration(migratorPool, workspaceRoot);
   await applyM06SealMigration(migratorPool, { workspaceRoot });
+  await applyM07ProjectionMigration(migratorPool, workspaceRoot);
+  await applyM07CurationMigration(migratorPool, workspaceRoot);
+  await applyM07PayloadIntegrityMigration(migratorPool, workspaceRoot);
+  await applyM07PreviewBreakingMigration(migratorPool, workspaceRoot);
 }

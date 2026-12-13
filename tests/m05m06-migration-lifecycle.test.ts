@@ -552,6 +552,16 @@ describe("M05/M06 migration lifecycle safety gate", () => {
           private_core.role_grants,
           private_core.users
         RESTART IDENTITY CASCADE`);
+      // M07 public projection lives in public_read (projection_owner);
+      // core_owner cannot even see those relations.
+      await client.query("RESET ROLE");
+      await client.query("SET ROLE projection_owner");
+      await client.query(`
+        TRUNCATE TABLE
+          public_read.published_media,
+          public_read.published_articles,
+          public_read.homepage_sections
+        RESTART IDENTITY CASCADE`);
       await client.query("RESET ROLE");
       await client.query("SET ROLE audit_owner");
       await client.query("TRUNCATE TABLE audit.audit_events RESTART IDENTITY");
