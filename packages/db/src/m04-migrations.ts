@@ -133,16 +133,32 @@ export async function applyM04SealMigration(
     await client.query("SELECT pg_advisory_lock(72819405)");
     await client.query("SET ROLE core_owner");
 
-    // Data-based version gate: only v1/v2 rows can satisfy the v2-only shape.
-    // Detection runs inside the same lock so a concurrent applier cannot
-    // interleave between the check and the skip.
-    const superseded = await client.query<{ present: boolean }>(
+    // Data-based version gate: 005's v2-only shape cannot hold rows newer
+    // than v2, so when such rows exist the DDL is skipped. Detection runs
+    // inside the same lock so a concurrent applier cannot interleave between
+    // the check and the skip. The column probe comes first: callers such as
+    // m04-00-seal apply 003 without 005, so the seal column may not exist yet
+    // (a direct WHERE on it would raise undefined-column). Absent column
+    // means 005 never ran here, so the full DDL path below applies.
+    const hasSealColumn = await client.query<{ present: boolean }>(
       `SELECT EXISTS(
-         SELECT 1 FROM private_core.article_revisions
-         WHERE integrity_version NOT IN ('v1', 'v2')
+         SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'private_core'
+           AND table_name = 'article_revisions'
+           AND column_name = 'integrity_version'
        ) AS present`,
     );
-    if (superseded.rows[0]?.present === true) {
+    let skipDdl = false;
+    if (hasSealColumn.rows[0]?.present === true) {
+      const newer = await client.query<{ present: boolean }>(
+        `SELECT EXISTS(
+           SELECT 1 FROM private_core.article_revisions
+           WHERE integrity_version NOT IN ('v1', 'v2')
+         ) AS present`,
+      );
+      skipDdl = newer.rows[0]?.present === true;
+    }
+    if (skipDdl) {
       // Re-assert 005-owned field privileges verbatim
       // (005-m04-seal-and-ancestry.sql §7, lines 319-336): 003's rerun revokes
       // table-level UPDATE on article_revisions, which also drops these
