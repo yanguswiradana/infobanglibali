@@ -215,7 +215,10 @@ sha256(canonicalPublicPayloadJson(payload))`, stored at publish and
   `publicDb`/`publicPool` (portal_reader) for the unauthenticated public
   routes; the feed route additionally uses `db` for exactly one narrow
   private lookup (curation queue mode — mode string only, queue content
-  never leaves the resolver).
+  never leaves the resolver). Operators must set
+  `PORTAL_READER_DATABASE_URL` wherever `CMS_RUNTIME_DATABASE_URL` is set
+  (local `.env.local` generates both; E2E harnesses pass both); boot fails
+  closed with `PUBLIC_READ_NOT_CONFIGURED` otherwise.
 
 ## 8. Publication gates (M07 wiring)
 
