@@ -112,6 +112,14 @@ export async function applyM04AssignmentsReviewsMigration(
  *
  * The pre-migration verification runs in the same REPEATABLE READ transaction
  * as the DDL: no legacy row is sealed unless the Node verifier accepted it.
+ *
+ * Version-aware rerun: 005's integrity shape only knows v1/v2. Re-applying
+ * the v2-only shape over populated v3 rows would fail the ADD CONSTRAINT, so
+ * when rows newer than v2 exist the DDL is skipped. The skip path still
+ * re-asserts 005-owned column grants verbatim (005 §7): 003's rerun revokes
+ * table-level UPDATE on article_revisions, which also drops these column
+ * grants, and the seal writer needs them back. No SQL is rewritten, no data
+ * is touched, and nothing of 014's supersession is disturbed.
  */
 export async function applyM04SealMigration(
   migratorPool: Pool,
@@ -124,6 +132,42 @@ export async function applyM04SealMigration(
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     await client.query("SELECT pg_advisory_lock(72819405)");
     await client.query("SET ROLE core_owner");
+
+    // Data-based version gate: only v1/v2 rows can satisfy the v2-only shape.
+    // Detection runs inside the same lock so a concurrent applier cannot
+    // interleave between the check and the skip.
+    const superseded = await client.query<{ present: boolean }>(
+      `SELECT EXISTS(
+         SELECT 1 FROM private_core.article_revisions
+         WHERE integrity_version NOT IN ('v1', 'v2')
+       ) AS present`,
+    );
+    if (superseded.rows[0]?.present === true) {
+      // Re-assert 005-owned field privileges verbatim
+      // (005-m04-seal-and-ancestry.sql §7, lines 319-336): 003's rerun revokes
+      // table-level UPDATE on article_revisions, which also drops these
+      // column-scoped seal grants. The statements are idempotent and touch
+      // only the four seal columns, never 014's manifest columns.
+      await client.query(
+        `REVOKE UPDATE (
+           integrity_version,
+           sealed_at,
+           sealed_digest,
+           attribution_manifest
+         ) ON private_core.article_revisions FROM cms_runtime`,
+      );
+      await client.query(
+        `GRANT UPDATE (
+           integrity_version,
+           sealed_at,
+           sealed_digest,
+           attribution_manifest
+         ) ON private_core.article_revisions TO cms_runtime`,
+      );
+      await client.query("COMMIT");
+      committed = true;
+      return;
+    }
 
     const rows = await client.query<M04SealRevisionRow>(
       REVISION_VERIFICATION_SQL,

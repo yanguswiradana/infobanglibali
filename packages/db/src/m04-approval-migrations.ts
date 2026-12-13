@@ -23,6 +23,13 @@ export function readM04ApprovalMigrationSql(
  * transaction. 007 still DDL-creates its legacy article-wide UNIQUE index, so
  * without this composition a later re-apply of 007 would re-arm the constraint
  * that blocks the same Admin from approving a later revision.
+ *
+ * Version-aware rerun: re-creating the legacy article/stage/approver UNIQUE
+ * over repeat approvals (the same Admin approving several revisions of one
+ * article, valid since 010) would fail the ADD with a duplicate key. When
+ * such rows exist the 007 DDL is skipped and only the idempotent 010 delta
+ * (with its both-sign verification) runs, plus 007-owned privilege
+ * re-assertion. No SQL is rewritten and no data is touched.
  */
 export async function applyM04ApprovalMigration(
   migratorPool: Pool,
@@ -36,7 +43,38 @@ export async function applyM04ApprovalMigration(
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_lock(72819407)");
-    await client.query(sqlText);
+    await client.query("SET ROLE core_owner");
+    // Data-based version gate: the legacy UNIQUE cannot coexist with repeat
+    // approvals. Detection runs inside the same lock so a concurrent applier
+    // cannot interleave between the check and the skip. CASE short-circuits,
+    // so a database where 007 never ran (no approvals table yet) takes the
+    // full path instead of erroring.
+    const superseded = await client.query<{ present: boolean }>(
+      `SELECT CASE
+         WHEN to_regclass('private_core.approvals') IS NULL THEN false
+         ELSE EXISTS(
+           SELECT 1 FROM private_core.approvals
+           GROUP BY article_id, stage, approver_user_id
+           HAVING COUNT(*) > 1
+         )
+       END AS present`,
+    );
+    if (superseded.rows[0]?.present !== true) {
+      await client.query(sqlText);
+    } else {
+      // Re-assert 007-owned privileges verbatim
+      // (007-m04-approvals.sql:169-171) so the skipped DDL leaves exactly the
+      // state a full application would. Idempotent and scoped to approvals.
+      await client.query(
+        `REVOKE ALL ON TABLE private_core.approvals FROM PUBLIC`,
+      );
+      await client.query(
+        `GRANT SELECT, INSERT ON TABLE private_core.approvals TO cms_runtime`,
+      );
+      await client.query(
+        `REVOKE UPDATE, DELETE ON TABLE private_core.approvals FROM cms_runtime`,
+      );
+    }
     await client.query(uniquenessSqlText);
     await client.query("COMMIT");
     committed = true;

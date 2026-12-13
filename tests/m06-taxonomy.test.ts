@@ -2,16 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  applyM01AuthMigration,
-  applyM03ArticleMigration,
-  applyM03IntegrityMigration,
-  applyM04ApprovalMigration,
-  applyM04AssignmentsReviewsMigration,
-  applyM04PublicationMigration,
-  applyM04SchedulesFreezeMigration,
-  applyM04SealMigration,
-  applyM06ClassificationMigration,
-  applyM06TaxonomyMigration,
+  applyMigrationsToLatest,
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
@@ -214,8 +205,9 @@ async function createArticleRevision(input: {
     const articleId = article.rows[0]!.id;
     const revision = await client.query<{ id: string }>(
       `INSERT INTO private_core.article_revisions
-         (article_id, revision_no, schema_version, content, title, content_hash, creator_user_id)
-       VALUES ($1, 1, 'cms-blocks/1', '{"version":1,"blocks":[]}'::jsonb, $2, $3, $4)
+         (article_id, revision_no, schema_version, content, title, content_hash, creator_user_id,
+          integrity_version)
+       VALUES ($1, 1, 'cms-blocks/1', '{"version":1,"blocks":[]}'::jsonb, $2, $3, $4, 'v2')
        RETURNING id`,
       [articleId, `Artikel ${input.slug}`, "a".repeat(64), input.ownerUserId],
     );
@@ -294,79 +286,12 @@ describe("M06 taxonomy and classification", () => {
       );
     }
     migratorPool = new Pool({ connectionString: migratorUrl, max: 6 });
-    // Pre-migration truncate: earlier Batch 2 suites in the shared disposable
-    // DB leave sealed v3 rows behind, and re-applying 005 (v2-only shape
-    // check) over them fails. Guarded by to_regclass so a fresh database is
-    // a no-op. Mirrors tests/m05m06-v3-lineage.test.ts.
-    await withCoreOwner(async (client) => {
-      await client.query(`
-        DO $$
-        DECLARE target text;
-        BEGIN
-          FOREACH target IN ARRAY ARRAY[
-            'private_core.taxonomy_merge_proposals',
-            'private_core.redirects',
-            'private_core.tag_aliases',
-            'private_core.revision_tags',
-            'private_core.revision_regions',
-            'private_core.revision_categories',
-            'private_core.tags',
-            'private_core.regions',
-            'private_core.categories',
-            'private_core.media_processing_jobs',
-            'private_core.revision_media',
-            'private_core.media_variants',
-            'private_core.media_upload_intents',
-            'private_core.media_assets',
-            'private_core.assignments',
-            'private_core.reviews',
-            'private_core.approvals',
-            'private_core.publication_schedules',
-            'private_core.publication_events',
-            'private_core.corrections',
-            'private_core.withdrawals',
-            'private_core.synthetic_projection',
-            'private_core.outbox',
-            'private_core.emergency_controls',
-            'private_core.emergency_unfreeze_approvals',
-            'private_core.revision_authors',
-            'private_core.revision_contributors',
-            'private_core.revision_workflow',
-            'private_core.article_revisions',
-            'private_core.articles',
-            'private_core.editorial_profiles',
-            'private_core.authorization_changes',
-            'private_core.user_invitations',
-            'private_core.sessions',
-            'private_core.auth_two_factors',
-            'private_core.auth_accounts',
-            'private_core.auth_verifications',
-            'private_core.auth_rate_limits',
-            'private_core.system_initialization_state',
-            'private_core.role_grants',
-            'private_core.users'
-          ]
-          LOOP
-            IF to_regclass(target) IS NOT NULL THEN
-              EXECUTE format('TRUNCATE TABLE %s RESTART IDENTITY CASCADE', target);
-            END IF;
-          END LOOP;
-        END
-        $$;
-      `);
-    });
-    await applyM01AuthMigration(migratorPool);
-    await applyM03ArticleMigration(migratorPool);
-    await applyM03IntegrityMigration(migratorPool);
-    await applyM04SealMigration(migratorPool, {
+    // Supported migration command: full 002–014 chain, order-complete on any
+    // shared-DB state (fresh, M04-only, or populated Batch 2). Ends on the
+    // v3-aware function/shape, so raw v2 inserts and seals below are valid.
+    await applyMigrationsToLatest(migratorPool, {
       verifyRevision: verifyArticleRevisionIntegrity,
     });
-    await applyM04AssignmentsReviewsMigration(migratorPool);
-    await applyM04ApprovalMigration(migratorPool);
-    await applyM04SchedulesFreezeMigration(migratorPool);
-    await applyM04PublicationMigration(migratorPool);
-    await applyM06TaxonomyMigration(migratorPool);
-    await applyM06ClassificationMigration(migratorPool);
     await resetTables();
 
     const pair = createServerDatabasePool(cmsUrl);
