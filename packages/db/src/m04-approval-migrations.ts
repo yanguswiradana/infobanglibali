@@ -46,20 +46,25 @@ export async function applyM04ApprovalMigration(
     await client.query("SET ROLE core_owner");
     // Data-based version gate: the legacy UNIQUE cannot coexist with repeat
     // approvals. Detection runs inside the same lock so a concurrent applier
-    // cannot interleave between the check and the skip. CASE short-circuits,
-    // so a database where 007 never ran (no approvals table yet) takes the
+    // cannot interleave between the check and the skip. Two steps because the
+    // parser resolves every table in the statement: on a database where 007
+    // never ran there is no approvals table yet, and that state must take the
     // full path instead of erroring.
-    const superseded = await client.query<{ present: boolean }>(
-      `SELECT CASE
-         WHEN to_regclass('private_core.approvals') IS NULL THEN false
-         ELSE EXISTS(
+    let skipDdl = false;
+    const table = await client.query<{ exists: boolean }>(
+      `SELECT to_regclass('private_core.approvals') IS NOT NULL AS exists`,
+    );
+    if (table.rows[0]?.exists === true) {
+      const violators = await client.query<{ present: boolean }>(
+        `SELECT EXISTS(
            SELECT 1 FROM private_core.approvals
            GROUP BY article_id, stage, approver_user_id
            HAVING COUNT(*) > 1
-         )
-       END AS present`,
-    );
-    if (superseded.rows[0]?.present !== true) {
+         ) AS present`,
+      );
+      skipDdl = violators.rows[0]?.present === true;
+    }
+    if (!skipDdl) {
       await client.query(sqlText);
     } else {
       // Re-assert 007-owned privileges verbatim
