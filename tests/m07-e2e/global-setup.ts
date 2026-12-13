@@ -282,6 +282,14 @@ async function seed(adminUrl: string): Promise<{
       userIds[actor] = userId;
       grantIds[actor] = grantId;
     }
+    // M07 public publish validates the section against the registry (F5), so
+    // the synthetic layout section used by the browser matrix must exist.
+    await client.query(
+      `INSERT INTO public_read.homepage_sections
+         (section_key, title, query_spec, manual_picks, version)
+       VALUES ('beranda-utama', 'Beranda Utama', '{}'::jsonb, '[]'::jsonb, 1)
+       ON CONFLICT (section_key) DO NOTHING`,
+    );
   } finally {
     await client.end();
   }

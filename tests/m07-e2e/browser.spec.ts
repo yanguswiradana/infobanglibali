@@ -326,8 +326,10 @@ test.describe("M07 publication & layout browser matrix", () => {
       article.id,
       saved.id,
     );
-    expect(legacy.status()).toBe(409);
-    expect(await bodyText(legacy)).toContain("LEGACY_REVISION_INELIGIBLE");
+    // The M04 v1/v2 defer path is untouched by M07: a sealed v2 revision still
+    // publishes through the legacy route. The v3-only gate lives on the M07
+    // public route, which must reject this revision below.
+    expect([200, 201]).toContain(legacy.status());
 
     const activation = await publishToPublic(admin1.page.request, article.id, {
       revisionId: saved.id,
@@ -338,6 +340,11 @@ test.describe("M07 publication & layout browser matrix", () => {
       expect(await bodyText(activation)).toContain(
         "LEGACY_REVISION_INELIGIBLE",
       );
+      // The legacy M04 publication must not leak into the M07 public seam.
+      const publicRead = await admin1.page.request.get(
+        `/api/v1/public/articles/${article.id}`,
+      );
+      expect(publicRead.status()).toBe(404);
     } else {
       expect(HEAL_STATUSES).toContain(activationStatus);
     }

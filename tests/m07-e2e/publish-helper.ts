@@ -356,7 +356,7 @@ export async function approveRevision(
   }
 }
 
-/** Existing M04 publication entry point (v3-only since Amendment 1). */
+/** Existing M04 publication entry point (v1/v2 defer path untouched by M07). */
 export async function publishLegacy(
   request: APIRequestContext,
   articleId: string,
