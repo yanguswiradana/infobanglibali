@@ -515,66 +515,6 @@ describe("M05/M06 sticky v3 lineage against PostgreSQL", () => {
     }
     process.env.CMS_AUTH_SECRET = testSecret;
     migratorPool = new Pool({ connectionString: migratorUrl, max: 4 });
-    // Pre-migration truncate: this suite leaves sealed v3 rows behind, and
-    // re-applying 005 (v2-only shape check) over them would fail. Guarded by
-    // to_regclass so the first run on a fresh database is a no-op.
-    await withCoreOwner(async (client) => {
-      await client.query(`
-        DO $$
-        DECLARE target text;
-        BEGIN
-          FOREACH target IN ARRAY ARRAY[
-            'private_core.taxonomy_merge_proposals',
-            'private_core.redirects',
-            'private_core.tag_aliases',
-            'private_core.revision_tags',
-            'private_core.revision_regions',
-            'private_core.revision_categories',
-            'private_core.tags',
-            'private_core.regions',
-            'private_core.categories',
-            'private_core.media_processing_jobs',
-            'private_core.revision_media',
-            'private_core.media_variants',
-            'private_core.media_upload_intents',
-            'private_core.media_assets',
-            'private_core.assignments',
-            'private_core.reviews',
-            'private_core.approvals',
-            'private_core.publication_schedules',
-            'private_core.publication_events',
-            'private_core.corrections',
-            'private_core.withdrawals',
-            'private_core.synthetic_projection',
-            'private_core.outbox',
-            'private_core.emergency_controls',
-            'private_core.emergency_unfreeze_approvals',
-            'private_core.revision_authors',
-            'private_core.revision_contributors',
-            'private_core.revision_workflow',
-            'private_core.article_revisions',
-            'private_core.articles',
-            'private_core.editorial_profiles',
-            'private_core.authorization_changes',
-            'private_core.user_invitations',
-            'private_core.sessions',
-            'private_core.auth_two_factors',
-            'private_core.auth_accounts',
-            'private_core.auth_verifications',
-            'private_core.auth_rate_limits',
-            'private_core.system_initialization_state',
-            'private_core.role_grants',
-            'private_core.users'
-          ]
-          LOOP
-            IF to_regclass(target) IS NOT NULL THEN
-              EXECUTE format('TRUNCATE TABLE %s RESTART IDENTITY CASCADE', target);
-            END IF;
-          END LOOP;
-        END
-        $$;
-      `);
-    });
     await applyM01AuthMigration(migratorPool);
     await applyM03ArticleMigration(migratorPool);
     await applyM03IntegrityMigration(migratorPool);
