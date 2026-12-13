@@ -39,9 +39,7 @@ export const publishedMedia = projection.table(
     credit: text("credit").notNull(),
     altText: text("alt_text").notNull(),
   },
-  (table) => [
-    index("published_media_article_idx").on(table.articleId),
-  ],
+  (table) => [index("published_media_article_idx").on(table.articleId)],
 );
 
 export const homepageSections = projection.table("homepage_sections", {
@@ -76,9 +74,7 @@ export const navigationEntries = core.table(
     position: integer("position").notNull().default(0),
     version: integer("version").notNull().default(1),
   },
-  (table) => [
-    index("navigation_entries_parent_idx").on(table.parentId),
-  ],
+  (table) => [index("navigation_entries_parent_idx").on(table.parentId)],
 );
 
 export const previewGrants = core.table("preview_grants", {

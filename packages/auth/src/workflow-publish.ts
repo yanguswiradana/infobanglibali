@@ -213,7 +213,7 @@ type PublishOutcome =
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,200}$/;
 
-function assertIdempotencyKey(key: string): string {
+export function assertIdempotencyKey(key: string): string {
   const trimmed = key.trim();
   if (!IDEMPOTENCY_KEY_PATTERN.test(trimmed)) {
     throw new AuthHttpError(
@@ -230,14 +230,14 @@ function assertIdempotencyKey(key: string): string {
  * articles; other types may publish without one. The taxonomy gate
  * enforces this; the M07 terminal block stays in force regardless.
  */
-const primaryRegionRule = {
+export const primaryRegionRule = {
   primaryRegionRequired: (input: GatesPublicationGateInput): boolean => {
     const revision = input.revision as { articleType?: unknown } | null;
     return revision?.articleType === "news";
   },
 };
 
-function gateError(
+export function gateError(
   code: string,
   blockers: readonly string[],
   message: string,
@@ -272,7 +272,7 @@ function defaultProjectionPayload(input: ProjectionPayloadInput): unknown {
   };
 }
 
-async function assertLiveActor(
+export async function assertLiveActor(
   tx: Tx,
   identity: PublishIdentity,
   article: { id: string; ownerUserId: string; deskScopeKey: string },
