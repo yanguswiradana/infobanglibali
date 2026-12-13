@@ -3,18 +3,21 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
-  articleRevisions,
   articles,
+  articleRevisions,
   categories,
+  editorialProfiles,
   homepageSections,
   mediaAssets,
   mediaVariants,
+  navigationEntries,
   outbox,
   previewGrants,
   publishedArticles,
   publishedMedia,
   recordAuthAuditEvent,
   regions,
+  revisionAuthors,
   revisionCategories,
   revisionMedia,
   revisionRegions,
@@ -23,11 +26,13 @@ import {
   type CmsDatabase,
 } from "@ibb/db";
 import {
+  canonicalNavigationSnapshotJson,
   canonicalPublicPayloadJson,
   isAllowedArticleUrl,
   type ArticleType,
   type CanonicalBlock,
   type CanonicalDoc,
+  type PublicPayloadAuthor,
   type PublicPayloadTaxonomy,
 } from "@ibb/domain";
 import {
@@ -489,9 +494,68 @@ export async function buildLivePublicPayload(
   if (!revision) {
     throw new AuthHttpError(404, "NOT_FOUND", "Revision is not available.");
   }
+  const [article] = await tx
+    .select({ slug: articles.slug })
+    .from(articles)
+    .where(eq(articles.id, revision.articleId))
+    .limit(1);
+  if (!article) {
+    throw new AuthHttpError(404, "NOT_FOUND", "Article is not available.");
+  }
   const media = await loadLiveMedia(tx, sealed.revisionId);
   const terms = await loadLiveTaxonomy(sealed.revisionId, tx);
   const taxonomy = toPublicTaxonomy(terms);
+  // Ordered public author attribution: profile public names only, never
+  // private contributor identities. Ordering is semantic (author_order).
+  const authorRows = await tx
+    .select({
+      name: editorialProfiles.publicName,
+      slug: editorialProfiles.slug,
+      position: editorialProfiles.position,
+    })
+    .from(revisionAuthors)
+    .innerJoin(
+      editorialProfiles,
+      eq(revisionAuthors.profileId, editorialProfiles.id),
+    )
+    .where(eq(revisionAuthors.revisionId, sealed.revisionId))
+    .orderBy(revisionAuthors.authorOrder);
+  const authors: PublicPayloadAuthor[] = authorRows.map((entry) => ({
+    name: entry.name,
+    slug: entry.slug,
+    position: entry.position,
+  }));
+  // Approved layout binding: the registry row version at publish time.
+  let sectionVersion: number | null = null;
+  if (input.section !== null) {
+    const [sectionRow] = await tx
+      .select({ version: homepageSections.version })
+      .from(homepageSections)
+      .where(eq(homepageSections.sectionKey, input.section))
+      .limit(1);
+    if (!sectionRow) {
+      throw new AuthHttpError(
+        422,
+        "UNKNOWN_SECTION",
+        "The homepage section is not registered.",
+      );
+    }
+    sectionVersion = sectionRow.version;
+  }
+  // Approved navigation binding: digest of the canonical snapshot. A later
+  // navigation change invalidates stale claims (fail closed) instead of
+  // silently altering delivery; a fresh publish re-binds.
+  const navRows = await tx
+    .select({
+      id: navigationEntries.id,
+      kind: navigationEntries.kind,
+      label: navigationEntries.label,
+      targetPath: navigationEntries.targetPath,
+      position: navigationEntries.position,
+    })
+    .from(navigationEntries)
+    .orderBy(navigationEntries.position, navigationEntries.id);
+  const navigationDigest = sha256Hex(canonicalNavigationSnapshotJson(navRows));
   const riskFlags = Array.isArray(revision.riskFlags)
     ? revision.riskFlags.filter(
         (flag): flag is string => typeof flag === "string",
@@ -504,8 +568,12 @@ export async function buildLivePublicPayload(
     sealedDigest: sealed.digest,
     title: revision.title,
     summary: revision.summary,
+    seoTitle: revision.seoTitle,
+    seoDescription: revision.seoDescription,
+    slug: article.slug,
     content: revision.content as unknown as CanonicalDoc,
     articleType: revision.articleType as ArticleType,
+    authors,
     riskFlags,
     embargoAt:
       revision.embargoAt instanceof Date
@@ -522,6 +590,8 @@ export async function buildLivePublicPayload(
     })),
     taxonomy,
     section: input.section,
+    sectionVersion,
+    navigationDigest,
   });
   return {
     payloadJson,
@@ -848,6 +918,8 @@ export function createWorkflowPublicPublicationService(
             texts: [
               revision.title,
               revision.summary,
+              revision.seoTitle,
+              revision.seoDescription,
               ...liveTerms.map((entry) => entry.name),
               ...liveMedia.flatMap((entry) => [
                 entry.license,

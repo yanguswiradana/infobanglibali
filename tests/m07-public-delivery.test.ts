@@ -15,6 +15,7 @@ import {
 import { verifyArticleRevisionIntegrity } from "../packages/auth/src/service.js";
 import {
   buildCanonicalPublicPayload,
+  canonicalNavigationSnapshotJson,
   canonicalPublicPayloadJson,
   type CanonicalPublicPayloadInput,
 } from "../packages/domain/src/public-payload.js";
@@ -76,6 +77,7 @@ interface SeededArticle {
   articleId: string;
   revisionId: string;
   sealedDigest: string;
+  slug: string;
   assetId: string;
   variantId: string;
   checksum: string;
@@ -124,12 +126,13 @@ async function seedArticle(options: SeedOptions = {}): Promise<SeededArticle> {
       ],
     );
 
-    const article = await client.query<{ id: string }>(
+    const article = await client.query<{ id: string; slug: string }>(
       `INSERT INTO private_core.articles (slug, owner_user_id, desk_scope_key)
-       VALUES ($1, $2, 'desk:bangli') RETURNING id`,
+       VALUES ($1, $2, 'desk:bangli') RETURNING id, slug`,
       [`m07-delivery-${TAG}-${randomUUID().slice(0, 8)}`, ownerUserId],
     );
     const articleId = article.rows[0]!.id;
+    const articleSlug = article.rows[0]!.slug;
     const revision = await client.query<{ id: string }>(
       `INSERT INTO private_core.article_revisions
          (article_id, revision_no, content, title, summary, article_type,
@@ -162,7 +165,7 @@ async function seedArticle(options: SeedOptions = {}): Promise<SeededArticle> {
       `UPDATE private_core.articles SET working_revision_id = $2 WHERE id = $1`,
       [articleId, revisionId],
     );
-    return { articleId, revisionId, assetId };
+    return { articleId, revisionId, assetId, slug: articleSlug };
   });
 
   const input: CanonicalPublicPayloadInput = {
@@ -172,8 +175,12 @@ async function seedArticle(options: SeedOptions = {}): Promise<SeededArticle> {
     sealedDigest,
     title: "Judul publik sintetis",
     summary: "Ringkasan publik sintetis",
+    seoTitle: "SEO publik sintetis",
+    seoDescription: "Deskripsi SEO sintetis",
+    slug: core.slug,
     content: doc("Isi publik sintetis"),
     articleType: "news",
+    authors: [],
     riskFlags: [],
     embargoAt: null,
     media: [
@@ -193,7 +200,17 @@ async function seedArticle(options: SeedOptions = {}): Promise<SeededArticle> {
       tags: [{ term: "sintetis", slug: "sintetis" }],
     },
     section: "berita",
+    sectionVersion: 1,
+    navigationDigest: sha256(canonicalNavigationSnapshotJson([])),
   };
+  // Section registry row the v2 layout binding pins (projection writer role,
+  // exactly like the publish command).
+  await cmsPool.query(
+    `INSERT INTO public_read.homepage_sections
+       (section_key, title, query_spec, manual_picks, version)
+     VALUES ('berita', 'Berita', '{}'::jsonb, '[]'::jsonb, 1)
+     ON CONFLICT (section_key) DO UPDATE SET version = 1, updated_at = now()`,
+  );
   const payload = buildCanonicalPublicPayload(input);
   const payloadDigest = sha256(canonicalPublicPayloadJson(input));
 
@@ -239,6 +256,7 @@ async function seedArticle(options: SeedOptions = {}): Promise<SeededArticle> {
     articleId: core.articleId,
     revisionId: core.revisionId,
     sealedDigest,
+    slug: core.slug,
     assetId: core.assetId,
     variantId,
     checksum,
@@ -346,8 +364,10 @@ describe("M07 public delivery reads", () => {
       [
         "articleId",
         "articleType",
+        "authors",
         "content",
         "embargoAt",
+        "layout",
         "media",
         "payloadDigest",
         "payloadPolicyVersion",
@@ -357,9 +377,12 @@ describe("M07 public delivery reads", () => {
         "riskFlags",
         "sealedDigest",
         "section",
+        "seo",
+        "slug",
         "summary",
         "taxonomy",
         "title",
+        "urlPath",
       ].sort(),
     );
     expect(article).toMatchObject({
@@ -371,11 +394,23 @@ describe("M07 public delivery reads", () => {
       payloadPolicyVersion: "m07-policy/1",
       title: "Judul publik sintetis",
       summary: "Ringkasan publik sintetis",
+      seo: {
+        title: "SEO publik sintetis",
+        description: "Deskripsi SEO sintetis",
+      },
+      slug: seeded.slug,
+      urlPath: `/artikel/${seeded.slug}`,
+      authors: [],
       articleType: "news",
       riskFlags: [],
       embargoAt: null,
       publishedAt: seeded.publishedAt,
       section: "berita",
+      layout: {
+        sectionKey: "berita",
+        sectionVersion: 1,
+        navigationDigest: sha256(canonicalNavigationSnapshotJson([])),
+      },
     });
     expect(article!.media).toEqual(seeded.payload.media);
     expect(article!.taxonomy).toEqual(seeded.payload.taxonomy);

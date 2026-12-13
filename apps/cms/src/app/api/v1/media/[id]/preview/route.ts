@@ -25,6 +25,8 @@ export async function GET(
       status: 200,
       headers: {
         ...mediaPreviewHeaders(preview),
+        // Draft preview is private studio state: never stored anywhere.
+        "Cache-Control": "private, no-store",
         "X-Request-Id": requestId,
       },
     });

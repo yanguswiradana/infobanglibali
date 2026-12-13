@@ -39,6 +39,10 @@ export interface PublishedArticleDto {
   payloadPolicyVersion: string;
   title: string;
   summary: string;
+  seo: { title: string; description: string };
+  slug: string;
+  urlPath: string;
+  authors: Array<{ name: string; slug: string; position: string }>;
   articleType: string;
   riskFlags: string[];
   embargoAt: string | null;
@@ -46,6 +50,11 @@ export interface PublishedArticleDto {
   media: PublishedMediaRef[];
   taxonomy: PublishedTaxonomy;
   section: string | null;
+  layout: {
+    sectionKey: string | null;
+    sectionVersion: number | null;
+    navigationDigest: string;
+  };
 }
 
 export interface SectionQuerySpec {

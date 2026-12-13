@@ -26,6 +26,7 @@ import {
   applyM07PayloadIntegrityMigration,
   applyM07PreviewBreakingMigration,
   applyM07ProjectionMigration,
+  applyM07ServeIntegrityMigration,
 } from "./m07-migrations.js";
 
 export interface MigrationChainOptions {
@@ -38,7 +39,7 @@ export interface MigrationChainOptions {
 }
 
 /**
- * Supported migration command: applies the complete 002–018 chain
+ * Supported migration command: applies the complete 002–019 chain
  * forward-only in dependency order (001 is container init).
  *
  * Every step is rerun-safe on populated data: the DDL scripts are written
@@ -78,4 +79,5 @@ export async function applyMigrationsToLatest(
   await applyM07CurationMigration(migratorPool, workspaceRoot);
   await applyM07PayloadIntegrityMigration(migratorPool, workspaceRoot);
   await applyM07PreviewBreakingMigration(migratorPool, workspaceRoot);
+  await applyM07ServeIntegrityMigration(migratorPool, workspaceRoot);
 }

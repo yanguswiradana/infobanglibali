@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   buildCanonicalPublicPayload,
+  canonicalNavigationSnapshotJson,
   canonicalPublicPayloadJson,
+  parseCanonicalPublicPayload,
   type CanonicalPublicPayloadInput,
 } from "../packages/domain/src/public-payload.js";
 
@@ -22,10 +24,21 @@ function baseInput(): CanonicalPublicPayloadInput {
     sealedDigest: "a".repeat(64),
     title: "Judul",
     summary: "Ringkasan",
+    seoTitle: "Judul SEO",
+    seoDescription: "Deskripsi SEO",
+    slug: "publikasi-sintetis",
     content: doc("Isi"),
     articleType: "news",
     riskFlags: ["zeta", "alpha"],
     embargoAt: null,
+    authors: [
+      { name: "Penulis Kedua", slug: "penulis-kedua", position: "Kontributor" },
+      {
+        name: "Penulis Pertama",
+        slug: "penulis-pertama",
+        position: "Jurnalis",
+      },
+    ],
     media: [
       {
         asset: "b0000000-0000-4000-8000-000000000001",
@@ -66,13 +79,30 @@ function baseInput(): CanonicalPublicPayloadInput {
       ],
     },
     section: "berita",
+    sectionVersion: 3,
+    navigationDigest: "e".repeat(64),
   };
 }
 
 describe("M07 canonical public payload", () => {
   it("stamps the version and sorts every collection deterministically", () => {
     const payload = buildCanonicalPublicPayload(baseInput());
-    expect(payload.v).toBe("public-payload/1");
+    expect(payload.v).toBe("public-payload/2");
+    expect(payload.urlPath).toBe("/artikel/publikasi-sintetis");
+    expect(payload.seo).toEqual({
+      title: "Judul SEO",
+      description: "Deskripsi SEO",
+    });
+    // Author order is semantic and preserved exactly as supplied.
+    expect(payload.authors.map((entry) => entry.slug)).toEqual([
+      "penulis-kedua",
+      "penulis-pertama",
+    ]);
+    expect(payload.layout).toEqual({
+      sectionKey: "berita",
+      sectionVersion: 3,
+      navigationDigest: "e".repeat(64),
+    });
     expect(payload.media.map((entry) => entry.asset)).toEqual([
       "a0000000-0000-4000-8000-000000000001",
       "b0000000-0000-4000-8000-000000000001",
@@ -123,19 +153,28 @@ describe("M07 canonical public payload", () => {
     expect(Object.keys(raw).sort()).toEqual([
       "article",
       "articleType",
+      "authors",
       "content",
       "embargoAt",
+      "layout",
       "media",
       "revision",
       "revisionNo",
       "riskFlags",
       "sealedDigest",
       "section",
+      "seo",
+      "slug",
       "summary",
       "taxonomy",
       "title",
+      "urlPath",
       "v",
     ]);
+    // Private contributor identities never leak into the bound bytes.
+    for (const banned of ["user_id", "userId", "creator", "contributor"]) {
+      expect(serialized).not.toContain(banned);
+    }
   });
 
   it("changes digest on any byte change", () => {
@@ -145,5 +184,91 @@ describe("M07 canonical public payload", () => {
     const after = sha256(canonicalPublicPayloadJson(edited));
     expect(after).not.toBe(before);
     expect(after).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("binds every approval-relevant field to the digest", () => {
+    const before = sha256(canonicalPublicPayloadJson(baseInput()));
+    for (const mutate of [
+      (input: CanonicalPublicPayloadInput) => {
+        input.seoTitle = "SEO berubah";
+      },
+      (input: CanonicalPublicPayloadInput) => {
+        input.slug = "slug-berubah";
+      },
+      (input: CanonicalPublicPayloadInput) => {
+        input.authors = [];
+      },
+      (input: CanonicalPublicPayloadInput) => {
+        input.sectionVersion = 4;
+      },
+      (input: CanonicalPublicPayloadInput) => {
+        input.navigationDigest = "f".repeat(64);
+      },
+    ]) {
+      const input = baseInput();
+      mutate(input);
+      expect(sha256(canonicalPublicPayloadJson(input))).not.toBe(before);
+    }
+  });
+});
+
+describe("M07 canonical payload parser", () => {
+  it("accepts a well-formed v2 document", () => {
+    const payload = buildCanonicalPublicPayload(baseInput());
+    expect(
+      parseCanonicalPublicPayload(JSON.parse(JSON.stringify(payload))),
+    ).toEqual(payload);
+  });
+
+  it("fails closed on the superseded v1 shape", () => {
+    const payload = {
+      ...JSON.parse(JSON.stringify(buildCanonicalPublicPayload(baseInput()))),
+      v: "public-payload/1",
+    };
+    delete payload.seo;
+    delete payload.slug;
+    delete payload.urlPath;
+    delete payload.authors;
+    delete payload.layout;
+    expect(parseCanonicalPublicPayload(payload)).toBeNull();
+  });
+
+  it("fails closed on binding breaks", () => {
+    const good = JSON.parse(
+      JSON.stringify(buildCanonicalPublicPayload(baseInput())),
+    ) as Record<string, unknown>;
+    const tamperedUrl = { ...good, urlPath: "/artikel/lain" };
+    expect(parseCanonicalPublicPayload(tamperedUrl)).toBeNull();
+    const tamperedLayout = {
+      ...good,
+      layout: {
+        sectionKey: "lain",
+        sectionVersion: 3,
+        navigationDigest: "e".repeat(64),
+      },
+    };
+    expect(parseCanonicalPublicPayload(tamperedLayout)).toBeNull();
+    const tamperedVersion = {
+      ...good,
+      layout: {
+        sectionKey: "berita",
+        sectionVersion: 99,
+        navigationDigest: "e".repeat(64),
+      },
+    };
+    // A well-formed document with a different bound version still parses —
+    // the version IS the binding; drift is detected by recompute comparison,
+    // not by shape rejection.
+    expect(parseCanonicalPublicPayload(tamperedVersion)).not.toBeNull();
+  });
+
+  it("orders navigation snapshots deterministically", () => {
+    const entries = [
+      { id: "b", kind: "link", label: "B", targetPath: "/b", position: 1 },
+      { id: "a", kind: "section", label: "A", targetPath: "/a", position: 1 },
+    ];
+    expect(canonicalNavigationSnapshotJson(entries)).toBe(
+      canonicalNavigationSnapshotJson([...entries].reverse()),
+    );
   });
 });

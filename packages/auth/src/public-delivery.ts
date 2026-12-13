@@ -4,10 +4,12 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { CmsDatabase } from "@ibb/db";
 import {
-  PUBLIC_PAYLOAD_VERSION,
-  type ArticleType,
-  type CanonicalDoc,
+  parseCanonicalPublicPayload,
+  type CanonicalPublicPayload,
+  type PublicPayloadAuthor,
+  type PublicPayloadLayout,
   type PublicPayloadMedia,
+  type PublicPayloadSeo,
   type PublicPayloadTaxonomy,
 } from "@ibb/domain";
 
@@ -22,6 +24,18 @@ import {
  * encodes publication. Anything missing, withdrawn, unpublished, or
  * inconsistent resolves to `null` so the route can answer one indistinguishable
  * 404 (no reason codes, no existence oracle).
+ *
+ * F01 serve-time integrity: the ONLY bytes ever served are parsed from the
+ * verified `payload_canonical` column — never from the `payload` jsonb
+ * column, which is a write-path convenience copy. Verification is threefold:
+ * the stored canonical bytes must hash to the stored digest, must parse as
+ * the exact versioned canonical schema, and must carry the row's own
+ * article/revision/sealed binding. A mismatch is out-of-band tamper: the
+ * resolver fails closed to `null` AND records a redacted incident through
+ * the narrow `report_serve_incident` function (identifiers and digests only,
+ * never content). The function is SECURITY DEFINER, so readers hold no table
+ * write privileges. Reporting is best-effort: the read path never throws —
+ * the 404 stands on its own even if reporting fails.
  *
  * Storage is never touched here; variant bytes flow through the gateway route
  * with the `variants` capability only (contract §6).
@@ -38,14 +52,19 @@ export interface PublishedArticleDto {
   payloadPolicyVersion: string | null;
   title: string;
   summary: string;
-  content: CanonicalDoc;
-  articleType: ArticleType;
+  seo: PublicPayloadSeo;
+  slug: string;
+  urlPath: string;
+  content: CanonicalPublicPayload["content"];
+  articleType: CanonicalPublicPayload["articleType"];
+  authors: PublicPayloadAuthor[];
   riskFlags: string[];
   embargoAt: string | null;
   publishedAt: string;
   media: PublicPayloadMedia[];
   taxonomy: PublicPayloadTaxonomy;
   section: string | null;
+  layout: PublicPayloadLayout;
 }
 
 export interface PublishedSectionDto {
@@ -69,7 +88,6 @@ interface PublishedArticleRow {
   revision_id: string;
   revision_no: string | number;
   sealed_digest: string;
-  payload: unknown;
   payload_digest: string | null;
   payload_policy_version: string | null;
   payload_canonical: string | null;
@@ -78,6 +96,9 @@ interface PublishedArticleRow {
 }
 
 interface PublishedVariantRow {
+  article_id: string;
+  payload_digest: string | null;
+  payload_canonical: string | null;
   variant_checksum: string;
   variant_asset: string | null;
   variant_state: string | null;
@@ -95,185 +116,103 @@ interface PublishedSectionRow {
   updated_at: Date | string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readText(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-
-function readStringArray(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
-  const out: string[] = [];
-  for (const entry of value) {
-    const text = readText(entry);
-    if (text === null) return null;
-    out.push(text);
-  }
-  return out;
-}
-
-function readMedia(value: unknown): PublicPayloadMedia[] | null {
-  if (!Array.isArray(value)) return null;
-  const out: PublicPayloadMedia[] = [];
-  for (const entry of value) {
-    if (!isRecord(entry)) return null;
-    const asset = readText(entry.asset);
-    const version = entry.version;
-    const variant = readText(entry.variant);
-    const checksum = readText(entry.checksum);
-    const license = readText(entry.license);
-    const credit = readText(entry.credit);
-    const alt = readText(entry.alt);
-    if (
-      asset === null ||
-      typeof version !== "number" ||
-      !Number.isInteger(version) ||
-      variant === null ||
-      checksum === null ||
-      license === null ||
-      credit === null ||
-      alt === null
-    ) {
-      return null;
-    }
-    out.push({ asset, version, variant, checksum, license, credit, alt });
-  }
-  return out;
-}
-
-function readTerms(
-  value: unknown,
-  withPrimary: boolean,
-): Array<{ term: string; slug: string; primary: boolean }> | null;
-function readTerms(
-  value: unknown,
-  withPrimary: false,
-): Array<{ term: string; slug: string }> | null;
-function readTerms(
-  value: unknown,
-  withPrimary: boolean,
-): Array<{ term: string; slug: string; primary?: boolean }> | null {
-  if (!Array.isArray(value)) return null;
-  const out: Array<{ term: string; slug: string; primary?: boolean }> = [];
-  for (const entry of value) {
-    if (!isRecord(entry)) return null;
-    const term = readText(entry.term);
-    const slug = readText(entry.slug);
-    if (term === null || slug === null) return null;
-    if (withPrimary) {
-      if (typeof entry.primary !== "boolean") return null;
-      out.push({ term, slug, primary: entry.primary });
-      continue;
-    }
-    out.push({ term, slug });
-  }
-  return out;
-}
-
-function readTaxonomy(value: unknown): PublicPayloadTaxonomy | null {
-  if (!isRecord(value)) return null;
-  const categories = readTerms(value.categories, true);
-  const regions = readTerms(value.regions, true);
-  const tags = readTerms(value.tags, false);
-  if (!categories || !regions || !tags) return null;
-  return {
-    categories: categories.map((entry) => ({
-      term: entry.term,
-      slug: entry.slug,
-      primary: entry.primary ?? false,
-    })),
-    regions: regions.map((entry) => ({
-      term: entry.term,
-      slug: entry.slug,
-      primary: entry.primary ?? false,
-    })),
-    tags,
-  };
-}
-
-/**
- * Defensive parse of the stored canonical payload. A row that no longer holds
- * a `public-payload/1` document is treated as absent (fail closed to 404)
- * rather than served partially — the projection writer owns the shape.
- */
-function readCanonicalPayload(value: unknown): {
-  article: string;
-  revision: string;
-  revisionNo: number;
-  sealedDigest: string;
-  title: string;
-  summary: string;
-  content: CanonicalDoc;
-  articleType: ArticleType;
-  riskFlags: string[];
-  embargoAt: string | null;
-  publishedAt: string | null;
-  media: PublicPayloadMedia[];
-  taxonomy: PublicPayloadTaxonomy;
-  section: string | null;
-} | null {
-  if (!isRecord(value)) return null;
-  if (value.v !== PUBLIC_PAYLOAD_VERSION) return null;
-  const article = readText(value.article);
-  const revision = readText(value.revision);
-  const revisionNo = value.revisionNo;
-  const sealedDigest = readText(value.sealedDigest);
-  const title = readText(value.title);
-  const summary = readText(value.summary);
-  const content = value.content;
-  const articleType = readText(value.articleType);
-  const riskFlags = readStringArray(value.riskFlags);
-  const embargoAt = value.embargoAt === null ? null : readText(value.embargoAt);
-  // Transport timestamp lives on the row, not in the digest input; older
-  // payloads may still carry it. Absence is fine — the caller falls back
-  // to the row timestamp.
-  const publishedAt =
-    value.publishedAt === undefined || value.publishedAt === null
-      ? null
-      : readText(value.publishedAt);
-  const media = readMedia(value.media);
-  const taxonomy = readTaxonomy(value.taxonomy);
-  const section = value.section === null ? null : readText(value.section);
-  if (
-    article === null ||
-    revision === null ||
-    typeof revisionNo !== "number" ||
-    !Number.isInteger(revisionNo) ||
-    sealedDigest === null ||
-    title === null ||
-    summary === null ||
-    !isRecord(content) ||
-    articleType === null ||
-    riskFlags === null ||
-    (value.embargoAt !== null && embargoAt === null) ||
-    media === null ||
-    taxonomy === null ||
-    (value.section !== null && section === null)
-  ) {
-    return null;
-  }
-  return {
-    article,
-    revision,
-    revisionNo,
-    sealedDigest,
-    title,
-    summary,
-    content: content as unknown as CanonicalDoc,
-    articleType: articleType as ArticleType,
-    riskFlags,
-    embargoAt,
-    publishedAt,
-    media,
-    taxonomy,
-    section,
-  };
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
 function iso(value: Date | string): string {
   return new Date(value).toISOString();
+}
+
+/**
+ * Narrow incident report: identifiers and digests only, never content. The
+ * `report_serve_incident` function is SECURITY DEFINER owned by
+ * projection_owner; readers hold EXECUTE and no table writes. Best-effort by
+ * design — a reporting failure must never turn a closed 404 into a 500.
+ */
+async function reportServeIncident(
+  executor: SqlExecutor,
+  articleId: string | null,
+  code: string,
+  expectedDigest: string | null,
+  actualDigest: string | null,
+): Promise<void> {
+  try {
+    await executor.execute(sql`
+      SELECT public_read.report_serve_incident(
+        ${articleId}::uuid, ${code}, ${expectedDigest}, ${actualDigest}
+      )
+    `);
+  } catch {
+    // Fail closed stands on its own; monitoring gaps are owned by jobs, not
+    // by the request path.
+  }
+}
+
+/**
+ * Verifies one stored projection row against its own digest binding and
+ * parses the exact bytes to serve. Returns the verified payload, or `null`
+ * (reporting a redacted incident first) for any integrity failure.
+ */
+async function verifyStoredRow(
+  executor: SqlExecutor,
+  row: PublishedArticleRow,
+  incidentScope: string,
+): Promise<CanonicalPublicPayload | null> {
+  if (typeof row.payload_canonical !== "string") {
+    await reportServeIncident(
+      executor,
+      row.article_id,
+      `${incidentScope}_MISSING_CANONICAL`,
+      row.payload_digest,
+      null,
+    );
+    return null;
+  }
+  const actualDigest = sha256Hex(row.payload_canonical);
+  if (actualDigest !== row.payload_digest) {
+    await reportServeIncident(
+      executor,
+      row.article_id,
+      `${incidentScope}_DIGEST_MISMATCH`,
+      row.payload_digest,
+      actualDigest,
+    );
+    return null;
+  }
+  let payload: CanonicalPublicPayload | null;
+  try {
+    payload = parseCanonicalPublicPayload(JSON.parse(row.payload_canonical));
+  } catch {
+    payload = null;
+  }
+  if (!payload) {
+    await reportServeIncident(
+      executor,
+      row.article_id,
+      `${incidentScope}_PAYLOAD_SHAPE`,
+      row.payload_digest,
+      actualDigest,
+    );
+    return null;
+  }
+  // The stored binding must still describe this exact article/revision; drift
+  // is an integrity failure owned by Lane A/E, never something to serve.
+  if (
+    payload.article !== row.article_id ||
+    payload.revision !== row.revision_id ||
+    payload.sealedDigest !== row.sealed_digest
+  ) {
+    await reportServeIncident(
+      executor,
+      row.article_id,
+      `${incidentScope}_BINDING_MISMATCH`,
+      row.payload_digest,
+      actualDigest,
+    );
+    return null;
+  }
+  return payload;
 }
 
 /**
@@ -286,7 +225,7 @@ export async function resolvePublishedArticle(
   articleId: string,
 ): Promise<PublishedArticleDto | null> {
   const result = await executor.execute(sql`
-    SELECT article_id, revision_id, revision_no, sealed_digest, payload,
+    SELECT article_id, revision_id, revision_no, sealed_digest,
            payload_digest, payload_policy_version, payload_canonical,
            published_at, withdrawn_at
       FROM public_read.published_articles
@@ -294,23 +233,8 @@ export async function resolvePublishedArticle(
   `);
   const row = (result.rows as unknown as PublishedArticleRow[])[0];
   if (!row || row.withdrawn_at !== null) return null;
-  const payload = readCanonicalPayload(row.payload);
+  const payload = await verifyStoredRow(executor, row, "SERVE");
   if (!payload) return null;
-  // The stored binding must still describe this exact article/revision; drift
-  // is an integrity failure owned by Lane A/E, never something to serve.
-  if (payload.article !== row.article_id) return null;
-  if (payload.revision !== row.revision_id) return null;
-  if (payload.sealedDigest !== row.sealed_digest) return null;
-  // SEC-16 at serve time: the stored canonical bytes must hash to the stored
-  // digest. A mismatch means out-of-band tamper — fail closed to 404 and let
-  // monitors/integrity jobs raise the incident.
-  if (typeof row.payload_canonical !== "string") return null;
-  if (
-    createHash("sha256").update(row.payload_canonical, "utf8").digest("hex") !==
-    row.payload_digest
-  ) {
-    return null;
-  }
 
   return {
     articleId: row.article_id,
@@ -321,14 +245,19 @@ export async function resolvePublishedArticle(
     payloadPolicyVersion: row.payload_policy_version,
     title: payload.title,
     summary: payload.summary,
+    seo: payload.seo,
+    slug: payload.slug,
+    urlPath: payload.urlPath,
     content: payload.content,
     articleType: payload.articleType,
+    authors: payload.authors,
     riskFlags: payload.riskFlags,
     embargoAt: payload.embargoAt,
-    publishedAt: payload.publishedAt ?? iso(row.published_at),
+    publishedAt: iso(row.published_at),
     media: payload.media,
     taxonomy: payload.taxonomy,
     section: payload.section,
+    layout: payload.layout,
   };
 }
 
@@ -336,10 +265,11 @@ export async function resolvePublishedArticle(
  * Resolves one servable variant for the public media gateway.
  *
  * Eligibility is entirely server-side: the projection row (`published_media`)
- * must belong to a live, non-withdrawn article AND the underlying
- * `media_variants` row must still be `ready`, belong to the same asset, and
- * carry the exact checksum bound at publish. Any mismatch returns `null` so
- * tampered projection rows can never swap bytes.
+ * must belong to a live, non-withdrawn article whose own payload digest still
+ * verifies, AND the underlying `media_variants` row must still be `ready`,
+ * belong to the same asset, and carry the exact checksum bound at publish.
+ * Any mismatch returns `null` so tampered projection rows can never swap
+ * bytes.
  */
 export async function resolvePublishedVariant(
   executor: SqlExecutor,
@@ -347,7 +277,10 @@ export async function resolvePublishedVariant(
   variantId: string,
 ): Promise<PublishedVariant | null> {
   const result = await executor.execute(sql`
-    SELECT pm.variant_checksum,
+    SELECT pm.article_id,
+           pa.payload_digest,
+           pa.payload_canonical,
+           pm.variant_checksum,
            v.asset_id AS variant_asset,
            v.state AS variant_state,
            v.checksum AS variant_row_checksum,
@@ -363,6 +296,29 @@ export async function resolvePublishedVariant(
   `);
   const row = (result.rows as unknown as PublishedVariantRow[])[0];
   if (!row || !row.storage_key || !row.mime) return null;
+  // The owning article's own stored integrity must hold before any byte is
+  // considered servable: a tampered article projection poisons its media.
+  if (typeof row.payload_canonical !== "string") {
+    await reportServeIncident(
+      executor,
+      row.article_id,
+      "MEDIA_ARTICLE_MISSING_CANONICAL",
+      row.payload_digest,
+      null,
+    );
+    return null;
+  }
+  const articleDigest = sha256Hex(row.payload_canonical);
+  if (articleDigest !== row.payload_digest) {
+    await reportServeIncident(
+      executor,
+      row.article_id,
+      "MEDIA_ARTICLE_DIGEST_MISMATCH",
+      row.payload_digest,
+      articleDigest,
+    );
+    return null;
+  }
   if (row.variant_state !== "ready") return null;
   if (row.variant_asset !== assetId) return null;
   // The projection checksum and the immutable variant checksum must agree;
@@ -400,6 +356,245 @@ export async function resolvePublishedSection(
     manualPicks: Array.isArray(row.manual_picks) ? row.manual_picks : [],
     version: Number(row.version),
     updatedAt: iso(row.updated_at),
+  };
+}
+
+export type FeedCurationMode = "manual" | "automatic" | "hybrid";
+
+export interface FeedArticleDto {
+  articleId: string;
+  title: string;
+  summary: string;
+  publishedAt: string;
+  urlPath: string;
+  categorySlug: string;
+  regionSlug: string | null;
+  tagSlugs: string[];
+  media: {
+    asset: string;
+    variant: string;
+    checksum: string;
+    license: string;
+    credit: string;
+    alt: string;
+  } | null;
+}
+
+export interface SectionFeedDto {
+  sectionKey: string;
+  title: string;
+  version: number;
+  mode: FeedCurationMode;
+  articles: FeedArticleDto[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function readFeedStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is string => typeof entry === "string");
+}
+
+/**
+ * Resolves the servable feed for one homepage section.
+ *
+ * `publicExecutor` (portal_reader) reads ONLY `public_read` relations;
+ * `privateExecutor` (cms_runtime) is used for exactly one narrow lookup —
+ * the curation queue mode for the section's desk scope. Queue content never
+ * leaves this function; only the mode string does.
+ *
+ * Inclusion is approval-state-first: only live, non-withdrawn projection
+ * rows whose stored digest verifies AND whose bound section matches are
+ * listed. Anything else (missing row, withdrawn, tampered bytes, unparsable
+ * payload, cross-section leakage, malformed picks) is skipped — and stored
+ * tamper is reported as a redacted incident. Unapproved revisions are never
+ * in the projection, so they can never appear here.
+ *
+ * Mode semantics (contract §5): manual serves explicit picks only, automatic
+ * serves taxonomy matches only, hybrid serves picks first then fills from
+ * matches. No queue row for the desk scope means hybrid.
+ */
+export async function resolveSectionFeed(
+  publicExecutor: SqlExecutor,
+  privateExecutor: SqlExecutor,
+  sectionKey: string,
+): Promise<SectionFeedDto | null> {
+  const section = await resolvePublishedSection(publicExecutor, sectionKey);
+  if (!section) return null;
+
+  const querySpec = section.querySpec;
+  const deskScopeKey =
+    typeof querySpec.deskScopeKey === "string" &&
+    querySpec.deskScopeKey.length > 0
+      ? querySpec.deskScopeKey
+      : null;
+  let mode: FeedCurationMode = "hybrid";
+  if (deskScopeKey !== null) {
+    const queueResult = await privateExecutor.execute(sql`
+      SELECT mode FROM private_core.curation_queues
+       WHERE desk_scope_key = ${deskScopeKey}
+       ORDER BY updated_at DESC
+       LIMIT 1
+    `);
+    const queueRow = (
+      queueResult.rows as unknown as Array<{ mode: string }>
+    )[0];
+    if (
+      queueRow &&
+      (queueRow.mode === "manual" ||
+        queueRow.mode === "automatic" ||
+        queueRow.mode === "hybrid")
+    ) {
+      mode = queueRow.mode;
+    }
+  }
+
+  const picks = readFeedStringArray(section.manualPicks).filter((entry) =>
+    UUID_PATTERN.test(entry),
+  );
+  const limitRaw =
+    typeof querySpec.limit === "number" ? querySpec.limit : Number.NaN;
+  const limit = Number.isFinite(limitRaw)
+    ? Math.min(50, Math.max(1, Math.floor(limitRaw)))
+    : 20;
+
+  const articleIds: string[] = [];
+  if (mode !== "automatic") {
+    for (const pick of picks.slice(0, 50)) {
+      if (!articleIds.includes(pick)) articleIds.push(pick);
+    }
+  }
+  if (mode !== "manual") {
+    const categorySlug =
+      typeof querySpec.categorySlug === "string"
+        ? querySpec.categorySlug
+        : null;
+    const regionSlug =
+      typeof querySpec.regionSlug === "string" ? querySpec.regionSlug : null;
+    const tagSlugs = readFeedStringArray(querySpec.tagSlugs);
+    const matched = await queryFeedMatches(publicExecutor, {
+      sectionKey,
+      categorySlug,
+      regionSlug,
+      tagSlugs,
+      limit: Math.max(limit, 50),
+    });
+    for (const candidate of matched) {
+      if (articleIds.length >= Math.max(limit, picks.length)) break;
+      if (!articleIds.includes(candidate)) articleIds.push(candidate);
+    }
+  }
+
+  const articles: FeedArticleDto[] = [];
+  for (const articleId of articleIds) {
+    const dto = await resolveFeedArticle(publicExecutor, sectionKey, articleId);
+    if (dto) articles.push(dto);
+  }
+  return {
+    sectionKey: section.sectionKey,
+    title: section.title,
+    version: section.version,
+    mode,
+    articles,
+  };
+}
+
+async function queryFeedMatches(
+  executor: SqlExecutor,
+  input: {
+    sectionKey: string;
+    categorySlug: string | null;
+    regionSlug: string | null;
+    tagSlugs: string[];
+    limit: number;
+  },
+): Promise<string[]> {
+  const conditions: ReturnType<typeof sql>[] = [
+    sql`withdrawn_at IS NULL`,
+    sql`payload->>'section' = ${input.sectionKey}`,
+  ];
+  if (input.categorySlug !== null) {
+    conditions.push(
+      sql`payload->'taxonomy'->'categories' @> ${JSON.stringify([{ slug: input.categorySlug }])}::jsonb`,
+    );
+  }
+  if (input.regionSlug !== null) {
+    conditions.push(
+      sql`payload->'taxonomy'->'regions' @> ${JSON.stringify([{ slug: input.regionSlug }])}::jsonb`,
+    );
+  }
+  for (const tag of input.tagSlugs) {
+    conditions.push(
+      sql`payload->'taxonomy'->'tags' @> ${JSON.stringify([{ slug: tag }])}::jsonb`,
+    );
+  }
+  const where = sql.join(conditions, sql` AND `);
+  const result = await executor.execute(sql`
+    SELECT article_id FROM public_read.published_articles
+     WHERE ${where}
+     ORDER BY published_at DESC
+     LIMIT ${input.limit}
+  `);
+  return (result.rows as unknown as Array<{ article_id: string }>).map(
+    (row) => row.article_id,
+  );
+}
+
+/**
+ * Single-article feed eligibility: stored-digest verification, schema parse,
+ * and bound-section match. Stored tamper is reported; everything else is
+ * silently skipped so the feed never distinguishes reasons.
+ */
+async function resolveFeedArticle(
+  executor: SqlExecutor,
+  sectionKey: string,
+  articleId: string,
+): Promise<FeedArticleDto | null> {
+  const result = await executor.execute(sql`
+    SELECT article_id, revision_id, sealed_digest,
+           payload_digest, payload_canonical, published_at, withdrawn_at
+      FROM public_read.published_articles
+     WHERE article_id = ${articleId}::uuid
+  `);
+  const row = (result.rows as unknown as PublishedArticleRow[])[0];
+  if (!row || row.withdrawn_at !== null) return null;
+  // Bound-section match first: an article pinned to another section must
+  // never leak into this feed even if a pick or query names it.
+  const payload = await verifyStoredRow(executor, row, "FEED");
+  if (!payload || payload.section !== sectionKey) return null;
+  const primaryCategory =
+    payload.taxonomy.categories.find((entry) => entry.primary) ??
+    payload.taxonomy.categories[0];
+  if (!primaryCategory) return null;
+  const primaryRegion =
+    payload.taxonomy.regions.find((entry) => entry.primary) ??
+    payload.taxonomy.regions[0] ??
+    null;
+  const firstMedia = payload.media[0] ?? null;
+  return {
+    articleId: row.article_id,
+    title: payload.title,
+    summary: payload.summary,
+    publishedAt: iso(row.published_at),
+    urlPath: payload.urlPath,
+    categorySlug: primaryCategory.slug,
+    regionSlug: primaryRegion ? primaryRegion.slug : null,
+    tagSlugs: payload.taxonomy.tags.map((entry) => entry.slug),
+    media: firstMedia
+      ? {
+          asset: firstMedia.asset,
+          variant: firstMedia.variant,
+          checksum: firstMedia.checksum,
+          license: firstMedia.license,
+          credit: firstMedia.credit,
+          alt: firstMedia.alt,
+        }
+      : null,
   };
 }
 

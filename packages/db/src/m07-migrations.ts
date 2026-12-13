@@ -52,6 +52,18 @@ export function readM07PreviewBreakingMigrationSql(
   );
 }
 
+export function readM07ServeIntegrityMigrationSql(
+  workspaceRoot: string = process.cwd(),
+): string {
+  return readFileSync(
+    path.resolve(
+      workspaceRoot,
+      "infra/postgres/migrations/019-m07-serve-integrity.sql",
+    ),
+    "utf8",
+  );
+}
+
 async function applySqlWithAdvisoryLock(
   migratorPool: Pool,
   lockId: number,
@@ -189,6 +201,40 @@ export async function applyM07PayloadIntegrityMigration(
             `017-m07-payload-integrity migration aborted: column ${required} is missing after DDL`,
           );
         }
+      }
+    },
+    "projection_owner",
+  );
+}
+
+/**
+ * Applies 019 (serve-time integrity incidents) forward-only, under lock 72819419.
+ * Verifies the incident table and narrow reporter function as projection_owner.
+ */
+export async function applyM07ServeIntegrityMigration(
+  migratorPool: Pool,
+  workspaceRoot: string = process.cwd(),
+): Promise<void> {
+  await applySqlWithAdvisoryLock(
+    migratorPool,
+    72819419,
+    readM07ServeIntegrityMigrationSql(workspaceRoot),
+    async (client) => {
+      await assertTables(
+        client,
+        ["public_read.serve_incidents"],
+        "019-m07-serve-integrity",
+      );
+      const fn = await client.query<{ name: string | null }>(
+        `SELECT proname::text AS name FROM pg_catalog.pg_proc p
+          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public_read'
+           AND p.proname = 'report_serve_incident'`,
+      );
+      if (fn.rows.length === 0 || fn.rows[0]!.name === null) {
+        throw new Error(
+          "019-m07-serve-integrity migration aborted: report_serve_incident is missing after DDL",
+        );
       }
     },
     "projection_owner",

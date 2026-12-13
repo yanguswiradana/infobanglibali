@@ -36,7 +36,7 @@ const PORTAL_PORT = 3214;
 const WORKER_PORT = 4213;
 const SCANNER_PORT = 5313;
 
-/** M07 requires every migration from 002 through 018. */
+/** M07 requires every migration from 002 through 019. */
 const REQUIRED_MIGRATIONS = [
   "002-m01-auth-rbac.sql",
   "003-m03-article-studio.sql",
@@ -55,6 +55,7 @@ const REQUIRED_MIGRATIONS = [
   "016-m07-curation.sql",
   "017-m07-payload-integrity.sql",
   "018-m07-preview-breaking.sql",
+  "019-m07-serve-integrity.sql",
 ];
 
 const buckets = {
@@ -324,7 +325,7 @@ export default async function globalSetup(): Promise<void> {
   const spawnedPids: number[] = [];
 
   try {
-    if (!existsSync(path.join(migrationsDir, "018-m07-preview-breaking.sql"))) {
+    if (!existsSync(path.join(migrationsDir, "019-m07-serve-integrity.sql"))) {
       throw new Error("M07 migrations are not present in the working tree.");
     }
     log("starting disposable PostgreSQL");
@@ -456,6 +457,7 @@ export default async function globalSetup(): Promise<void> {
           CMS_TRUSTED_ORIGINS: `http://127.0.0.1:${CMS_PORT}`,
           CMS_AUTH_SECRET: authSecret,
           CMS_RUNTIME_DATABASE_URL: `postgresql://cms_runtime:${passwords.cms}@127.0.0.1:${pgPort}/infobanglibali`,
+          PORTAL_READER_DATABASE_URL: `postgresql://portal_reader:${passwords.portal}@127.0.0.1:${pgPort}/infobanglibali`,
         },
         path.join(runtimeDir, "m07-cms.log"),
       ),
@@ -470,6 +472,7 @@ export default async function globalSetup(): Promise<void> {
         {
           ...sharedEnv,
           PORT: String(PORTAL_PORT),
+          CMS_PUBLIC_BASE_URL: `http://127.0.0.1:${CMS_PORT}`,
         },
         path.join(runtimeDir, "m07-portal.log"),
       ),

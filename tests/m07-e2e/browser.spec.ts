@@ -155,6 +155,20 @@ async function bodyText(response: import("@playwright/test").APIResponse) {
   }
 }
 
+/**
+ * F04 containment property: every public response must forbid storage.
+ * The CMS edge config already forces `private, no-store` app-wide and the
+ * routes set explicit `no-store`; either way the wire value must contain
+ * no-store and must never allow shared caching.
+ */
+function expectNoStore(headers: Record<string, string>): void {
+  const value = headers["cache-control"] ?? "";
+  expect(value).toContain("no-store");
+  expect(value).not.toContain("public");
+  expect(value).not.toContain("max-age");
+  expect(value).not.toContain("immutable");
+}
+
 test.describe("M07 publication & layout browser matrix", () => {
   test("staff creates media+taxonomy article, second admin approves, public seam probed", async ({
     browser,
@@ -349,6 +363,280 @@ test.describe("M07 publication & layout browser matrix", () => {
       expect(HEAL_STATUSES).toContain(activationStatus);
     }
 
+    await admin2.context.close();
+    await admin1.context.close();
+    await staff.context.close();
+  });
+
+  test("populated homepage journey: publish appears on the portal, withdrawal and purge contain", async ({
+    browser,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop-chromium",
+      "Portal journey runs once on desktop.",
+    );
+
+    const staff = await actorContext(browser, testInfo, "staff1");
+    const admin1 = await actorContext(browser, testInfo, "admin1");
+    const admin2 = await actorContext(browser, testInfo, "admin2");
+    const runtime = runtimeConfig();
+    const title = `Portal M07 ${randomUUID().slice(0, 8)}`;
+
+    const categoryId = await createTaxonomyTerm(
+      admin1.page.request,
+      "categories",
+      `Kategori Portal ${randomUUID().slice(0, 5)}`,
+    );
+    const regionId = await createTaxonomyTerm(
+      admin1.page.request,
+      "regions",
+      `Wilayah Portal ${randomUUID().slice(0, 5)}`,
+      { adminCode: `P${randomUUID().slice(0, 6)}` },
+    );
+    const tagId = await createTaxonomyTerm(
+      admin1.page.request,
+      "tags",
+      `Tag Portal ${randomUUID().slice(0, 5)}`,
+    );
+
+    const uploaded = await uploadAsset(
+      staff.page.request,
+      PNG_1X1,
+      "m07-portal.png",
+    );
+    await waitForMediaState(staff.page.request, uploaded.assetId, "ready");
+    const [asset] = await queryDb<{
+      version: number;
+      variant_id: string;
+      variant_checksum: string;
+    }>(
+      `SELECT a.version, v.id AS variant_id, v.checksum AS variant_checksum
+         FROM private_core.media_assets a
+         JOIN private_core.media_variants v ON v.asset_id = a.id
+        WHERE a.id = $1 AND v.state = 'ready'
+        ORDER BY v.asset_version DESC LIMIT 1`,
+      [uploaded.assetId],
+    );
+    expect(asset).toBeTruthy();
+    const portalCaption = `Keterangan portal ${randomUUID().slice(0, 4)}`;
+    const assetVersion = await setMediaMetadata(
+      staff.page.request,
+      uploaded.assetId,
+      asset!.version,
+      portalCaption,
+    );
+
+    const article = await createArticle(staff.page.request, "portal-m07");
+    const preview = await articlePreview(staff.page.request, article.id);
+    const saved = await saveRevision(staff.page.request, article.id, {
+      baseRevisionId: preview.id,
+      content: paragraphDoc("Paragraf portal sintetis M07."),
+      metadata: defaultMetadata(title),
+      references: {
+        media: [
+          {
+            asset: uploaded.assetId,
+            version: assetVersion,
+            variant: asset!.variant_id,
+            checksum: asset!.variant_checksum,
+            license: "CC-BY 4.0",
+            credit: "Fotografer Sintetis E2E M07",
+            alt: "Ilustrasi sintetis publikasi M07",
+            caption: portalCaption,
+            sourceNote: "",
+          },
+        ],
+        taxonomy: {
+          categories: [{ termId: categoryId, isPrimary: true }],
+          regions: [{ termId: regionId, isPrimary: true }],
+          tags: [tagId],
+        },
+      },
+    });
+    await submitRevision(staff.page.request, article.id, saved.id);
+    await approveRevision(admin2.page.request, article.id, saved.id);
+
+    const activation = await publishToPublic(admin1.page.request, article.id, {
+      revisionId: saved.id,
+      section: SYNTHETIC_SECTION_KEY,
+    });
+    expect([200, 201]).toContain(activation.status());
+
+    // Public article read: 200, bound bytes, no-store (F04).
+    const publicRead = await admin1.page.request.get(
+      `/api/v1/public/articles/${article.id}`,
+    );
+    expect(publicRead.status()).toBe(200);
+    expectNoStore(publicRead.headers());
+    const publicBody = (await publicRead.json()) as { title?: string };
+    expect(publicBody.title).toBe(title);
+
+    // Sections list exposes the registry; the feed carries the section.
+    const sections = await admin1.page.request.get("/api/v1/public/sections");
+    expect(sections.status()).toBe(200);
+    expectNoStore(sections.headers());
+    const sectionsBody = (await sections.json()) as {
+      data?: { sections?: Array<{ key?: string }> };
+    };
+    expect(
+      (sectionsBody.data?.sections ?? []).some(
+        (entry) => entry.key === SYNTHETIC_SECTION_KEY,
+      ),
+    ).toBe(true);
+
+    // Manual curation first: picks win, unapproved content stays absent.
+    const draft = await createArticle(staff.page.request, "draf-portal");
+    await queryDb(
+      `UPDATE public_read.homepage_sections
+          SET query_spec = '{"deskScopeKey":"desk:bangli"}'::jsonb,
+              manual_picks = $2::jsonb, version = 1
+        WHERE section_key = $1`,
+      [SYNTHETIC_SECTION_KEY, JSON.stringify([article.id])],
+    );
+    await queryDb(
+      `INSERT INTO private_core.curation_queues (desk_scope_key, mode)
+       VALUES ('desk:bangli', 'manual')
+       ON CONFLICT (desk_scope_key, mode) DO UPDATE SET updated_at = now()`,
+      [],
+    );
+    const feedManual = await admin1.page.request.get(
+      `/api/v1/public/sections/${SYNTHETIC_SECTION_KEY}/articles`,
+    );
+    expect(feedManual.status()).toBe(200);
+    expectNoStore(feedManual.headers());
+    const feedManualBody = (await feedManual.json()) as {
+      data?: {
+        feed?: { mode?: string; articles?: Array<{ articleId?: string }> };
+      };
+    };
+    expect(feedManualBody.data?.feed?.mode).toBe("manual");
+    const manualIds =
+      feedManualBody.data?.feed?.articles?.map((entry) => entry.articleId) ??
+      [];
+    expect(manualIds).toContain(article.id);
+    expect(manualIds).not.toContain(draft.id);
+
+    // Automatic: taxonomy-qualified rows flow without picks.
+    await queryDb(
+      `INSERT INTO private_core.curation_queues (desk_scope_key, mode)
+       VALUES ('desk:bangli', 'automatic')
+       ON CONFLICT (desk_scope_key, mode) DO UPDATE SET updated_at = now()`,
+      [],
+    );
+    const feedAuto = await admin1.page.request.get(
+      `/api/v1/public/sections/${SYNTHETIC_SECTION_KEY}/articles`,
+    );
+    expect(feedAuto.status()).toBe(200);
+    const feedAutoBody = (await feedAuto.json()) as {
+      data?: {
+        feed?: { mode?: string; articles?: Array<{ articleId?: string }> };
+      };
+    };
+    expect(feedAutoBody.data?.feed?.mode).toBe("automatic");
+
+    // The live portal homepage shows the published article (F03 journey).
+    const portalContext = await browser.newContext({
+      baseURL: runtime.http.portal,
+    });
+    const portalPage = await portalContext.newPage();
+    const portalHome = await portalPage.goto("/");
+    expect(portalHome?.status()).toBe(200);
+    await expect(portalPage.locator(`text=${title}`).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Payload-only tamper excludes the article and closes the route.
+    const [canonical] = await queryDb<{ payload_canonical: string }>(
+      `SELECT payload_canonical FROM public_read.published_articles WHERE article_id = $1`,
+      [article.id],
+    );
+    await queryDb(
+      `UPDATE public_read.published_articles SET payload_canonical = payload_canonical || 'x' WHERE article_id = $1`,
+      [article.id],
+    );
+    await expect(
+      admin1.page.request
+        .get(`/api/v1/public/articles/${article.id}`)
+        .then((response) => response.status()),
+    ).resolves.toBe(404);
+    const feedTampered = await admin1.page.request.get(
+      `/api/v1/public/sections/${SYNTHETIC_SECTION_KEY}/articles`,
+    );
+    const feedTamperedBody = (await feedTampered.json()) as {
+      data?: { feed?: { articles?: Array<{ articleId?: string }> } };
+    };
+    expect(
+      (feedTamperedBody.data?.feed?.articles ?? []).some(
+        (entry) => entry.articleId === article.id,
+      ),
+    ).toBe(false);
+    await queryDb(
+      `UPDATE public_read.published_articles SET payload_canonical = $2 WHERE article_id = $1`,
+      [article.id, canonical!.payload_canonical],
+    );
+
+    // Withdrawal removes the article from every surface, portal included.
+    const withdrawn = await withdrawPublic(admin1.page.request, article.id);
+    expect([200, 201]).toContain(withdrawn.status());
+    await expect(
+      admin1.page.request
+        .get(`/api/v1/public/articles/${article.id}`)
+        .then((response) => response.status()),
+    ).resolves.toBe(404);
+    await portalPage.reload();
+    await expect(portalPage.locator(`text=${title}`).first()).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    // Re-publish restores the exact bound eligibility (rollback path).
+    const republished = await publishToPublic(admin1.page.request, article.id, {
+      revisionId: saved.id,
+      section: SYNTHETIC_SECTION_KEY,
+    });
+    expect([200, 201]).toContain(republished.status());
+    await expect(
+      admin1.page.request
+        .get(`/api/v1/public/articles/${article.id}`)
+        .then((response) => response.status()),
+    ).resolves.toBe(200);
+
+    // Breaking purge makes media unavailable while the article stays down.
+    const declared = await admin1.page.request.post(
+      `/api/v1/articles/${article.id}/breaking`,
+      {
+        data: {
+          supersedesRevisionId: saved.id,
+          reason: "Penarikan darurat sintetis E2E M07.",
+        },
+      },
+    );
+    expect(declared.status()).toBe(201);
+    const declaredBody = (await declared.json()) as {
+      data?: { id?: string };
+    };
+    const breakingId = declaredBody.data?.id;
+    expect(breakingId).toBeTruthy();
+    const purged = await admin1.page.request.post(
+      `/api/v1/articles/${article.id}/breaking/${breakingId}/purge`,
+      { data: { idempotencyKey: `m07-e2e-purge-${randomUUID()}` } },
+    );
+    expect([200, 201]).toContain(purged.status());
+    const [mediaRef] = await queryDb<{
+      asset_id: string;
+      variant_id: string;
+    }>(
+      `SELECT asset_id::text AS asset_id, variant_id::text AS variant_id
+         FROM public_read.published_media WHERE article_id = $1 LIMIT 1`,
+      [article.id],
+    );
+    expect(mediaRef).toBeFalsy();
+    const gatewayProbe = await admin1.page.request.get(
+      `/api/v1/public/media/${uploaded.assetId}/${asset!.variant_id}`,
+    );
+    expect(gatewayProbe.status()).toBe(404);
+    expectNoStore(gatewayProbe.headers());
+
+    await portalContext.close();
     await admin2.context.close();
     await admin1.context.close();
     await staff.context.close();

@@ -8,9 +8,17 @@ import { withCmsRoute } from "@/lib/http";
  *
  * No session: the projection row is the publication authority. Missing,
  * withdrawn, and unpublished all return the same 404 body (no reason codes,
- * no existence oracle). Cached publicly for 60s; purge is Lane E's job.
+ * no existence oracle).
+ *
+ * Reads run EXCLUSIVELY as portal_reader (F03): USAGE + SELECT on approved
+ * `public_read` relations only. Served bytes come solely from the verified
+ * canonical column (F01); the `payload` jsonb column is never trusted.
+ *
+ * Containment (F04): no-store everywhere. Until reliable invalidation and
+ * purge reconciliation are proven, no CDN and no shared cache may front
+ * this route — a withdrawn article must 404 on the very next request.
  */
-const PUBLIC_CACHE_CONTROL = "public, max-age=60";
+export const dynamic = "force-dynamic";
 
 function publicJson(
   body: unknown,
@@ -20,7 +28,7 @@ function publicJson(
   return NextResponse.json(body, {
     status,
     headers: {
-      "Cache-Control": PUBLIC_CACHE_CONTROL,
+      "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Request-Id": requestId,
     },
@@ -46,7 +54,10 @@ export async function GET(
     const { id } = await context.params;
     const parsed = uuidParamSchema.safeParse(id);
     if (!parsed.success) return notFound(requestId);
-    const article = await resolvePublishedArticle(runtime.db, parsed.data);
+    const article = await resolvePublishedArticle(
+      runtime.publicDb,
+      parsed.data,
+    );
     if (!article) return notFound(requestId);
     return publicJson(article, 200, requestId);
   });

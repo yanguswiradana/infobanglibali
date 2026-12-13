@@ -9,21 +9,21 @@ import { withCmsRoute } from "@/lib/http";
 import { getMediaStorage } from "@/lib/media-storage";
 
 /**
- * M07 Lane F — public media variant gateway (contract §6).
+ * M07 Lane F — public variant gateway (contract §6).
  *
- * Bytes are only ever served for a `ready` variant referenced by a live,
- * non-withdrawn published payload, resolved server-side from
- * `published_media`. Invalid, unknown, unpublished, not-ready, withdrawn, and
- * checksum-mismatched variants all answer the same 404 — never 403/410, never
- * a distinction that leaks existence.
+ * Containment (F04): no-store on bytes AND on 404s. The checksum-bound ETag
+ * stays as a content identity for logging/debugging, but no cache — shared
+ * or private — may retain bytes: purged media must 404 on the next request,
+ * and no CDN or live R2 sits in front of this route (S3Mock only).
  *
- * S3/R2 endpoint injection point: storage comes from the same private server
- * module as the CMS media preview route (`@/lib/media-storage`,
- * `createMediaStorageFromEnv`/`getMediaStorage`). Only the `variants`
- * capability is read; R2 stays unauthorized for live traffic (S3Mock only) and
- * there is no direct bucket access from this route.
+ * Role note (F03): this is the ONE public route that keeps the scoped
+ * cms_runtime identity, because eligibility requires the single private
+ * `media_variants` readiness lookup. Article-side integrity (withdrawal +
+ * payload digest) is enforced inside the resolver before any byte is read.
  */
-const PUBLIC_MEDIA_CACHE_CONTROL = "public, max-age=31536000, immutable";
+export const dynamic = "force-dynamic";
+
+const NO_STORE = "no-store";
 const EXTENSION_BY_MIME: ReadonlyMap<string, string> = new Map([
   ["image/jpeg", "jpg"],
   ["image/png", "png"],
@@ -39,7 +39,7 @@ function notFound(requestId: string): NextResponse {
     {
       status: 404,
       headers: {
-        "Cache-Control": "public, max-age=60",
+        "Cache-Control": NO_STORE,
         "X-Content-Type-Options": "nosniff",
         "X-Request-Id": requestId,
       },
@@ -77,8 +77,7 @@ export async function GET(
       return notFound(requestId);
     }
     if (!verifyVariantChecksum(object.body, resolved.checksum)) {
-      // Never serve bytes that do not match the bound checksum, especially not
-      // under an immutable cache header.
+      // Never serve bytes that do not match the bound checksum.
       return notFound(requestId);
     }
 
@@ -92,7 +91,7 @@ export async function GET(
           contentType: resolved.mime,
           fileName,
         }),
-        "Cache-Control": PUBLIC_MEDIA_CACHE_CONTROL,
+        "Cache-Control": NO_STORE,
         ETag: `"${resolved.checksum}"`,
         "X-Request-Id": requestId,
       },

@@ -6,10 +6,14 @@ import { withCmsRoute } from "@/lib/http";
  * M07 Lane F — public fixed-shell section read.
  *
  * Keys are the registry slugs created by Lane B (`^[a-z0-9]+(-[a-z0-9]+)*$`,
- * max 120). Anything else, or a missing row, is the same 404. Cached publicly
- * for 60s; activation/purge belongs to Lane E.
+ * max 120). Anything else, or a missing row, is the same 404.
+ *
+ * Reads run EXCLUSIVELY as portal_reader (F03). Containment (F04): no-store
+ * everywhere — section edits must be visible on the next request and a
+ * removed section must 404 immediately.
  */
-const PUBLIC_CACHE_CONTROL = "public, max-age=60";
+export const dynamic = "force-dynamic";
+
 const SECTION_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SECTION_KEY_MAX_LENGTH = 120;
 
@@ -21,7 +25,7 @@ function publicJson(
   return NextResponse.json(body, {
     status,
     headers: {
-      "Cache-Control": PUBLIC_CACHE_CONTROL,
+      "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Request-Id": requestId,
     },
@@ -53,7 +57,7 @@ export async function GET(
     ) {
       return notFound(requestId);
     }
-    const section = await resolvePublishedSection(runtime.db, candidate);
+    const section = await resolvePublishedSection(runtime.publicDb, candidate);
     if (!section) return notFound(requestId);
     return publicJson(section, 200, requestId);
   });
