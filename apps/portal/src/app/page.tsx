@@ -1,6 +1,9 @@
 import { formatTanggalTerbit, loadHomepageFeed } from "../lib/m07-feed";
 
-export const dynamic = "force-static";
+// The homepage must reflect publication and withdrawal on the next request:
+// force-dynamic disables prerendering so the feed adapter always runs live
+// (a force-static shell would freeze the first build's projection forever).
+export const dynamic = "force-dynamic";
 
 export default async function PortalFoundationPage() {
   const feed = await loadHomepageFeed();
