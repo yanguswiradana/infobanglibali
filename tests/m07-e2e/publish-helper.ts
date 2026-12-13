@@ -226,8 +226,8 @@ export async function setMediaMetadata(
   assetId: string,
   version: number,
   caption: string,
-): Promise<void> {
-  await jsonData(
+): Promise<number> {
+  const data = await jsonData<{ version: number }>(
     await request.patch(`/api/v1/media/${assetId}`, {
       headers: { "if-match": String(version) },
       data: {
@@ -238,6 +238,7 @@ export async function setMediaMetadata(
       },
     }),
   );
+  return data.version;
 }
 
 export type TaxonomyKind = "categories" | "tags" | "regions";

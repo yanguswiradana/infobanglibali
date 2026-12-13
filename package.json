@@ -34,6 +34,7 @@
     "test:database": "node scripts/with-local-env.mjs database-test node node_modules/vitest/vitest.mjs run tests/database-privileges.test.ts",
     "test:m07": "vitest run tests/m07-public-payload.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m07-public-publish.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m07-curation.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m07-preview.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m07-breaking.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m07-public-delivery.test.ts",
     "test:e2e:m05m06": "node scripts/run-m05m06-e2e.mjs",
+    "test:e2e:m07": "node scripts/run-m07-e2e.mjs",
     "test:m01": "vitest run tests/m01-domain-authz.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m01-auth-rbac.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m01-security-audit.test.ts",
     "build": "pnpm --recursive --if-present build",
     "audit": "pnpm audit --audit-level high"

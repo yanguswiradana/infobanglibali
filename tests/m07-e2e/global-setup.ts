@@ -448,7 +448,6 @@ export default async function globalSetup(): Promise<void> {
           CMS_TRUSTED_ORIGINS: `http://127.0.0.1:${CMS_PORT}`,
           CMS_AUTH_SECRET: authSecret,
           CMS_RUNTIME_DATABASE_URL: `postgresql://cms_runtime:${passwords.cms}@127.0.0.1:${pgPort}/infobanglibali`,
-          CMS_PORTAL_ORIGIN: `http://127.0.0.1:${PORTAL_PORT}`,
         },
         path.join(runtimeDir, "m07-cms.log"),
       ),
