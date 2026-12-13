@@ -23,6 +23,7 @@ import {
   inspectArticlePayloadBounds,
   provisionFirstAdminSchema,
   saveRevisionSchema,
+  type RevisionReferencesInput,
 } from "@ibb/validation";
 import {
   articleRevisions,
@@ -31,14 +32,23 @@ import {
   authAccounts,
   authTwoFactors,
   authorizationChanges,
+  categories,
   editorialProfiles,
+  mediaAssets,
+  mediaVariants,
   recordAuthAuditEvent,
+  regions,
   revisionAuthors,
+  revisionCategories,
   revisionContributors,
+  revisionMedia,
+  revisionRegions,
+  revisionTags,
   revisionWorkflow,
   roleGrants,
   sessions,
   systemInitializationState,
+  tags,
   userInvitations,
   users,
   type CmsDatabase,
@@ -82,6 +92,15 @@ import {
 } from "@ibb/domain";
 import { hashPassword, symmetricEncrypt } from "better-auth/crypto";
 import type { CmsAuth } from "./better-auth.js";
+import { validateMediaReference } from "./media-assets.js";
+import {
+  buildSealV3,
+  verifyRevisionSealV3WithDeps,
+  type RevisionMediaSource,
+  type RevisionTaxonomySource,
+  type SealV3Deps,
+  type TaxonomyTermKind,
+} from "./seal-v3.js";
 import {
   AuthHttpError,
   generateOpaqueToken,
@@ -240,6 +259,7 @@ export type RevisionIntegrityFailure =
   | "SEAL_INCOMPLETE"
   | "UNSUPPORTED_INTEGRITY_VERSION"
   | "INVALID_ATTRIBUTION"
+  | "INVALID_MANIFEST"
   | "MANIFEST_MISMATCH"
   | "DIGEST_MISMATCH";
 
@@ -4010,6 +4030,46 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       verdict = attribution
         ? verifyArticleRevisionSealIntegrity(revisionRow, attribution)
         : { ok: false, reason: "INVALID_ATTRIBUTION" };
+    } else if (revisionRow.integrityVersion === "v3") {
+      // Batch 2 — v3 revisions bind media/taxonomy manifests against live
+      // rows. Legacy v1/v2 rows keep their paths above.
+      const attribution = await loadRevisionAttribution(revisionRow.id);
+      if (!attribution) {
+        verdict = { ok: false, reason: "INVALID_ATTRIBUTION" };
+      } else {
+        const row = revisionRow as typeof revisionRow & {
+          mediaManifest?: unknown;
+          taxonomyManifest?: unknown;
+        };
+        const v3 = await verifyRevisionSealV3WithDeps(
+          createSealV3Deps(deps.db),
+          revisionRow.id,
+          {
+            contentHash: revisionRow.contentHash,
+            schemaVersion: revisionRow.schemaVersion,
+            integrityVersion: revisionRow.integrityVersion,
+            sealedAt: revisionRow.sealedAt,
+            sealedDigest: revisionRow.sealedDigest,
+            mediaManifest: row.mediaManifest,
+            taxonomyManifest: row.taxonomyManifest,
+          },
+          {
+            authors: attribution.authors,
+            contributors: attribution.contributors,
+          },
+        );
+        // LEGACY cannot occur here (this branch only runs for v3 rows);
+        // map it defensively so the failure taxonomy stays closed.
+        verdict = v3.ok
+          ? { ok: true }
+          : {
+              ok: false,
+              reason:
+                v3.reason === "LEGACY_INTEGRITY_VERSION"
+                  ? "INVALID_MANIFEST"
+                  : v3.reason,
+            };
+      }
     } else {
       // F5: never degrade an unknown version to the legacy path.
       verdict = { ok: false, reason: "UNSUPPORTED_INTEGRITY_VERSION" };
@@ -4050,6 +4110,374 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
   }
 
   /**
+   * Batch 2 — live-row loaders for v3 verification. Read-only; the verifier
+   * never mutates. Works on the pooled database (read paths) and inside a
+   * creation transaction (the membership rows are already inserted there).
+   */
+  function createSealV3Deps(executor: Pick<CmsDatabase, "select">): SealV3Deps {
+    return {
+      async loadRevisionMediaBindings(revisionId: string) {
+        return executor
+          .select({
+            assetId: revisionMedia.assetId,
+            variantId: revisionMedia.variantId,
+          })
+          .from(revisionMedia)
+          .where(eq(revisionMedia.revisionId, revisionId));
+      },
+      async loadMediaAsset(assetId: string) {
+        const [row] = await executor
+          .select({
+            id: mediaAssets.id,
+            version: mediaAssets.version,
+            license: mediaAssets.license,
+            credit: mediaAssets.credit,
+            altText: mediaAssets.altText,
+          })
+          .from(mediaAssets)
+          .where(eq(mediaAssets.id, assetId))
+          .limit(1);
+        return row ?? null;
+      },
+      async loadMediaVariant(assetId: string, variantId: string) {
+        const [row] = await executor
+          .select({
+            id: mediaVariants.id,
+            assetId: mediaVariants.assetId,
+            checksum: mediaVariants.checksum,
+          })
+          .from(mediaVariants)
+          .where(
+            and(
+              eq(mediaVariants.id, variantId),
+              eq(mediaVariants.assetId, assetId),
+            ),
+          )
+          .limit(1);
+        if (!row || !row.checksum) return null;
+        return { id: row.id, assetId: row.assetId, checksum: row.checksum };
+      },
+      async loadRevisionTaxonomyBindings(revisionId: string) {
+        const [cats, regs, tagRows] = await Promise.all([
+          executor
+            .select({ termId: revisionCategories.categoryId })
+            .from(revisionCategories)
+            .where(eq(revisionCategories.revisionId, revisionId)),
+          executor
+            .select({ termId: revisionRegions.regionId })
+            .from(revisionRegions)
+            .where(eq(revisionRegions.revisionId, revisionId)),
+          executor
+            .select({ termId: revisionTags.tagId })
+            .from(revisionTags)
+            .where(eq(revisionTags.revisionId, revisionId)),
+        ]);
+        return [
+          ...cats.map((row) => ({
+            kind: "category" as const,
+            termId: row.termId,
+          })),
+          ...regs.map((row) => ({
+            kind: "region" as const,
+            termId: row.termId,
+          })),
+          ...tagRows.map((row) => ({
+            kind: "tag" as const,
+            termId: row.termId,
+          })),
+        ];
+      },
+      async loadTaxonomyTerm(kind: TaxonomyTermKind, termId: string) {
+        if (kind === "category") {
+          const [row] = await executor
+            .select({
+              id: categories.id,
+              version: categories.version,
+              slug: categories.slug,
+            })
+            .from(categories)
+            .where(eq(categories.id, termId))
+            .limit(1);
+          return row ? { ...row, kind } : null;
+        }
+        if (kind === "region") {
+          const [row] = await executor
+            .select({
+              id: regions.id,
+              version: regions.version,
+              slug: regions.slug,
+            })
+            .from(regions)
+            .where(eq(regions.id, termId))
+            .limit(1);
+          return row ? { ...row, kind } : null;
+        }
+        const [row] = await executor
+          .select({ id: tags.id, version: tags.version, slug: tags.slug })
+          .from(tags)
+          .where(eq(tags.id, termId))
+          .limit(1);
+        return row ? { ...row, kind } : null;
+      },
+    };
+  }
+
+  /**
+   * Batch 2 — insert validated media + taxonomy memberships for a new
+   * revision, then return the manifest sources for the v3 seal. Must run
+   * after attribution inserts and before `sealRevisionInTx` in the same
+   * transaction; the one-way seal freezes every membership row.
+   */
+  async function insertRevisionReferences(
+    tx: ArticleTx,
+    ctx: AuthenticatedContext,
+    article: { id: string; deskScopeKey: string },
+    revisionId: string,
+    references: RevisionReferencesInput | undefined,
+  ): Promise<{
+    media: RevisionMediaSource[];
+    taxonomy: RevisionTaxonomySource[];
+  }> {
+    const empty = { media: [], taxonomy: [] } as {
+      media: RevisionMediaSource[];
+      taxonomy: RevisionTaxonomySource[];
+    };
+    if (!references) return empty;
+    const mediaRefs = references.media ?? [];
+    const classification = references.taxonomy;
+    const hasTaxonomy =
+      !!classification &&
+      (classification.categories.length > 0 ||
+        classification.regions.length > 0 ||
+        classification.tags.length > 0);
+    if (mediaRefs.length === 0 && !hasTaxonomy) return empty;
+
+    const seenMedia = new Set<string>();
+    const media: RevisionMediaSource[] = [];
+    for (const [position, ref] of mediaRefs.entries()) {
+      const bindingKey = `${ref.asset}\u0000${ref.variant}`;
+      if (seenMedia.has(bindingKey)) {
+        throw new AuthHttpError(
+          409,
+          "MEDIA_DUPLICATE_REFERENCE",
+          "The same asset variant is referenced twice.",
+        );
+      }
+      seenMedia.add(bindingKey);
+      const verdict = await validateMediaReference(tx, {
+        assetId: ref.asset,
+        variantId: ref.variant,
+      });
+      if (!verdict.ok) {
+        throw new AuthHttpError(
+          409,
+          verdict.code,
+          "Media reference is not eligible.",
+        );
+      }
+      const [assetRow] = await tx
+        .select({
+          ownerUserId: mediaAssets.ownerUserId,
+          deskScopeKey: mediaAssets.deskScopeKey,
+          version: mediaAssets.version,
+          license: mediaAssets.license,
+          credit: mediaAssets.credit,
+          altText: mediaAssets.altText,
+        })
+        .from(mediaAssets)
+        .where(eq(mediaAssets.id, ref.asset))
+        .limit(1);
+      const [variantRow] = await tx
+        .select({
+          checksum: mediaVariants.checksum,
+          assetId: mediaVariants.assetId,
+        })
+        .from(mediaVariants)
+        .where(
+          and(
+            eq(mediaVariants.id, ref.variant),
+            eq(mediaVariants.assetId, ref.asset),
+          ),
+        )
+        .limit(1);
+      if (!assetRow || !variantRow || !variantRow.checksum) {
+        throw new AuthHttpError(
+          409,
+          "MEDIA_ASSET_MISSING",
+          "Media reference is not eligible.",
+        );
+      }
+      // Ownership: staff may attach only their own assets; Admins may attach
+      // in-scope assets (org grant covers all desks, desk grant its desk).
+      // Owners never hold article.edit so they cannot reach this path.
+      const grant = ctx.activeGrant;
+      const ownAsset = assetRow.ownerUserId === ctx.actor.id;
+      const adminScopeOk =
+        grant.role === "admin" &&
+        (grant.scopeType === "org" || grant.scopeKey === article.deskScopeKey);
+      if (!ownAsset && !adminScopeOk) {
+        throw new AuthHttpError(
+          403,
+          "MEDIA_SCOPE_DENIED",
+          "Media asset is outside the active scope.",
+        );
+      }
+      // The snapshot binds live values; a stale client snapshot fails closed
+      // instead of silently binding different rights or checksums.
+      if (
+        ref.version !== assetRow.version ||
+        ref.checksum !== variantRow.checksum ||
+        ref.license !== assetRow.license ||
+        ref.credit !== assetRow.credit ||
+        ref.alt !== assetRow.altText
+      ) {
+        throw new AuthHttpError(
+          409,
+          "MEDIA_SNAPSHOT_MISMATCH",
+          "Media snapshot does not match the live asset.",
+        );
+      }
+      await tx.insert(revisionMedia).values({
+        revisionId,
+        assetId: ref.asset,
+        variantId: ref.variant,
+        role: "inline",
+        position,
+      });
+      media.push({
+        assetId: ref.asset,
+        assetVersion: assetRow.version,
+        variantId: ref.variant,
+        variantChecksum: variantRow.checksum,
+        license: assetRow.license,
+        credit: assetRow.credit,
+        alt: assetRow.altText,
+      });
+    }
+
+    const taxonomy: RevisionTaxonomySource[] = [];
+    if (hasTaxonomy && classification) {
+      const seenTerms = new Set<string>();
+      for (const entry of classification.categories) {
+        const key = `category\u0000${entry.termId}`;
+        if (seenTerms.has(key)) {
+          throw new AuthHttpError(
+            409,
+            "TAXONOMY_DUPLICATE_REFERENCE",
+            "The same term is classified twice.",
+          );
+        }
+        seenTerms.add(key);
+      }
+      for (const entry of classification.regions) {
+        const key = `region\u0000${entry.termId}`;
+        if (seenTerms.has(key)) {
+          throw new AuthHttpError(
+            409,
+            "TAXONOMY_DUPLICATE_REFERENCE",
+            "The same term is classified twice.",
+          );
+        }
+        seenTerms.add(key);
+      }
+      if (new Set(classification.tags).size !== classification.tags.length) {
+        throw new AuthHttpError(
+          409,
+          "TAXONOMY_DUPLICATE_REFERENCE",
+          "The same term is classified twice.",
+        );
+      }
+      for (const entry of classification.categories) {
+        const [term] = await tx
+          .select({
+            id: categories.id,
+            version: categories.version,
+            slug: categories.slug,
+            state: categories.state,
+          })
+          .from(categories)
+          .where(eq(categories.id, entry.termId))
+          .limit(1);
+        if (!term || term.state !== "active") {
+          throw new AuthHttpError(
+            409,
+            "TAXONOMY_TERM_UNKNOWN",
+            "A category reference is unknown or inactive.",
+          );
+        }
+        await tx.insert(revisionCategories).values({
+          revisionId,
+          categoryId: entry.termId,
+          isPrimary: entry.isPrimary,
+        });
+        taxonomy.push({
+          kind: "category",
+          termId: term.id,
+          version: term.version,
+          slug: term.slug,
+        });
+      }
+      for (const entry of classification.regions) {
+        const [term] = await tx
+          .select({
+            id: regions.id,
+            version: regions.version,
+            slug: regions.slug,
+            state: regions.state,
+          })
+          .from(regions)
+          .where(eq(regions.id, entry.termId))
+          .limit(1);
+        if (!term || term.state !== "active") {
+          throw new AuthHttpError(
+            409,
+            "TAXONOMY_TERM_UNKNOWN",
+            "A region reference is unknown or inactive.",
+          );
+        }
+        await tx.insert(revisionRegions).values({
+          revisionId,
+          regionId: entry.termId,
+          isPrimary: entry.isPrimary,
+        });
+        taxonomy.push({
+          kind: "region",
+          termId: term.id,
+          version: term.version,
+          slug: term.slug,
+        });
+      }
+      for (const termId of classification.tags) {
+        const [term] = await tx
+          .select({
+            id: tags.id,
+            version: tags.version,
+            slug: tags.slug,
+            state: tags.state,
+          })
+          .from(tags)
+          .where(eq(tags.id, termId))
+          .limit(1);
+        if (!term || term.state !== "active") {
+          throw new AuthHttpError(
+            409,
+            "TAXONOMY_TERM_UNKNOWN",
+            "A tag reference is unknown or inactive.",
+          );
+        }
+        await tx.insert(revisionTags).values({ revisionId, tagId: termId });
+        taxonomy.push({
+          kind: "tag",
+          termId: term.id,
+          version: term.version,
+          slug: term.slug,
+        });
+      }
+    }
+    return { media, taxonomy };
+  }
+
+  /**
    * Seal a freshly created revision in the creation transaction. Must run after
    * attribution inserts and before moving `articles.working_revision_id`
    * (the DB trigger only accepts a sealed target for the working pointer).
@@ -4062,12 +4490,66 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
       schemaVersion: string;
       authors: readonly string[];
       contributors: readonly string[];
+      media?: readonly RevisionMediaSource[];
+      taxonomy?: readonly RevisionTaxonomySource[];
+      requireV3?: boolean;
     },
   ): Promise<RevisionAttributionManifest> {
     const manifest = buildRevisionAttributionManifest({
       authors: input.authors,
       contributors: input.contributors,
     });
+    const media = input.media ?? [];
+    const taxonomy = input.taxonomy ?? [];
+    // Sticky v3 lineage: a revision whose base sealed as v3 can never
+    // downgrade to v2 by saving without references. Fail closed instead of
+    // sealing a reference-free v2 that would bypass the media/taxonomy
+    // publication gates.
+    if (
+      input.requireV3 === true &&
+      media.length === 0 &&
+      taxonomy.length === 0
+    ) {
+      throw new AuthHttpError(
+        503,
+        "ARTICLE_CORRUPT",
+        "v3 revision lineage cannot seal without references.",
+      );
+    }
+    if (media.length > 0 || taxonomy.length > 0) {
+      // Batch 2 — v3 seal binds content + attribution + media/taxonomy
+      // manifests. Empty references keep the M04 v2 path unchanged.
+      const sealed = buildSealV3({
+        contentHash: input.contentHash,
+        authors: manifest.authors,
+        contributors: manifest.contributors,
+        schemaVersion: input.schemaVersion,
+        media,
+        taxonomy,
+      });
+      const [sealedRow] = await tx
+        .update(articleRevisions)
+        .set({
+          integrityVersion: "v3",
+          // F4: use the database clock so sealed_at can never precede created_at
+          // because of app-host clock skew.
+          sealedAt: sql`now()`,
+          sealedDigest: sealed.sealedDigest,
+          attributionManifest: manifest,
+          mediaManifest: sealed.mediaManifest,
+          taxonomyManifest: sealed.taxonomyManifest,
+        })
+        .where(eq(articleRevisions.id, input.revisionId))
+        .returning({ id: articleRevisions.id });
+      if (!sealedRow) {
+        throw new AuthHttpError(
+          503,
+          "ARTICLE_UNAVAILABLE",
+          "Revision sealing failed.",
+        );
+      }
+      return manifest;
+    }
     const sealedDigest = revisionSealDigest({
       contentHash: input.contentHash,
       authors: manifest.authors,
@@ -4564,6 +5046,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         embargoAt?: string | null;
       };
       authorProfileIds?: string[];
+      references?: RevisionReferencesInput | undefined;
     },
   ) {
     const boundsIssue = inspectArticlePayloadBounds({
@@ -4599,6 +5082,7 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         embargoAt: input.metadata.embargoAt ?? null,
       },
       authorProfileIds: input.authorProfileIds ?? [],
+      references: input.references,
       requestId: ctx.requestId,
     });
     if (!parsed.success) throw invalidInput(zodFieldErrors(parsed.error));
@@ -4773,7 +5257,218 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
             (profileId, index) => profileId === baseAuthorIds[index],
           ));
 
-      if (sameContent && authorsUnchanged) {
+      // Reference-only changes must also create a new revision: media and
+      // taxonomy bindings are part of the v3 seal, so a changed reference set
+      // (or a changed snapshot, e.g. edited asset metadata) is a real edit
+      // even when content and attribution are unchanged. Binding keys are
+      // compared; snapshot drift is caught again at seal time.
+      // Sticky v3 lineage (v3-to-v2 downgrade guard). The `references` field
+      // is optional for M04 back-compat, so a content-only save on a v3
+      // article would previously seal a reference-free v2 that defers past
+      // both publication gates. A v3 base now carries its bindings forward
+      // when the field is absent; an explicitly emptied set on a v3 base is
+      // rejected fail-closed.
+      const baseIsV3Lineage =
+        (working as { integrityVersion?: unknown }).integrityVersion === "v3";
+      let requestedRefs = parsed.data.references;
+      if (baseIsV3Lineage) {
+        const explicitlyEmptied =
+          !!requestedRefs &&
+          requestedRefs.media.length === 0 &&
+          requestedRefs.taxonomy.categories.length === 0 &&
+          requestedRefs.taxonomy.regions.length === 0 &&
+          requestedRefs.taxonomy.tags.length === 0;
+        if (explicitlyEmptied) {
+          return {
+            ok: false as const,
+            error: new AuthHttpError(
+              409,
+              "REFERENCE_REMOVAL_DENIED",
+              "References cannot be removed from a sealed revision lineage.",
+            ),
+            audit: {
+              actorUserId: authz.actor.id,
+              actorActiveGrantId: authz.activeGrant.id,
+              actorActiveRole: authz.activeGrant.role,
+              action: "article.revision.create",
+              targetType: "article",
+              targetId: lockedArticle.id,
+              outcome: "denied" as const,
+              traceId: ctx.requestId,
+              redactedDiff: { code: "REFERENCE_REMOVAL_DENIED" },
+            },
+          };
+        }
+        if (!requestedRefs) {
+          const [baseMediaRows, baseCats, baseRegs, baseTagRows] =
+            await Promise.all([
+              tx
+                .select({
+                  assetId: revisionMedia.assetId,
+                  variantId: revisionMedia.variantId,
+                })
+                .from(revisionMedia)
+                .where(eq(revisionMedia.revisionId, working.id)),
+              tx
+                .select({
+                  termId: revisionCategories.categoryId,
+                  isPrimary: revisionCategories.isPrimary,
+                })
+                .from(revisionCategories)
+                .where(eq(revisionCategories.revisionId, working.id)),
+              tx
+                .select({
+                  termId: revisionRegions.regionId,
+                  isPrimary: revisionRegions.isPrimary,
+                })
+                .from(revisionRegions)
+                .where(eq(revisionRegions.revisionId, working.id)),
+              tx
+                .select({ termId: revisionTags.tagId })
+                .from(revisionTags)
+                .where(eq(revisionTags.revisionId, working.id)),
+            ]);
+          const carriedMedia: Array<{
+            asset: string;
+            variant: string;
+            version: number;
+            checksum: string;
+            license: string;
+            credit: string;
+            alt: string;
+            caption: string;
+            sourceNote: string;
+          }> = [];
+          for (const row of baseMediaRows) {
+            const [liveAsset] = await tx
+              .select({
+                version: mediaAssets.version,
+                license: mediaAssets.license,
+                credit: mediaAssets.credit,
+                altText: mediaAssets.altText,
+              })
+              .from(mediaAssets)
+              .where(eq(mediaAssets.id, row.assetId))
+              .limit(1);
+            const [liveVariant] = await tx
+              .select({ checksum: mediaVariants.checksum })
+              .from(mediaVariants)
+              .where(
+                and(
+                  eq(mediaVariants.id, row.variantId),
+                  eq(mediaVariants.assetId, row.assetId),
+                ),
+              )
+              .limit(1);
+            if (!liveAsset || !liveVariant || !liveVariant.checksum) {
+              throw new AuthHttpError(
+                409,
+                "MEDIA_ASSET_MISSING",
+                "Carried media reference is no longer eligible.",
+              );
+            }
+            carriedMedia.push({
+              asset: row.assetId,
+              variant: row.variantId,
+              version: liveAsset.version,
+              checksum: liveVariant.checksum,
+              license: liveAsset.license,
+              credit: liveAsset.credit,
+              alt: liveAsset.altText,
+              caption: "",
+              sourceNote: "",
+            });
+          }
+          requestedRefs = {
+            media: carriedMedia,
+            taxonomy: {
+              categories: baseCats.map((entry) => ({
+                termId: entry.termId,
+                isPrimary: entry.isPrimary,
+              })),
+              regions: baseRegs.map((entry) => ({
+                termId: entry.termId,
+                isPrimary: entry.isPrimary,
+              })),
+              tags: baseTagRows.map((entry) => entry.termId),
+            },
+          };
+        }
+      }
+      let referencesUnchanged = true;
+      if (
+        requestedRefs &&
+        (requestedRefs.media.length > 0 ||
+          requestedRefs.taxonomy.categories.length > 0 ||
+          requestedRefs.taxonomy.regions.length > 0 ||
+          requestedRefs.taxonomy.tags.length > 0)
+      ) {
+        const requestedMediaKeys = requestedRefs.media.map(
+          (entry) => `${entry.asset}\\u0000${entry.variant}`,
+        );
+        const liveMediaRows = await tx
+          .select({
+            assetId: revisionMedia.assetId,
+            variantId: revisionMedia.variantId,
+          })
+          .from(revisionMedia)
+          .where(eq(revisionMedia.revisionId, working.id));
+        const liveMediaKeys = liveMediaRows.map(
+          (row) => `${row.assetId}\\u0000${row.variantId}`,
+        );
+        const requestedTaxonomyKeys = [
+          ...requestedRefs.taxonomy.categories.map(
+            (entry) =>
+              `category\\u0000${entry.termId}\\u0000${entry.isPrimary ? "1" : "0"}`,
+          ),
+          ...requestedRefs.taxonomy.regions.map(
+            (entry) =>
+              `region\\u0000${entry.termId}\\u0000${entry.isPrimary ? "1" : "0"}`,
+          ),
+          ...requestedRefs.taxonomy.tags.map((termId) => `tag\\u0000${termId}`),
+        ];
+        const [liveCats, liveRegs, liveTags] = await Promise.all([
+          tx
+            .select({
+              termId: revisionCategories.categoryId,
+              isPrimary: revisionCategories.isPrimary,
+            })
+            .from(revisionCategories)
+            .where(eq(revisionCategories.revisionId, working.id)),
+          tx
+            .select({
+              termId: revisionRegions.regionId,
+              isPrimary: revisionRegions.isPrimary,
+            })
+            .from(revisionRegions)
+            .where(eq(revisionRegions.revisionId, working.id)),
+          tx
+            .select({ termId: revisionTags.tagId })
+            .from(revisionTags)
+            .where(eq(revisionTags.revisionId, working.id)),
+        ]);
+        const liveTaxonomyKeys = [
+          ...liveCats.map(
+            (entry) =>
+              `category\\u0000${entry.termId}\\u0000${entry.isPrimary ? "1" : "0"}`,
+          ),
+          ...liveRegs.map(
+            (entry) =>
+              `region\\u0000${entry.termId}\\u0000${entry.isPrimary ? "1" : "0"}`,
+          ),
+          ...liveTags.map((entry) => `tag\\u0000${entry.termId}`),
+        ];
+        const sameKeys = (left: string[], right: string[]): boolean => {
+          if (left.length !== right.length) return false;
+          const missing = new Set(right);
+          return left.every((key) => missing.has(key));
+        };
+        referencesUnchanged =
+          sameKeys(requestedMediaKeys, liveMediaKeys) &&
+          sameKeys(requestedTaxonomyKeys, liveTaxonomyKeys);
+      }
+
+      if (sameContent && authorsUnchanged && referencesUnchanged) {
         const [workflowRow] = await tx
           .select()
           .from(revisionWorkflow)
@@ -4898,6 +5593,18 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
           "Author attribution is not permitted.",
         );
       }
+      // Memberships are inserted before the one-way seal: media and
+      // taxonomy references are frozen with the revision. Empty references
+      // keep the M04 v2 path for pre-Batch-2 lineages; v3 lineages carry
+      // forward (or supply) references and can never downgrade.
+      const { media: mediaSources, taxonomy: taxonomySources } =
+        await insertRevisionReferences(
+          tx,
+          ctx,
+          lockedArticle,
+          revisionRow.id,
+          requestedRefs,
+        );
       // Seal last: freeze attribution and content, then move the working
       // pointer (the DB only accepts a sealed working revision).
       await sealRevisionInTx(tx, {
@@ -4906,6 +5613,9 @@ export function createM01AuthService(deps: M01AuthServiceDeps) {
         schemaVersion: "cms-blocks/1",
         authors: authorUserIds,
         contributors: contributorIds,
+        media: mediaSources,
+        taxonomy: taxonomySources,
+        requireV3: baseIsV3Lineage,
       });
       const nextVersion = lockedArticle.version + 1;
       await tx

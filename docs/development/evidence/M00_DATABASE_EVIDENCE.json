@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-12-11T08:15:34.759Z",
+  "verifiedAt": "2026-12-13T04:08:14.386Z",
   "credentials": "redacted; values are not written",
   "serverVersion": "18.7",
   "roles": [
@@ -355,7 +355,7 @@
     {
       "role_name": "worker_media",
       "schema_name": "audit",
-      "can_use": false,
+      "can_use": true,
       "can_create": false
     },
     {
@@ -367,7 +367,7 @@
     {
       "role_name": "worker_media",
       "schema_name": "private_core",
-      "can_use": false,
+      "can_use": true,
       "can_create": false
     },
     {
@@ -695,6 +695,24 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "categories",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "categories",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "categories",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "corrections",
       "privilege_type": "INSERT"
     },
@@ -755,6 +773,60 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "outbox",
       "privilege_type": "INSERT"
     },
@@ -797,6 +869,42 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "redirects",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "redirects",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "redirects",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "regions",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "regions",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "regions",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "reviews",
       "privilege_type": "INSERT"
     },
@@ -821,6 +929,24 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "revision_categories",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_categories",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_categories",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "revision_contributors",
       "privilege_type": "INSERT"
     },
@@ -828,6 +954,60 @@
       "grantee": "cms_runtime",
       "table_schema": "private_core",
       "table_name": "revision_contributors",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_media",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_regions",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_regions",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_regions",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_tags",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_tags",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "revision_tags",
       "privilege_type": "SELECT"
     },
     {
@@ -930,6 +1110,66 @@
       "grantee": "cms_runtime",
       "table_schema": "private_core",
       "table_name": "system_initialization_state",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "tag_aliases",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "tag_aliases",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "tag_aliases",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "tag_aliases",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "tags",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "tags",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "tags",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "taxonomy_merge_proposals",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "taxonomy_merge_proposals",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "taxonomy_merge_proposals",
       "privilege_type": "UPDATE"
     },
     {
@@ -1017,6 +1257,54 @@
       "privilege_type": "UPDATE"
     },
     {
+      "grantee": "worker_media",
+      "table_schema": "private_core",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "private_core",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "private_core",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "private_core",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "private_core",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "private_core",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "private_core",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_schema": "private_core",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
       "grantee": "worker_notification",
       "table_schema": "ops",
       "table_name": "notification_jobs",
@@ -1067,6 +1355,12 @@
     {
       "grantee": "worker_publisher",
       "table_schema": "private_core",
+      "table_name": "categories",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
       "table_name": "corrections",
       "privilege_type": "INSERT"
     },
@@ -1092,6 +1386,30 @@
       "grantee": "worker_publisher",
       "table_schema": "private_core",
       "table_name": "emergency_unfreeze_approvals",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "media_variants",
       "privilege_type": "SELECT"
     },
     {
@@ -1127,13 +1445,49 @@
     {
       "grantee": "worker_publisher",
       "table_schema": "private_core",
+      "table_name": "redirects",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "regions",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
       "table_name": "revision_authors",
       "privilege_type": "SELECT"
     },
     {
       "grantee": "worker_publisher",
       "table_schema": "private_core",
+      "table_name": "revision_categories",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
       "table_name": "revision_contributors",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "revision_regions",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "revision_tags",
       "privilege_type": "SELECT"
     },
     {
@@ -1171,6 +1525,24 @@
       "table_schema": "private_core",
       "table_name": "synthetic_projection",
       "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "tag_aliases",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "tags",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "taxonomy_merge_proposals",
+      "privilege_type": "SELECT"
     },
     {
       "grantee": "worker_publisher",

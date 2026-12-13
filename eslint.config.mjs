@@ -4,7 +4,14 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/.next/**", "**/dist/**", "**/coverage/**", "node_modules/**"],
+    ignores: [
+      "**/.next/**",
+      "**/dist/**",
+      "**/coverage/**",
+      "node_modules/**",
+      "docs/development/evidence/m05m06/playwright-report/**",
+      "docs/development/evidence/m05m06/playwright-artifacts/**",
+    ],
   },
   js.configs.recommended,
   {

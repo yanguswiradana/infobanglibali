@@ -9,6 +9,10 @@ import {
   applyM04AssignmentsReviewsMigration,
   applyM04PublicationMigration,
   applyM04SealMigration,
+  applyM05MediaMigration,
+  applyM06ClassificationMigration,
+  applyM06SealMigration,
+  applyM06TaxonomyMigration,
   createServerDatabasePool,
   verifyArticleRevisionIntegrity,
   type CmsDatabase,
@@ -407,6 +411,12 @@ describe("M04 Lane E concurrency + SEC-16 probes", () => {
     await applyM04ApprovalMigration(migratorPool);
     await applySchedulesFreezeSql(migratorPool);
     await applyM04PublicationMigration(migratorPool);
+    // Batch 2 gates read the v3 manifest columns; 011-013 tables must
+    // exist before 014 (seal triggers reference them).
+    await applyM05MediaMigration(migratorPool);
+    await applyM06TaxonomyMigration(migratorPool);
+    await applyM06ClassificationMigration(migratorPool);
+    await applyM06SealMigration(migratorPool);
     await resetWorkflowTables(migratorPool);
 
     const cms = createServerDatabasePool(cmsUrl);

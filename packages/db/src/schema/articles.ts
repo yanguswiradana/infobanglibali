@@ -72,6 +72,10 @@ export const articleRevisions = studio.table(
     sealedAt: timestamp("sealed_at", { withTimezone: true }),
     sealedDigest: text("sealed_digest"),
     attributionManifest: jsonb("attribution_manifest"),
+    /** v3 approval snapshot (NULL only for legacy v1/v2 rows). */
+    mediaManifest: jsonb("media_manifest"),
+    /** v3 approval snapshot (NULL only for legacy v1/v2 rows). */
+    taxonomyManifest: jsonb("taxonomy_manifest"),
     creatorUserId: uuid("creator_user_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

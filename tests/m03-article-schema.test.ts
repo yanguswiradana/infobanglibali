@@ -118,7 +118,25 @@ describe("M03 canonical schema", () => {
     ];
     for (const href of bad) expect(isAllowedArticleUrl(href)).toBe(false);
     expect(isAllowedArticleUrl("https://bangli.go.id/berita/1")).toBe(true);
-    expect(isAllowedArticleUrl("http://localhost:3000/x")).toBe(true);
+    // Batch 2 SEC-09: loopback/private/link-local destinations are never
+    // legitimate article links.
+    expect(isAllowedArticleUrl("http://localhost:3000/x")).toBe(false);
+    // Bracketed IPv6 literals (zone ids, ULA, link-local, unspecified and
+    // every IPv4-mapped form) must stay rejected exactly like their
+    // unbracketed hostnames.
+    const badIpv6 = [
+      "http://[::]/x",
+      "http://[fe80::1]/x",
+      "http://[fd00::1]/x",
+      "http://[fc00::1]/x",
+      "http://[::ffff:127.0.0.1]/x",
+      "http://[::ffff:7f00:1]/x",
+      "http://[fe80::1%eth0]/x",
+    ];
+    for (const href of badIpv6) expect(isAllowedArticleUrl(href)).toBe(false);
+    // Public IPv6 and ordinary hostnames remain valid links.
+    expect(isAllowedArticleUrl("http://[2001:db8::1]/x")).toBe(true);
+    expect(isAllowedArticleUrl("https://bangli.go.id/info")).toBe(true);
     const linked = {
       version: 1,
       blocks: [

@@ -9,6 +9,8 @@ import * as approvalSchema from "./schema/approvals.js";
 import * as m04PublicationSchema from "./schema/m04-publication.js";
 import * as workflowSchema from "./schema/workflow.js";
 import * as assignmentsReviewsSchema from "./schema/m04-assignments-reviews.js";
+import * as taxonomySchema from "./schema/taxonomy.js";
+import * as mediaSchema from "./schema/media.js";
 
 export * from "./schema/auth.js";
 export * from "./schema/articles.js";
@@ -16,6 +18,8 @@ export * from "./schema/approvals.js";
 export * from "./schema/m04-publication.js";
 export * from "./schema/workflow.js";
 export * from "./schema/m04-assignments-reviews.js";
+export * from "./schema/taxonomy.js";
+export * from "./schema/media.js";
 export * from "./m01-migrations.js";
 export * from "./m03-migrations.js";
 export * from "./m04-migrations.js";
@@ -23,6 +27,10 @@ export * from "./m04-approval-migrations.js";
 export * from "./m04-approval-uniqueness-migration.js";
 export * from "./m04-schedules-migration.js";
 export * from "./m04-publication-migrations.js";
+export * from "./m05-media-migration.js";
+export * from "./m06-migrations.js";
+export * from "./m06-seal-migration.js";
+export * from "./migration-chain.js";
 
 export const cmsSchema = {
   ...authSchema,
@@ -31,6 +39,8 @@ export const cmsSchema = {
   ...m04PublicationSchema,
   ...workflowSchema,
   ...assignmentsReviewsSchema,
+  ...taxonomySchema,
+  ...mediaSchema,
 };
 
 export type CmsDatabase = NodePgDatabase<typeof cmsSchema>;

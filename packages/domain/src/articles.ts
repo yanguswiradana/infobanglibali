@@ -80,6 +80,55 @@ export function hasDisallowedControlChars(value: string): boolean {
   return false;
 }
 
+function isBlockedIpHostname(hostname: string): boolean {
+  // Node's WHATWG URL keeps IPv6 literals bracketed in `hostname`
+  // ("[::1]"); strip brackets (and any zone id) before matching so the
+  // IPv6 branch below is reachable.
+  let lower = hostname.toLowerCase();
+  if (lower.startsWith("[") && lower.endsWith("]")) {
+    lower = lower.slice(1, -1);
+  }
+  const zoneAt = lower.indexOf("%");
+  if (zoneAt >= 0) lower = lower.slice(0, zoneAt);
+  // Local names that never resolve to public content.
+  if (
+    lower === "localhost" ||
+    lower.endsWith(".localhost") ||
+    lower === "localhost." ||
+    lower.endsWith(".localhost.")
+  ) {
+    return true;
+  }
+  // WHATWG URL parsing already normalizes decimal/octal/hex IPv4 forms
+  // (e.g. "0x7f.0.0.1", "2130706433") to dotted decimal, so matching the
+  // parsed hostname closes the common obfuscation bypasses.
+  const v4 = lower.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const octets = v4.slice(1).map(Number);
+    if (octets.some((part) => Number.isNaN(part) || part < 0 || part > 255)) {
+      return true;
+    }
+    const [a, b] = octets as [number, number, number, number];
+    // Loopback, private use, link-local, and "this host".
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    return false;
+  }
+  if (lower.includes(":")) {
+    // IPv6 loopback, unspecified, link-local, ULA, and IPv4-mapped forms.
+    // Fail closed: any mapped form is rejected (no legitimate article link
+    // uses an IPv4-mapped IPv6 literal).
+    if (lower === "::1" || lower === "::") return true;
+    if (/^fe[89ab][0-9a-f]{0,4}:/.test(lower)) return true;
+    if (/^f[cd][0-9a-f]{0,2}:/.test(lower)) return true;
+    if (lower.includes("::ffff:")) return true;
+    return false;
+  }
+  return false;
+}
+
 export function isAllowedArticleUrl(href: string): boolean {
   if (href.length === 0 || href.length > ARTICLE_LIMITS.maxUrlLength) {
     return false;
@@ -98,6 +147,10 @@ export function isAllowedArticleUrl(href: string): boolean {
     // they can leak embedded secrets through history, logs and previews, and
     // the CMS never fetches remote URLs, so no legitimate use exists.
     if (url.username.length > 0 || url.password.length > 0) return false;
+    // Credentialed URLs already rejected above; private/loopback/link-local
+    // destinations are never legitimate article links and the CMS never
+    // fetches remote URLs on behalf of the client.
+    if (isBlockedIpHostname(url.hostname)) return false;
     return true;
   } catch {
     return false;

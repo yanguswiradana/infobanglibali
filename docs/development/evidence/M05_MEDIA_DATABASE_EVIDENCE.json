@@ -1,0 +1,1831 @@
+{
+  "verifiedAt": "2026-12-13T04:07:45.997Z",
+  "migration": "011-m05-media.sql",
+  "tables": [
+    "media_assets",
+    "media_upload_intents",
+    "media_processing_jobs",
+    "media_variants",
+    "revision_media"
+  ],
+  "catalogGrants": [
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_assets",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_assets",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_processing_jobs",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_upload_intents",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_upload_intents",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_media",
+      "table_name": "media_variants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "media_variants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_name": "revision_media",
+      "privilege_type": "SELECT"
+    }
+  ],
+  "deniedSqlstates": {
+    "cmsRuntimeDeleteAsset": "42501",
+    "cmsRuntimeMarkReady": "42501",
+    "cmsRuntimeInsertReadyAsset": "42501",
+    "cmsRuntimeInsertVariant": "42501",
+    "workerPublisherUpdateAsset": "42501",
+    "portalReaderSelectAsset": "42501"
+  }
+}

@@ -10,6 +10,10 @@ import {
   applyM04PublicationMigration,
   applyM04SchedulesFreezeMigration,
   applyM04SealMigration,
+  applyM05MediaMigration,
+  applyM06ClassificationMigration,
+  applyM06SealMigration,
+  applyM06TaxonomyMigration,
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
@@ -487,6 +491,12 @@ describe("M04 WF-04 schedules and freeze (PostgreSQL)", () => {
     await applyM04ApprovalMigration(migratorPool);
     await applyM04SchedulesFreezeMigration(migratorPool);
     await applyM04PublicationMigration(migratorPool);
+    // Batch 2 gates read the v3 manifest columns; 011-013 tables must
+    // exist before 014 (seal triggers reference them).
+    await applyM05MediaMigration(migratorPool);
+    await applyM06TaxonomyMigration(migratorPool);
+    await applyM06ClassificationMigration(migratorPool);
+    await applyM06SealMigration(migratorPool);
 
     const cms = createServerDatabasePool(cmsUrl);
     cmsDb = cms.db;

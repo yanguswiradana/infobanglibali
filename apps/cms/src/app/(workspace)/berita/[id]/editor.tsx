@@ -23,6 +23,26 @@ import {
   type CanonicalBlock,
 } from "@/lib/article-content";
 import { authMessage, CmsRequestError } from "@/lib/client-auth";
+import {
+  diffReferenceSets,
+  evaluateCompleteness,
+  hasReferenceContent,
+  mediaKey,
+  normalizeReferences,
+  toReferencesPayload,
+  type DiffChange,
+  type StudioReferences,
+  type StudioReferencesInput,
+  type StudioMediaRef,
+} from "@/lib/studio-references";
+import {
+  ClassificationSummary,
+  MediaGallery,
+  MediaReferenceList,
+  type MediaPickerComponent,
+  type StudioMediaSelection,
+  type TaxonomyPickerComponent,
+} from "./studio-media";
 
 interface RevisionSummary {
   id: string;
@@ -51,6 +71,8 @@ interface RevisionDetail extends RevisionSummary {
   draftState?: boolean;
   noop?: boolean;
   version?: number;
+  /** Orchestrator read path: persisted media/taxonomy references. */
+  references?: StudioReferencesInput;
 }
 
 interface ArticleMeta {
@@ -87,11 +109,23 @@ export function StudioEditor({
   revision,
   history,
   canEdit,
+  initialReferences,
+  mediaPicker,
+  taxonomyPicker,
+  primaryRegionRequired = false,
 }: {
   article: ArticleMeta;
   revision: RevisionDetail;
   history: RevisionSummary[];
   canEdit: boolean;
+  /** Persisted reference set from the orchestrator's read path (may be empty). */
+  initialReferences?: StudioReferencesInput;
+  /** Lane C picker, injected by the page. Not duplicated in this lane. */
+  mediaPicker?: MediaPickerComponent;
+  /** Lane E picker, injected by the page. Not duplicated in this lane. */
+  taxonomyPicker?: TaxonomyPickerComponent;
+  /** Policy supplied by the page; server gate remains authoritative. */
+  primaryRegionRequired?: boolean;
 }) {
   const [mounted, setMounted] = useState(false);
   const [title, setTitle] = useState(revision.title);
@@ -129,7 +163,27 @@ export function StudioEditor({
   const [diff, setDiff] = useState<
     { field: string; kind: string; before?: unknown; after?: unknown }[] | null
   >(null);
+  const [references, setReferences] = useState<StudioReferences>(() =>
+    normalizeReferences(initialReferences ?? revision.references),
+  );
+  const [savedReferences, setSavedReferences] = useState<StudioReferences>(() =>
+    normalizeReferences(initialReferences ?? revision.references),
+  );
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const [replacingKey, setReplacingKey] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveEpoch = useRef(0);
+  const savingRef = useRef(false);
+  const statusRef = useRef<SaveState>("idle");
+  const dirtyDuringSave = useRef(false);
+
+  const completeness = evaluateCompleteness(references, {
+    primaryRegionRequired,
+  });
+  const referenceDiff: DiffChange[] = diffReferenceSets(
+    savedReferences,
+    references,
+  );
 
   useEffect(() => {
     setMounted(true);
@@ -176,14 +230,25 @@ export function StudioEditor({
     [canEdit],
   );
 
-  const markDirty = useCallback(() => {
-    if (!canEdit) return;
-    setStatus((current) => (current === "saving" ? current : "dirty"));
+  const scheduleAutosave = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       void saveRef.current?.(false);
     }, 2000);
-  }, [canEdit]);
+  }, []);
+
+  const markDirty = useCallback(() => {
+    if (!canEdit) return;
+    if (statusRef.current === "saving") {
+      // Edits made while a save is in flight must trigger another save after
+      // that response lands; they must not be dropped or overwrite the server.
+      dirtyDuringSave.current = true;
+      return;
+    }
+    statusRef.current = "dirty";
+    setStatus((current) => (current === "saving" ? current : "dirty"));
+    scheduleAutosave();
+  }, [canEdit, scheduleAutosave]);
 
   useEffect(() => {
     if (!editor) return;
@@ -211,15 +276,25 @@ export function StudioEditor({
   }, []);
 
   async function save(manual: boolean) {
-    if (!editor || !canEdit || status === "saving") return;
+    if (!editor || !canEdit || savingRef.current) return;
+    // One save at a time. `saveEpoch` invalidates responses superseded by an
+    // explicit reload/rebase, so a late response can never overwrite newer
+    // editor state.
+    savingRef.current = true;
+    const epoch = ++saveEpoch.current;
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
     }
+    dirtyDuringSave.current = false;
+    statusRef.current = "saving";
     setStatus("saving");
     setMessage("");
+    const refsSnapshot = references;
     try {
       const content = tiptapToCanonical(editor.getJSON());
+      const referencesPayload = toReferencesPayload(refsSnapshot);
+      const includeReferences = hasReferenceContent(refsSnapshot);
       const saved = await api<{
         id: string;
         revisionNo: number;
@@ -249,11 +324,23 @@ export function StudioEditor({
               .slice(0, 10),
             embargoAt: embargoAt || null,
           },
+          // Complete reference set in the same atomic revision save. Empty
+          // sets are omitted so M03-only wiring keeps working unchanged.
+          ...(includeReferences
+            ? {
+                references: {
+                  media: referencesPayload.media,
+                  taxonomy: referencesPayload.taxonomy,
+                },
+              }
+            : {}),
         }),
       });
+      if (epoch !== saveEpoch.current) return;
       setBaseRevisionId(saved.id);
       setVersion(saved.version);
       setWorkingNo(saved.revisionNo);
+      setSavedReferences(normalizeReferences(refsSnapshot));
       setPreviewContent(content);
       setPreviewTitle(title);
       setPreviewLabel(
@@ -264,41 +351,57 @@ export function StudioEditor({
         const fresh = await api<{ items: RevisionSummary[] }>(
           `/api/v1/articles/${article.id}/revisions?limit=20`,
         );
-        setHistoryItems(fresh.items);
+        if (epoch === saveEpoch.current) setHistoryItems(fresh.items);
       } catch {
         /* Riwayat akan dimuat ulang saat halaman dibuka kembali. */
       }
       setSavedAt(
         new Date().toLocaleTimeString("id-ID", { timeZone: "Asia/Makassar" }),
       );
-      setStatus("saved");
-      if (manual) {
-        setMessage(
-          saved.noop
-            ? "Tersimpan. Tidak ada perubahan."
-            : `Revisi ${saved.revisionNo} tersimpan.`,
-        );
+      if (dirtyDuringSave.current) {
+        // Edits arrived while the request was in flight; save them next.
+        dirtyDuringSave.current = false;
+        statusRef.current = "dirty";
+        setStatus("dirty");
+        scheduleAutosave();
+      } else {
+        statusRef.current = "saved";
+        setStatus("saved");
+        if (manual) {
+          setMessage(
+            saved.noop
+              ? "Tersimpan. Tidak ada perubahan."
+              : `Revisi ${saved.revisionNo} tersimpan.`,
+          );
+        }
       }
     } catch (error) {
+      if (epoch !== saveEpoch.current) return;
       if (error instanceof CmsRequestError && error.status === 409) {
+        statusRef.current = "conflict";
         setStatus("conflict");
         try {
           const current = await api<{
             version: number;
             workingRevisionNo: number | null;
           }>(`/api/v1/articles/${article.id}`);
-          setServerInfo({
-            version: current.version,
-            workingRevisionNo: current.workingRevisionNo,
-          });
+          if (epoch === saveEpoch.current) {
+            setServerInfo({
+              version: current.version,
+              workingRevisionNo: current.workingRevisionNo,
+            });
+          }
         } catch {
           setServerInfo(null);
         }
         setMessage("Versi server lebih baru. Tinjau sebelum menyimpan ulang.");
       } else {
+        statusRef.current = "error";
         setStatus("error");
         setMessage(authMessage(error, "Gagal menyimpan. Coba lagi."));
       }
+    } finally {
+      savingRef.current = false;
     }
   }
 
@@ -306,6 +409,8 @@ export function StudioEditor({
   saveRef.current = save;
 
   async function reloadFromServer() {
+    // Invalidate any in-flight save response before replacing editor state.
+    saveEpoch.current += 1;
     try {
       const meta = await api<{
         id: string;
@@ -314,9 +419,9 @@ export function StudioEditor({
         workingRevisionNo: number | null;
       }>(`/api/v1/articles/${article.id}`);
       if (!meta.workingRevisionId) throw new CmsRequestError("NO_BASE", 500);
-      const fresh = await api<RevisionDetail>(
-        `/api/v1/articles/${article.id}/preview`,
-      );
+      const fresh = await api<
+        RevisionDetail & { references?: StudioReferencesInput }
+      >(`/api/v1/articles/${article.id}/preview`);
       editor?.commands.setContent(asTiptapContent(fresh.content));
       setTitle(fresh.title);
       setSummary(fresh.summary);
@@ -325,9 +430,19 @@ export function StudioEditor({
       setArticleType(fresh.articleType);
       setRiskFlags(fresh.riskFlags.join(", "));
       setEmbargoAt(fresh.embargoAt ?? "");
+      if (fresh.references) {
+        const normalized = normalizeReferences(fresh.references);
+        setReferences(normalized);
+        setSavedReferences(normalized);
+      }
+      // Authorized preview URLs are short-lived and never persisted; drop them
+      // on reload rather than risk showing a stale/private URL.
+      setPreviewUrls({});
+      setReplacingKey(null);
       setBaseRevisionId(meta.workingRevisionId);
       setVersion(meta.version);
       setWorkingNo(meta.workingRevisionNo);
+      statusRef.current = "idle";
       setStatus("idle");
       setServerInfo(null);
       setMessage("Draf dimuat ulang dari server.");
@@ -338,6 +453,7 @@ export function StudioEditor({
 
   async function rebaseOntoServer() {
     if (!serverInfo) return;
+    saveEpoch.current += 1;
     try {
       const meta = await api<{
         id: string;
@@ -348,6 +464,7 @@ export function StudioEditor({
       setBaseRevisionId(meta.workingRevisionId);
       setVersion(meta.version);
       setWorkingNo(serverInfo.workingRevisionNo);
+      statusRef.current = "dirty";
       setStatus("dirty");
       setServerInfo(null);
       setMessage(
@@ -408,6 +525,59 @@ export function StudioEditor({
     }
     setLinkMode(false);
     setLinkUrl("");
+  }
+
+  const MediaPicker = mediaPicker;
+  const TaxonomyPicker = taxonomyPicker;
+
+  function handleMediaSelect(selection: StudioMediaSelection) {
+    const replacement = replacingKey;
+    const selectionKey = mediaKey(selection.media);
+    setReferences((current) => {
+      const without = replacement
+        ? current.media.filter((ref) => mediaKey(ref) !== replacement)
+        : current.media.filter((ref) => mediaKey(ref) !== selectionKey);
+      return { ...current, media: [...without, selection.media] };
+    });
+    setPreviewUrls((current) => {
+      const next = { ...current };
+      if (replacement) delete next[replacement];
+      if (selection.previewUrl) next[selectionKey] = selection.previewUrl;
+      else delete next[selectionKey];
+      return next;
+    });
+    setReplacingKey(null);
+    markDirty();
+  }
+
+  function handleMediaChange(next: StudioMediaRef) {
+    setReferences((current) => ({
+      ...current,
+      media: current.media.map((ref) =>
+        mediaKey(ref) === mediaKey(next) ? next : ref,
+      ),
+    }));
+    markDirty();
+  }
+
+  function handleMediaRemove(ref: StudioMediaRef) {
+    const key = mediaKey(ref);
+    setReferences((current) => ({
+      ...current,
+      media: current.media.filter((item) => mediaKey(item) !== key),
+    }));
+    setPreviewUrls((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    if (replacingKey === key) setReplacingKey(null);
+    markDirty();
+  }
+
+  function handleTaxonomyChange(next: StudioReferences["taxonomy"]) {
+    setReferences((current) => ({ ...current, taxonomy: next }));
+    markDirty();
   }
 
   if (!mounted || !editor) {
@@ -595,6 +765,38 @@ export function StudioEditor({
                 {status === "saving" ? "Menyimpan…" : "Simpan revisi"}
               </button>
             </div>
+            <section className="panel" aria-label="Media artikel">
+              <h2>Media</h2>
+              <p>
+                <small>
+                  Rujukan media bertipe (aset + varian tetap). Tidak ada URL
+                  mentah atau HTML. Perubahan media disimpan sebagai revisi baru
+                  bersama isi artikel.
+                </small>
+              </p>
+              {MediaPicker ? (
+                <MediaPicker
+                  selected={references.media}
+                  disabled={!canEdit}
+                  onSelect={handleMediaSelect}
+                  onRemove={handleMediaRemove}
+                />
+              ) : (
+                <p className="empty-state" role="status">
+                  Pemilih media belum tersedia pada lingkungan ini.
+                </p>
+              )}
+              <MediaReferenceList
+                media={references.media}
+                previewUrls={previewUrls}
+                disabled={!canEdit}
+                replacingKey={replacingKey}
+                onChange={handleMediaChange}
+                onRemove={handleMediaRemove}
+                onStartReplace={(ref) => setReplacingKey(mediaKey(ref))}
+                onCancelReplace={() => setReplacingKey(null)}
+              />
+            </section>
           </div>
           <aside className="panel" aria-label="Metadata">
             <h2>Metadata</h2>
@@ -699,6 +901,46 @@ export function StudioEditor({
                 </li>
               ))}
             </ul>
+            <h3>Klasifikasi</h3>
+            {TaxonomyPicker ? (
+              <TaxonomyPicker
+                value={references.taxonomy}
+                disabled={!canEdit}
+                onChange={handleTaxonomyChange}
+              />
+            ) : (
+              <p className="empty-state" role="status">
+                Pemilih taksonomi belum tersedia pada lingkungan ini.
+              </p>
+            )}
+            <ClassificationSummary taxonomy={references.taxonomy} />
+            <section aria-label="Kelengkapan rujukan">
+              <h3>Kelengkapan rujukan</h3>
+              <p>
+                <small>
+                  Media: {completeness.mediaCount} · Kategori:{" "}
+                  {completeness.categoryCount} (pendukung{" "}
+                  {completeness.secondaryCategoryCount}) · Wilayah:{" "}
+                  {completeness.regionCount} · Tag: {completeness.tagCount}
+                </small>
+              </p>
+              {completeness.complete ? (
+                <p role="status">
+                  Rujukan lengkap untuk pemeriksaan editorial.
+                </p>
+              ) : (
+                <ul className="blockers">
+                  {completeness.blockers.map((blocker) => (
+                    <li key={blocker.code}>{blocker.message}</li>
+                  ))}
+                </ul>
+              )}
+              <p>
+                <small>
+                  Penerbitan publik belum aktif pada Batch 2 (M07 terpisah).
+                </small>
+              </p>
+            </section>
           </aside>
         </div>
       )}
@@ -710,6 +952,7 @@ export function StudioEditor({
             <small>{previewLabel}</small>
           </p>
           <h3>{previewTitle}</h3>
+          <MediaGallery media={references.media} previewUrls={previewUrls} />
           <ArticleBody
             doc={{
               version: 1,
@@ -780,6 +1023,35 @@ export function StudioEditor({
           {diff && diff.length > 0 && (
             <ul className="diff">
               {diff.map((change, index) => (
+                <li
+                  key={index}
+                  className={
+                    change.kind === "added"
+                      ? "diff-add"
+                      : change.kind === "removed"
+                        ? "diff-del"
+                        : "diff-mod"
+                  }
+                >
+                  <strong>
+                    {change.kind === "added"
+                      ? "Ditambah"
+                      : change.kind === "removed"
+                        ? "Dihapus"
+                        : "Diubah"}
+                    :
+                  </strong>{" "}
+                  {change.field}
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3>Banding rujukan (belum tersimpan)</h3>
+          {referenceDiff.length === 0 ? (
+            <p>Tidak ada perubahan media/taksonomi.</p>
+          ) : (
+            <ul className="diff">
+              {referenceDiff.map((change, index) => (
                 <li
                   key={index}
                   className={

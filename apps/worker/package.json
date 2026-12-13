@@ -14,7 +14,9 @@
     "@ibb/db": "workspace:*",
     "@ibb/domain": "workspace:*",
     "@ibb/observability": "workspace:*",
-    "@ibb/validation": "workspace:*"
+    "@ibb/storage-s3": "workspace:*",
+    "@ibb/validation": "workspace:*",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@types/node": "26.6.7",

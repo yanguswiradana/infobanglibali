@@ -45,6 +45,7 @@ export async function POST(
         embargoAt: body.metadata.embargoAt,
       },
       authorProfileIds: body.authorProfileIds,
+      ...(body.references !== undefined ? { references: body.references } : {}),
     });
     return jsonSuccess(data, requestId, 201);
   });

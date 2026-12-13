@@ -1,5 +1,5 @@
 # M05 — Media Management
-Status: NOT STARTED. P0. Owner: development team. Dependencies: M01/M03.
+Status: IN PROGRESS on feature/batch-02-media-taxonomy (Batch 2). P0. Owner: development team. Dependencies: M01/M03.
 ## Tasks
 MED-01 scoped signed upload and quarantine finalize; MED-02 isolated scanner and Sharp reencode with limits; MED-03 attribution/license/alt/metadata; MED-04 immutable variants and dependency protection; MED-05 media library UI and archive.
 ## Exit and acceptance

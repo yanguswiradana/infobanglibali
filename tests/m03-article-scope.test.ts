@@ -10,6 +10,10 @@ import {
   applyM04PublicationMigration,
   applyM04SchedulesFreezeMigration,
   applyM04SealMigration,
+  applyM05MediaMigration,
+  applyM06ClassificationMigration,
+  applyM06SealMigration,
+  applyM06TaxonomyMigration,
   createServerDatabasePool,
   type CmsDatabase,
 } from "../packages/db/src/server.js";
@@ -377,6 +381,12 @@ describe("M03 staff ownership and scope regression matrix", () => {
     await applyM04ApprovalMigration(migratorPool);
     await applyM04SchedulesFreezeMigration(migratorPool);
     await applyM04PublicationMigration(migratorPool);
+    // Batch 2: the service serializes v3 manifest columns on every
+    // revision insert, so 011-014 must precede any service call.
+    await applyM05MediaMigration(migratorPool);
+    await applyM06TaxonomyMigration(migratorPool);
+    await applyM06ClassificationMigration(migratorPool);
+    await applyM06SealMigration(migratorPool);
     await resetM03Tables();
 
     const pair = createServerDatabasePool(cmsUrl);

@@ -15,6 +15,7 @@
     "@ibb/domain": "workspace:*",
     "@ibb/observability": "workspace:*",
     "@ibb/ui": "workspace:*",
+    "@ibb/storage-s3": "workspace:*",
     "@ibb/validation": "workspace:*",
     "@tiptap/core": "3.35.1",
     "@tiptap/extension-blockquote": "3.35.1",

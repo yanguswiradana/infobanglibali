@@ -1,0 +1,273 @@
+/* Gaya lingkup Pustaka Media (MED-05). Memakai token brand yang ada. */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: end;
+  margin-bottom: 1rem;
+}
+
+.toolbar label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.toolbar input[type="search"],
+.toolbar select {
+  min-height: 44px;
+  border: 1px solid var(--forest);
+  border-radius: 4px;
+  padding: 0.5rem 0.8rem;
+  font: inherit;
+  background: white;
+  color: inherit;
+}
+
+.viewToggle {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.grid {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.8rem;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.card {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0.8rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.card h3 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #465761;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--forest);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  width: fit-content;
+}
+
+.chip[data-tone="ok"] {
+  background: #e4f0d4;
+  border-color: #496b28;
+  color: #1e3022;
+}
+
+.chip[data-tone="wait"] {
+  background: #fdf3dd;
+  border-color: #8a6d1c;
+  color: #4d3d0e;
+}
+
+.chip[data-tone="bad"] {
+  background: #f7e3e3;
+  border-color: #8c2f2f;
+  color: #5c1d1d;
+}
+
+.chip[data-tone="mute"] {
+  background: #eee9dd;
+  border-color: #6b6252;
+  color: #3d3830;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.actions button {
+  min-height: 44px;
+}
+
+.inlineReason {
+  font-size: 0.85rem;
+  color: #5c1d1d;
+}
+
+.notice {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--green);
+  border-radius: 4px;
+  background: white;
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.notice[data-tone="bad"] {
+  border-left-color: #8c2f2f;
+}
+
+.notice[data-tone="wait"] {
+  border-left-color: #8a6d1c;
+}
+
+.detail {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1.2rem;
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.detail label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.detail input,
+.detail textarea,
+.detail select {
+  min-height: 44px;
+  border: 1px solid var(--forest);
+  border-radius: 4px;
+  padding: 0.5rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  background: white;
+  max-width: 100%;
+}
+
+.detail textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.preview {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #f6f5f1;
+}
+
+.progress {
+  height: 0.9rem;
+  border: 1px solid var(--forest);
+  border-radius: 999px;
+  overflow: hidden;
+  background: white;
+}
+
+.progress > div {
+  height: 100%;
+  background: var(--green);
+  transition: width 0.2s ease;
+}
+
+.picker {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.pickerTitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.pickerSearch {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.pickerSearch input {
+  min-height: 44px;
+  border: 1px solid var(--forest);
+  border-radius: 4px;
+  padding: 0.5rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  background: white;
+}
+
+.pickerCount {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.pickerList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.pickerItem {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.5rem 0.7rem;
+  display: grid;
+  gap: 0.25rem;
+  background: white;
+}
+
+.pickerItem label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.pickerItem input[type="checkbox"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--forest);
+  flex: none;
+}
+
+.pickerName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 800px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
