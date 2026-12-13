@@ -11,6 +11,7 @@ import * as workflowSchema from "./schema/workflow.js";
 import * as assignmentsReviewsSchema from "./schema/m04-assignments-reviews.js";
 import * as taxonomySchema from "./schema/taxonomy.js";
 import * as mediaSchema from "./schema/media.js";
+import * as m07PublicationSchema from "./schema/m07-publication.js";
 
 export * from "./schema/auth.js";
 export * from "./schema/articles.js";
@@ -20,6 +21,7 @@ export * from "./schema/workflow.js";
 export * from "./schema/m04-assignments-reviews.js";
 export * from "./schema/taxonomy.js";
 export * from "./schema/media.js";
+export * from "./schema/m07-publication.js";
 export * from "./m01-migrations.js";
 export * from "./m03-migrations.js";
 export * from "./m04-migrations.js";
@@ -42,6 +44,7 @@ export const cmsSchema = {
   ...assignmentsReviewsSchema,
   ...taxonomySchema,
   ...mediaSchema,
+  ...m07PublicationSchema,
 };
 
 export type CmsDatabase = NodePgDatabase<typeof cmsSchema>;
