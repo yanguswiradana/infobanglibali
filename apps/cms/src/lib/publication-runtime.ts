@@ -43,9 +43,6 @@ export function createPublicationService(
   });
 }
 
-export function createPublicPublicationService(
-  runtime: CmsRuntime,
-  ctx: AuthenticatedContext,
-) {
+export function createPublicPublicationService(runtime: CmsRuntime) {
   return createWorkflowPublicPublicationService({ db: runtime.db });
 }

@@ -216,7 +216,9 @@ async function seedArticle(options: SeedOptions = {}): Promise<SeededArticle> {
     ],
   );
   await withProjectionOwner(async (client) => {
-    await client.query(`ALTER TABLE public_read.published_media DISABLE TRIGGER USER`);
+    await client.query(
+      `ALTER TABLE public_read.published_media DISABLE TRIGGER USER`,
+    );
     try {
       await client.query(
         `INSERT INTO public_read.published_media
@@ -224,10 +226,12 @@ async function seedArticle(options: SeedOptions = {}): Promise<SeededArticle> {
         license, credit, alt_text)
      VALUES ($1, $2, $3, 1, $4, 'CC BY 4.0', 'Foto sintetis',
              'Gambar uji sintetis')`,
-    [core.articleId, core.assetId, variantId, checksum],
+        [core.articleId, core.assetId, variantId, checksum],
       );
     } finally {
-      await client.query(`ALTER TABLE public_read.published_media ENABLE TRIGGER USER`);
+      await client.query(
+        `ALTER TABLE public_read.published_media ENABLE TRIGGER USER`,
+      );
     }
   });
 

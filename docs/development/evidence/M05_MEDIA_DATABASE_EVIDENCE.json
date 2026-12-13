@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-12-13T08:47:20.707Z",
+  "verifiedAt": "2026-12-13T09:31:53.862Z",
   "migration": "011-m05-media.sql",
   "tables": [
     "media_assets",

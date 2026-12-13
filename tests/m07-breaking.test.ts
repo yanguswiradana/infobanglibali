@@ -134,7 +134,12 @@ async function seedV3Published(
            (id, asset_id, asset_version, variant, format, mime, width, height,
             checksum, byte_size, storage_key, state)
          VALUES ($1, $2, 1, 'processed', 'png', 'image/png', 1, 1, $3, 8, $4, 'ready')`,
-        [variantId, assetId, variantChecksum, "variants/m07brk-" + tag + "-" + n],
+        [
+          variantId,
+          assetId,
+          variantChecksum,
+          "variants/m07brk-" + tag + "-" + n,
+        ],
       );
       await client.query(
         `INSERT INTO private_core.revision_media
@@ -163,9 +168,9 @@ async function seedV3Published(
         version: 1,
         variant: entry.variantId,
         checksum: entry.checksum,
-        license: 'CC BY 4.0',
-        credit: 'Foto sintetis',
-        alt: 'Gambar uji ' + entry.n,
+        license: "CC BY 4.0",
+        credit: "Foto sintetis",
+        alt: "Gambar uji " + entry.n,
       }));
     await client.query(
       `UPDATE private_core.article_revisions
@@ -213,11 +218,11 @@ async function seedV3Published(
             license, credit, alt_text)
          VALUES ($1, $2, $3, 1, $4, 'CC BY 4.0', 'Foto sintetis', $5)`,
         [
-        articleId,
-        entry.assetId,
-        entry.variantId,
+          articleId,
+          entry.assetId,
+          entry.variantId,
           entry.checksum,
-          'Gambar uji sintetis',
+          "Gambar uji sintetis",
         ],
       );
     }

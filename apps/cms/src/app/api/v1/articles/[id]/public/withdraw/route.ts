@@ -39,7 +39,7 @@ export async function POST(
     const body = await parseJsonBody(request, publicWithdrawBodySchema);
     const idempotencyKey = requireIdempotencyKey(request);
 
-    const service = createPublicPublicationService(runtime, ctx);
+    const service = createPublicPublicationService(runtime);
     const data = await service.withdrawArticleFromPublic(
       publishIdentityFromContext(ctx),
       parsedId.data,

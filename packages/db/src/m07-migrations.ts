@@ -149,10 +149,7 @@ export async function applyM07CurationMigration(
     (client) =>
       assertTables(
         client,
-        [
-          "private_core.curation_queues",
-          "private_core.navigation_entries",
-        ],
+        ["private_core.curation_queues", "private_core.navigation_entries"],
         "016-m07-curation",
       ),
   );
@@ -160,8 +157,9 @@ export async function applyM07CurationMigration(
 
 /**
  * Applies 017 (payload integrity columns) forward-only, under lock 72819417.
- * Verifies both columns exist afterwards (information_schema is visible to
- * every role, unlike to_regclass on public_read for core_owner).
+ * Verifies all three columns exist afterwards. The check runs as
+ * projection_owner: information_schema hides relations the current role
+ * cannot see, and core_owner has no USAGE on public_read by design.
  */
 export async function applyM07PayloadIntegrityMigration(
   migratorPool: Pool,
@@ -193,6 +191,7 @@ export async function applyM07PayloadIntegrityMigration(
         }
       }
     },
+    "projection_owner",
   );
 }
 
@@ -210,10 +209,7 @@ export async function applyM07PreviewBreakingMigration(
     (client) =>
       assertTables(
         client,
-        [
-          "private_core.preview_grants",
-          "private_core.publication_breaking",
-        ],
+        ["private_core.preview_grants", "private_core.publication_breaking"],
         "018-m07-preview-breaking",
       ),
   );

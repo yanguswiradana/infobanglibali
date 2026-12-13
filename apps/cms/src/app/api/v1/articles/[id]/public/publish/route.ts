@@ -46,7 +46,7 @@ export async function POST(
     const expectedVersion = parseIfMatchVersion(request);
     const idempotencyKey = requireIdempotencyKey(request);
 
-    const service = createPublicPublicationService(runtime, ctx);
+    const service = createPublicPublicationService(runtime);
     const data = await service.publishArticleToPublic(
       publishIdentityFromContext(ctx),
       parsedId.data,

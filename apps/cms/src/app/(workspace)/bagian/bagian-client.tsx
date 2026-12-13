@@ -85,7 +85,7 @@ export function BagianClient({
       setQuery(selected.querySpec ?? {});
       setPicksText((selected.manualPicks ?? []).join("\n"));
     }
-  }, [selected?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selected]);
 
   async function submitCreate(event: React.FormEvent) {
     event.preventDefault();

@@ -884,9 +884,8 @@ describe("M00 PostgreSQL runtime identities", () => {
   it("keeps the M07 public projection isolated from private_core and ops", async () => {
     // The probes below need the 015–018 relations; apply the supported
     // migration command (idempotent on populated databases).
-    const { applyMigrationsToLatest } = await import(
-      "../packages/db/src/server.js"
-    );
+    const { applyMigrationsToLatest } =
+      await import("../packages/db/src/server.js");
     await applyMigrationsToLatest(migrator(), {
       verifyRevision: (await import("../packages/auth/src/service.js"))
         .verifyArticleRevisionIntegrity,
