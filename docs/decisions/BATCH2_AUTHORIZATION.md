@@ -2,7 +2,7 @@
 
 The project owner authorized M05 Media Management (MED-01–MED-05) and M06
 Taxonomy & Regional Hierarchy (TAX-01–TAX-04) as one parallel development
-batch on `feature/batch-02-content-ecosystem` from merged main
+batch on `feature/batch-02-media-taxonomy` from merged main
 `349401e2c101ead60d840b214f51e366b0c20802` (M04 PR #12 merged; see
 [M04 closeout](M04_CLOSEOUT.md) and milestones M05/M06).
 

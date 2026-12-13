@@ -1,6 +1,6 @@
 # Batch 2 implementation report — M05 Media + M06 Taxonomy
 
-Branch: `feature/batch-02-content-ecosystem`. Base: `349401e` (M04 PR #12 merged).
+Branch: `feature/batch-02-media-taxonomy`. Base: `349401e` (M04 PR #12 merged).
 Gate contract: `docs/development/BATCH2_CONTRACT.md` (rounds 1–3).
 M04 closeout: `docs/decisions/M04_CLOSEOUT.md`; authorization: `BATCH2_AUTHORIZATION.md`.
 

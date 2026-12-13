@@ -1,9 +1,9 @@
-name: Batch 02 Content Ecosystem
+name: Batch 02 Media Taxonomy
 
 on:
   push:
     branches:
-      - feature/batch-02-content-ecosystem
+      - feature/batch-02-media-taxonomy
   pull_request:
     branches:
       - main
@@ -12,11 +12,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: batch-02-content-ecosystem-${{ github.ref }}
+  group: batch-02-media-taxonomy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  batch-02-content-ecosystem:
+  batch-02-media-taxonomy:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -58,8 +58,14 @@ jobs:
       - name: Test package boundaries
         run: pnpm test
 
-      - name: Test M04 regression plus M05/M06 against PostgreSQL and S3Mock
+      - name: Test M04 regression against PostgreSQL
         run: pnpm test:m04
+
+      - name: Test M05 media management against PostgreSQL and S3Mock
+        run: pnpm test:m05
+
+      - name: Test M06 taxonomy against PostgreSQL
+        run: pnpm test:m06
 
       - name: Test database privileges
         run: pnpm test:database
