@@ -17,7 +17,11 @@ CREATE TABLE IF NOT EXISTS private_core.preview_grants (
   created_by_user_id uuid NOT NULL
     REFERENCES private_core.users (id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (expires_at > created_at)
+  CHECK (expires_at > created_at),
+  -- PUB-04 bound: grants are short-lived (≤15 minutes). The service also
+  -- clamps TTL 1..15 minutes; this CHECK is the defense-in-depth floor so a
+  -- direct write can never mint a long-lived preview token.
+  CHECK (expires_at <= created_at + interval '15 minutes')
 );
 
 CREATE TABLE IF NOT EXISTS private_core.publication_breaking (
