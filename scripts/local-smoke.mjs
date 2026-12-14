@@ -4,6 +4,13 @@ const connectionString = process.env.PORTAL_READER_DATABASE_URL;
 if (!connectionString)
   throw new Error("PORTAL_READER_DATABASE_URL is missing.");
 
+const storagePort = Number(process.env.LOCAL_VERIFY_S3_PORT ?? 9090);
+if (!Number.isInteger(storagePort) || storagePort < 1 || storagePort > 65535) {
+  throw new Error(
+    "Local verification storage port must be an integer between 1 and 65535.",
+  );
+}
+
 const pool = new Pool({
   connectionString,
   max: 1,
@@ -18,7 +25,7 @@ try {
     throw new Error("Portal reader smoke query returned an unexpected result.");
   }
   // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- S3Mock is a disposable emulator bound to 127.0.0.1 and receives no credentials or product data.
-  const storage = await fetch("http://127.0.0.1:9090/favicon.ico", {
+  const storage = await fetch(`http://127.0.0.1:${storagePort}/favicon.ico`, {
     signal: AbortSignal.timeout(5000),
   });
   if (storage.status !== 200) {

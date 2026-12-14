@@ -37,7 +37,9 @@
     "test:e2e:m07": "node scripts/run-m07-e2e.mjs",
     "test:m01": "vitest run tests/m01-domain-authz.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m01-auth-rbac.test.ts && node scripts/with-local-env.mjs m01-test node --conditions=react-server node_modules/vitest/vitest.mjs run tests/m01-security-audit.test.ts",
     "build": "pnpm --recursive --if-present build",
-    "audit": "pnpm audit --audit-level high"
+    "audit": "pnpm audit --audit-level high",
+    "verify:fast": "node --version && pnpm --version && pnpm format:check && pnpm lint && pnpm --filter \"./packages/*\" build && pnpm --recursive --if-present typecheck && pnpm test && vitest run tests/m07-public-payload.test.ts tests/m07-ui-sections.test.ts",
+    "verify:local": "node --version && pnpm --version && pnpm local:setup && pnpm local:up && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:m04 && pnpm test:m05 && pnpm test:m06 && pnpm test:m07 && pnpm test:database && pnpm --filter @ibb/portal... build && pnpm --filter @ibb/cms... build && pnpm --filter @ibb/worker... build && pnpm test:e2e:m07 && pnpm audit --audit-level high"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

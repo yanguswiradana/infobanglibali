@@ -50,7 +50,7 @@ const result = spawnSync(
     stdio: "inherit",
     env: {
       ...process.env,
-      PLAYWRIGHT_BROWSERS_PATH: "0",
+      PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "0",
       NEXT_TELEMETRY_DISABLED: "1",
     },
   },
