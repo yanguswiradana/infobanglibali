@@ -20,18 +20,19 @@
 
 ## CI hosted dan kuota
 
-- Draft PR + tanpa label `ci:full` = full suite **tidak jalan** (gate merah
-  = fail-closed, bukan kegagalan kode). Untuk menjalankan full suite:
-  tandai PR **ready for review** atau tambah label **`ci:full`**.
-  Satu event draft yang menjalankan ketujuh gate memakai setidaknya 7 menit
-  kuota. Label `ci:full` tetap berlaku untuk event berikutnya selama terpasang.
-- Perubahan **hanya-docs** (`docs/**`, `*.md`) melewatkan CI otomatis;
-  merge berdasar review.
-- Jangan merge dengan gate merah. Final acceptance wajib mencantumkan:
-  - [ ] Link seluruh workflow yang diwajibkan dengan gate hijau pada **exact-SHA** head.
-  - [ ] Hitungan tes dan hasil audit, Gitleaks, serta Semgrep dari run tersebut.
-- `workflow_dispatch` menjalankan satu workflow bila tersedia pada default
-  branch. Gunakan event PR untuk validasi penuh pertama yang disetujui.
+- Lanjutkan verifikasi lokal sampai owner menyetujui SHA, base, jenis event,
+  dan anggaran hosted. Untuk bootstrap, buka satu PR siap review setelah
+  persetujuan. Hindari draft terlebih dahulu, penambahan label atau event
+  lain yang bisa memicu run ganda.
+- Filter path PR mencakup `docs/**` dan `**/*.md`. Periksa diff sebelum
+  menggolongkan perubahan sebagai dokumentasi. Push ke `main` akibat merge
+  tetap dapat menjalankan M00 dan gate.
+- Acceptance final memerlukan tujuh job penuh dan tujuh gate sukses.
+  Catat workflow, run ID, attempt, nama job, serta checkout commit, parents
+  dan tree yang sesuai dengan bukti lokal. Hasil hilang, dilewati, gagal,
+  dibatalkan, netral, atau kedaluwarsa memblokir acceptance.
+- Catat hitungan tes dan hasil audit, Gitleaks, serta Semgrep dari run
+  tersebut. Minta persetujuan merge terpisah setelah review independen.
 
 ## Bukti (diisi saat final acceptance)
 

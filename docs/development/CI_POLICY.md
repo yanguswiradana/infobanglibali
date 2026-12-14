@@ -41,16 +41,19 @@ ready_for_review, labeled]` + `paths-ignore: [docs/**, **/*.md]`.
   Adding any label triggers evaluation, so adding another label can restart
   a ready or already opted-in PR under the workflow concurrency rules.
   Removing `ci:full` takes effect at the next qualifying event.
-- Docs-only PRs skip CI entirely (docs cannot change runtime); merge on
-  review per the PR template.
+- The PR path filter also matches governance Markdown and non-Markdown
+  files under `docs/`. Classify documentation-only changes by reviewing
+  the actual diff. An absent workflow provides no acceptance evidence.
+  A documentation-only merge to `main` can still trigger M00 and its gate.
 - The first push of the optimization branch with no open PR schedules no
   run. For a single full validation event, open a ready PR targeting `main`
-  once the owner approves the budget and the PR diff is CI-only. Opening a
-  draft first would add the seven draft gates before the full event.
+  once the owner separately approves the exact SHA, base, event and budget,
+  and the PR diff is CI-only. Avoid prior draft creation and later labels,
+  pushes or dispatches that could schedule duplicate verification.
 - Each `workflow_dispatch` runs one selected workflow when dispatch is
   available. GitHub requires the workflow file on the default branch.
-  Batch-07 was absent from the baseline `main`, so use a PR event for the
-  first full validation.
+  Batch-07 exists on the M07 baseline, whose workflows lack a dispatch
+  trigger. Use one approved PR event for the initial bootstrap validation.
 - Concurrency `cancel-in-progress` on every workflow (unchanged).
 
 ## Caching (perf-only, never correctness)
@@ -65,7 +68,8 @@ ready_for_review, labeled]` + `paths-ignore: [docs/**, **/*.md]`.
   and `pnpm-lock.yaml`). Both suites use Chromium's default headless shell,
   so CI installs only that browser. The dedicated cache key
   excludes prior full-browser archives. The installer and browser tests
-  share the cache directory.
+  share the cache directory. Both jobs can start cold and attempt to save
+  the same key on the first PR. Cache hits and savings require measurement.
 
 ## Local-first verification
 
@@ -74,8 +78,14 @@ ready_for_review, labeled]` + `paths-ignore: [docs/**, **/*.md]`.
 - Integration/closeout: `pnpm verify:local` — mirrors the hosted Batch-07
   gate order (versions → `local:setup` + `local:up` → format → lint →
   typecheck → test → m04 → m05 → m06 → m07 → database → portal/cms/worker
-  builds → E2E m07 → audit). Gitleaks and Semgrep remain hosted steps (pinned Docker images); run their local
-  docker equivalents when changing scan surface.
+  builds → E2E m07 → audit). Install the pinned headless shell before E2E.
+  Run both pinned scans locally from a standalone full-history clone whose
+  Git metadata is visible inside the scan container.
+- A checkout alone does not isolate Compose. Verify the Docker context,
+  a unique project, distinct loopback ports, and candidate-only synthetic
+  endpoint configuration before starting the stack. For an isolated port
+  mapping, set `LOCAL_VERIFY_POSTGRES_PORT` and `LOCAL_VERIFY_S3_PORT` for
+  the health and smoke commands. Use the same verified target for teardown.
 - Local green is evidence, never a substitute for the hosted exact-SHA
   acceptance run. Always record SHA + counts.
 
@@ -87,7 +97,6 @@ Playwright browsers are also ignored by Git.
 
 ## Security coverage preserved
 
-
 Same gates, fewer triggers: format, lint, typecheck, boundaries, full
 regression suites (m01–m07, database privileges, migration lifecycle),
 portal/CMS/worker builds, browser E2E, `audit --audit-level high`,
@@ -96,17 +105,27 @@ and how often they execute.
 
 ## Branch & merge rules (no branch protection available on this plan)
 
-- Keep PRs draft until ready; `ci:full` forces a run on drafts.
-- Never merge with a red acceptance-gate. Final acceptance requires a
-  green run at the exact head SHA (link in PR body).
+- Keep development local until the owner authorizes one exact-SHA hosted
+  event. Before a CI-only bootstrap PR, verify the approved base and head,
+  local evidence, expected check inventory and budget. Leave `ci:full`
+  unused for that event.
+- Manual acceptance requires all seven full jobs and seven acceptance gates
+  to succeed on the approved run set. Identify gates by workflow, run ID,
+  attempt and job. A missing, skipped, failed, cancelled, neutral or stale
+  result blocks acceptance. Compare each logged checkout commit, parents
+  and tree with the approved Git objects before requesting owner merge
+  approval. Budget the separate post-merge M00 trigger where it applies.
 - Docs-only changes: review-merge allowed without CI.
 - Never bypass: no auto-merge, no admin override tooling, no secret use.
 
 ## Rollback
 
-Revert the workflow files (and this doc) to `main`: full auto regression
-returns. Rollback is a normal PR; it does not need hosted proof beyond
-the standard gate.
+Prepare a revert of the complete reviewed CI-only delta against the current
+approved base. Include workflow, package and verification script changes,
+template, ignore rules and policy. Preserve product and migration history.
+Revalidate restored coverage and trigger behavior locally. Obtain separate
+approval for any push, hosted proof or merge, including the potential cost
+of restored legacy PR workflows and the post-merge M00 trigger.
 
 ## Limitations (accepted)
 
