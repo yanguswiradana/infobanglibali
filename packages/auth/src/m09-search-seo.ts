@@ -27,13 +27,16 @@ function enforceSearchRateLimit(clientKey: string): void {
   }
 }
 
+const HTML_ENTITIES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
 export function escapeHtml(input: string): string {
-  return input
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+  return input.replace(/[&<>"']/g, (ch) => HTML_ENTITIES[ch] ?? ch);
 }
 
 export function buildSafeHighlight(text: string, query: string): string {
@@ -42,13 +45,32 @@ export function buildSafeHighlight(text: string, query: string): string {
     .trim()
     .split(/\s+/)
     .filter((t) => t.length >= 2)
-    .slice(0, 5);
+    .slice(0, 5)
+    .map((t) => escapeHtml(t).toLowerCase());
   if (tokens.length === 0) return escapedText;
-  const escapedTokens = tokens.map((t) =>
-    escapeHtml(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-  );
-  const re = new RegExp(`(${escapedTokens.join("|")})`, "gi");
-  return escapedText.replace(re, "<mark>$1</mark>");
+
+  const lower = escapedText.toLowerCase();
+  let out = "";
+  let cursor = 0;
+  while (cursor < escapedText.length) {
+    let bestIdx = -1;
+    let bestLen = 0;
+    for (const token of tokens) {
+      const idx = lower.indexOf(token, cursor);
+      if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+        bestIdx = idx;
+        bestLen = token.length;
+      }
+    }
+    if (bestIdx === -1) {
+      out += escapedText.slice(cursor);
+      break;
+    }
+    out += escapedText.slice(cursor, bestIdx);
+    out += `<mark>${escapedText.slice(bestIdx, bestIdx + bestLen)}</mark>`;
+    cursor = bestIdx + bestLen;
+  }
+  return out;
 }
 
 export interface SearchHitDto {
