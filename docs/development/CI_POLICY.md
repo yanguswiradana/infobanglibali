@@ -61,9 +61,11 @@ ready_for_review, labeled]` + `paths-ignore: [docs/**, **/*.md]`.
   the workspace dependencies once. Historical hosted logs also showed
   one workspace install per job.
 - `actions/cache` (pinned SHA, v4.3.0) for Playwright Chromium in Batch-02
-  and Batch-07 (`~/.cache/ms-playwright`, keyed by `pnpm-lock.yaml`).
-  Chromium installation and the browser test runners use the same cache
-  directory. The install step still ensures the pinned browser is available.
+  and Batch-07 (`~/.cache/ms-playwright`, keyed by runner OS, architecture,
+  and `pnpm-lock.yaml`). Both suites use Chromium's default headless shell,
+  so CI installs only that browser. The dedicated cache key
+  excludes prior full-browser archives. The installer and browser tests
+  share the cache directory.
 
 ## Local-first verification
 
@@ -77,7 +79,14 @@ ready_for_review, labeled]` + `paths-ignore: [docs/**, **/*.md]`.
 - Local green is evidence, never a substitute for the hosted exact-SHA
   acceptance run. Always record SHA + counts.
 
+The worktree can grow after builds and browser tests. Next.js stores
+regenerable Turbopack data in `apps/*/.next/cache/turbopack` and
+`apps/*/.next/dev/cache/turbopack`. These directories can be cleared with
+the relevant Next.js processes stopped. Package dependencies and local
+Playwright browsers are also ignored by Git.
+
 ## Security coverage preserved
+
 
 Same gates, fewer triggers: format, lint, typecheck, boundaries, full
 regression suites (m01–m07, database privileges, migration lifecycle),

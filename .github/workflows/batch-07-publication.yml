@@ -50,13 +50,11 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
 
-      - name: Restore Playwright Chromium
+      - name: Restore Playwright Chromium headless shell
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-chromium-
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-headless-shell-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Generate disposable local credentials
         run: pnpm local:setup
@@ -101,7 +99,9 @@ jobs:
           pnpm --filter @ibb/worker... build
 
       - name: Install Playwright Chromium for Batch 7 E2E
-        run: PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" pnpm exec playwright install chromium
+        run: >-
+          PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+          pnpm exec playwright install --only-shell chromium
 
       - name: Run Batch 7 browser E2E
         run: >-
