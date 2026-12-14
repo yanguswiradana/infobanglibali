@@ -272,9 +272,23 @@ describe("Batch 4-00 entry gates (00-01 to 00-12)", () => {
     const navDigest = "a".repeat(64);
     const layoutDigest = "b".repeat(64);
 
-    // CMS runtime must NOT be able to read or write ops.approved_render_manifests
+    // CMS runtime and portal reader must NOT be able to read or write ops.approved_render_manifests,
+    // ops.comparator_incidents, or public_read.serve_incidents directly.
     await expect(
       cmsDb.execute(sql`SELECT * FROM ops.approved_render_manifests LIMIT 1`),
+    ).rejects.toThrow();
+    await expect(
+      cmsDb.execute(
+        sql`INSERT INTO public_read.serve_incidents (code) VALUES ('TAMPER')`,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      portalDb.execute(
+        sql`INSERT INTO public_read.serve_incidents (code) VALUES ('TAMPER')`,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      portalDb.execute(sql`DELETE FROM ops.comparator_incidents WHERE true`),
     ).rejects.toThrow();
 
     // Seed manifest as ops_owner via migratorPool

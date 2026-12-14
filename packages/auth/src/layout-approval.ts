@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   homepageSections,
   layoutApprovals,
@@ -321,22 +321,20 @@ export function createLayoutApprovalService(deps: { db: CmsDatabase }) {
           );
         }
 
-        // Revalidate independent approver still holds an active, unrevoked grant.
+        // Revalidate independent approver still holds an active, unrevoked admin/owner grant.
         const [approverGrant] = await tx
           .select({ id: roleGrants.id, role: roleGrants.role })
           .from(roleGrants)
           .where(
             and(
               eq(roleGrants.userId, row.approvedBy),
+              inArray(roleGrants.role, ["admin", "owner"]),
               sql`${roleGrants.revokedAt} IS NULL`,
             ),
           )
           .limit(1);
 
-        if (
-          !approverGrant ||
-          (approverGrant.role !== "admin" && approverGrant.role !== "owner")
-        ) {
+        if (!approverGrant) {
           throw new AuthHttpError(
             403,
             "APPROVER_AUTHORITY_REVOKED",
@@ -441,20 +439,51 @@ export function createLayoutApprovalService(deps: { db: CmsDatabase }) {
       const grant = await revalidateWorkflowGrant(deps.db, ctx, now);
       assertWorkflowPermission(ctx, grant, "layout.edit", undefined, now);
 
-      const [revoked] = await deps.db
-        .update(layoutApprovals)
-        .set({ status: "revoked", updatedAt: now })
-        .where(eq(layoutApprovals.id, approvalId))
-        .returning();
+      return deps.db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(layoutApprovals)
+          .where(eq(layoutApprovals.id, approvalId))
+          .for("update");
+        if (!existing) {
+          throw new AuthHttpError(
+            404,
+            "LAYOUT_NOT_FOUND",
+            "Layout revision not found",
+          );
+        }
+        if (
+          existing.status === "activated" ||
+          existing.status === "superseded"
+        ) {
+          throw new AuthHttpError(
+            409,
+            "LAYOUT_ALREADY_ACTIVATED",
+            "Activated or superseded layout revisions cannot be revoked",
+          );
+        }
+        const [revoked] = await tx
+          .update(layoutApprovals)
+          .set({ status: "revoked", updatedAt: now })
+          .where(eq(layoutApprovals.id, approvalId))
+          .returning();
 
-      if (!revoked) {
-        throw new AuthHttpError(
-          404,
-          "LAYOUT_NOT_FOUND",
-          "Layout revision not found",
-        );
-      }
-      return toDto(revoked);
+        await recordWorkflowAudit(tx, {
+          actorUserId: ctx.actor.id,
+          actorActiveGrantId: grant.id,
+          actorActiveRole: grant.role,
+          action: "layout.revision.revoke",
+          outcome: "allowed",
+          targetType: "layout_approval",
+          targetId: approvalId,
+          traceId: ctx.requestId,
+          redactedDiff: {
+            sectionKey: existing.sectionKey,
+            sectionVersion: existing.sectionVersion,
+          },
+        });
+        return toDto(revoked!);
+      });
     },
   };
 }

@@ -998,7 +998,8 @@ export function createWorkflowPublicPublicationService(
                 code: "PUBLISH_PRIOR_PROJECTION_TAMPER",
                 expectedDigest: existingProjection.payloadDigest,
                 actualDigest: actualExistingDigest,
-                detail: "prior projection tamper detected on explicit republish",
+                detail:
+                  "prior projection tamper detected on explicit republish",
               });
             }
           }
