@@ -25,6 +25,8 @@ export interface CmsRuntime {
    */
   publicDb: CmsDatabase;
   publicPool: Pool;
+  analyticsDb?: CmsDatabase;
+  analyticsPool?: Pool;
   auth: CmsAuth;
   authService: M01AuthService;
   allowedOrigins: readonly string[];
@@ -38,6 +40,7 @@ export function createCmsRuntimeFromEnv(
   const isProduction = env.NODE_ENV === "production";
   const connectionString = env.CMS_RUNTIME_DATABASE_URL?.trim();
   const publicConnectionString = env.PORTAL_READER_DATABASE_URL?.trim();
+  const analyticsConnectionString = env.ANALYTICS_INGEST_DATABASE_URL?.trim();
   const secret = (env.CMS_AUTH_SECRET ?? env.BETTER_AUTH_SECRET)?.trim();
   const rawBaseUrl = env.CMS_BASE_URL?.trim();
 
@@ -88,6 +91,9 @@ export function createCmsRuntimeFromEnv(
     );
   }
   const publicPair = createServerDatabasePool(publicConnectionString);
+  const analyticsPair = analyticsConnectionString
+    ? createServerDatabasePool(analyticsConnectionString)
+    : null;
   const auth = createCmsAuth({
     db,
     secret,
@@ -113,6 +119,12 @@ export function createCmsRuntimeFromEnv(
     pool,
     publicDb: publicPair.db,
     publicPool: publicPair.pool,
+    ...(analyticsPair
+      ? {
+          analyticsDb: analyticsPair.db,
+          analyticsPool: analyticsPair.pool,
+        }
+      : {}),
     auth,
     authService,
     allowedOrigins: validated.normalizedTrustedOrigins,

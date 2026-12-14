@@ -4,9 +4,11 @@ import { NextResponse } from "next/server";
 import {
   AuthHttpError,
   assertSameOriginAndCsrf,
+  createOpsSettingsService,
   createRequestId,
   type AuthenticatedContext,
 } from "@ibb/auth";
+import type { CmsDatabase } from "@ibb/db";
 import { boundedZodFieldErrors, type ZodType } from "@ibb/validation";
 import { getCmsRuntime, type CmsRuntime } from "./runtime";
 
@@ -100,6 +102,30 @@ export async function parseJsonBody<T>(
     );
   }
   return parsed.data;
+}
+
+export async function assertCmsWritable(db: CmsDatabase): Promise<void> {
+  const readonly = await createOpsSettingsService({
+    db,
+  }).isCmsMaintenanceReadonly();
+  if (readonly) {
+    throw new AuthHttpError(
+      503,
+      "CMS_MAINTENANCE_READONLY",
+      "CMS is temporarily in maintenance read-only mode.",
+    );
+  }
+}
+
+export function requireAnalyticsDb(runtime: CmsRuntime): CmsDatabase {
+  if (!runtime.analyticsDb) {
+    throw new AuthHttpError(
+      503,
+      "ANALYTICS_NOT_CONFIGURED",
+      "Analytics ingest database URL is not configured.",
+    );
+  }
+  return runtime.analyticsDb;
 }
 
 export async function withCmsRoute(

@@ -1,6 +1,6 @@
 import { AuthHttpError, createAdvertisingService } from "@ibb/auth";
 import { uuidParamSchema } from "@ibb/validation";
-import { jsonSuccess, withCmsRoute } from "@/lib/http";
+import { assertCmsWritable, jsonSuccess, withCmsRoute } from "@/lib/http";
 
 export async function POST(
   request: Request,
@@ -8,6 +8,7 @@ export async function POST(
 ) {
   return withCmsRoute(request, async ({ runtime, requestId, requireAuth }) => {
     const ctx = await requireAuth();
+    await assertCmsWritable(runtime.db);
     const { id } = await context.params;
     const parsedId = uuidParamSchema.safeParse(id);
     if (!parsedId.success) {

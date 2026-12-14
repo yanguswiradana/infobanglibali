@@ -1,7 +1,12 @@
 import { AuthHttpError, createAdvertisingService } from "@ibb/auth";
 import { uuidParamSchema } from "@ibb/validation";
 import { z } from "zod";
-import { jsonSuccess, parseJsonBody, withCmsRoute } from "@/lib/http";
+import {
+  assertCmsWritable,
+  jsonSuccess,
+  parseJsonBody,
+  withCmsRoute,
+} from "@/lib/http";
 
 const approveSchema = z.object({
   kind: z.enum(["commercial", "editorial"]),
@@ -13,6 +18,7 @@ export async function POST(
 ) {
   return withCmsRoute(request, async ({ runtime, requestId, requireAuth }) => {
     const ctx = await requireAuth();
+    await assertCmsWritable(runtime.db);
     const { id } = await context.params;
     const parsedId = uuidParamSchema.safeParse(id);
     if (!parsedId.success) {
