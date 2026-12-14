@@ -25,3 +25,6 @@ export * from "./render-comparator.js";
 export * from "./layout-approval.js";
 export * from "./m08-legal-intake.js";
 export * from "./m09-search-seo.js";
+export * from "./m10-advertising.js";
+export * from "./m11-ops-analytics.js";
+export * from "./m12-integrity-monitoring.js";

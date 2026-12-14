@@ -62,6 +62,9 @@ const REQUIRED_MIGRATIONS = [
   "023-m08-legal-and-intake.sql",
   "024-m08-author-profiles-and-corrections.sql",
   "025-m09-search-fts-trgm.sql",
+  "026-m10-advertising.sql",
+  "027-m11-ops-analytics.sql",
+  "028-m12-integrity-monitoring.sql",
 ];
 
 const buckets = {
