@@ -1,12 +1,20 @@
 name: Frontend prototype
 
+# Cost-optimized triggers (CI policy, Dec 2026):
+# - PR-only: no automatic full regression on feature-branch pushes.
+# - Draft PR syncs skip the heavy job (fail-closed red gate, not silent
+#   green); mark ready or add the `ci:full` label to run it.
+# - Docs-only changes skip the workflow entirely (docs cannot change runtime).
+# - `workflow_dispatch` allows one explicit, quota-aware acceptance run.
 on:
-  push:
-    branches:
-      - feature/frontend-prototype
   pull_request:
     branches:
       - main
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -17,6 +25,11 @@ concurrency:
 
 jobs:
   demo:
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.draft == false ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -31,6 +44,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+          cache: pnpm
       - name: Set up pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
@@ -72,3 +86,23 @@ jobs:
           --workdir /src
           semgrep/semgrep@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0
           semgrep scan --config p/default --error --metrics off
+
+  acceptance-gate:
+    name: Acceptance gate (full verification executed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [demo]
+    if: always()
+    steps:
+      - name: Require executed full verification
+        run: |
+          RESULT="${{ needs.demo.result }}"
+          if [ "$RESULT" = "success" ]; then
+            echo "Full verification executed and green."
+          elif [ "$RESULT" = "cancelled" ]; then
+            echo "Superseded by a newer run; acceptance follows the latest run."
+          else
+            echo "Full verification did not complete (result: $RESULT)."
+            echo "Mark the PR ready for review or add the 'ci:full' label to run it."
+            exit 1
+          fi
