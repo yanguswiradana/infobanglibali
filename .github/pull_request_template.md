@@ -18,18 +18,20 @@
       atau E2E (catat SHA + ringkasan hitungan tes di bawah).
 - [ ] Secret tidak bocor (kredensial sintetis lokal saja).
 
-## CI hosted (quata-aware)
+## CI hosted dan kuota
 
 - Draft PR + tanpa label `ci:full` = full suite **tidak jalan** (gate merah
   = fail-closed, bukan kegagalan kode). Untuk menjalankan full suite:
   tandai PR **ready for review** atau tambah label **`ci:full`**.
+  Satu event draft yang menjalankan ketujuh gate memakai setidaknya 7 menit
+  kuota. Label `ci:full` tetap berlaku untuk event berikutnya selama terpasang.
 - Perubahan **hanya-docs** (`docs/**`, `*.md`) melewatkan CI otomatis;
   merge berdasar review.
 - Jangan merge dengan gate merah. Final acceptance wajib mencantumkan:
-  - [ ] Link run Batch/problematik yang hijau pada **exact-SHA** head.
-  - [ ] Hitungan tes + bukti keamanan (audit/gitleaks/semgrep) dari run itu.
-- `workflow_dispatch` manual hanya untuk acceptance final yang disetujui
-  eksplisit — bukan untuk uji-coba perubahan workflow.
+  - [ ] Link seluruh workflow yang diwajibkan dengan gate hijau pada **exact-SHA** head.
+  - [ ] Hitungan tes dan hasil audit, Gitleaks, serta Semgrep dari run tersebut.
+- `workflow_dispatch` menjalankan satu workflow bila tersedia pada default
+  branch. Gunakan event PR untuk validasi penuh pertama yang disetujui.
 
 ## Bukti (diisi saat final acceptance)
 
