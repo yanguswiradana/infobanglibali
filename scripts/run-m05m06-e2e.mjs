@@ -4,8 +4,9 @@ import { spawnSync } from "node:child_process";
 /**
  * Lane G — repo-local browser E2E runner (M05/M06).
  *
- * Uses only the pinned @playwright/test 1.65.2 Chromium (installed repo-locally
- * with PLAYWRIGHT_BROWSERS_PATH=0). Provisioning, migrations, synthetic seeds,
+ * Uses the pinned Chromium build. The default is a repo-local install
+ * (PLAYWRIGHT_BROWSERS_PATH=0); CI supplies its cache path.
+ * Provisioning, migrations, synthetic seeds,
  * S3Mock, CMS dev server and media worker are handled by the Playwright
  * global-setup/global-teardown scripts.
  */
@@ -56,7 +57,7 @@ const result = spawnSync(
     stdio: "inherit",
     env: {
       ...process.env,
-      PLAYWRIGHT_BROWSERS_PATH: "0",
+      PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "0",
       NEXT_TELEMETRY_DISABLED: "1",
     },
   },

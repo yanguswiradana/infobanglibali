@@ -13,10 +13,17 @@ push is discontinued.
 - `pull_request` to `main` with types `[opened, synchronize, reopened,
 ready_for_review, labeled]` + `paths-ignore: [docs/**, **/*.md]`.
   Feature-branch `push` triggers removed (`m00` keeps post-merge `main`
-  smoke). No `push` duplication: one code state = one run.
+  verification). Updates to an open PR use the `synchronize` trigger.
 - Draft PR syncs (without label `ci:full`) skip the heavy job. The
   `acceptance-gate` job fails closed (red) — skipped is never reported as
-  success. Mark ready or add `ci:full` to run.
+  success. Each of the seven workflows still schedules its gate. Estimate
+  **7 billed Linux minutes per qualifying draft event** assuming each gate
+  executes within one billed minute. There is no heavy-job runner usage.
+  A gate only passes when its full job succeeds.
+- A draft with `ci:full` keeps running full CI on later qualifying events.
+  Adding any label triggers evaluation, so adding another label can restart
+  a ready or already opted-in PR under the workflow concurrency rules.
+  Removing `ci:full` takes effect at the next qualifying event.
 - Docs-only PRs skip CI entirely (docs cannot change runtime); merge on
   review per the PR template.
 - `workflow_dispatch` on every workflow = the single explicit, quota-aware
@@ -28,7 +35,8 @@ ready_for_review, labeled]` + `paths-ignore: [docs/**, **/*.md]`.
 - `setup-node` `cache: pnpm` on every workflow (lockfile-keyed).
 - `actions/cache` (pinned SHA, v4.3.0) for Playwright Chromium in Batch-02
   and Batch-07 (`~/.cache/ms-playwright`, keyed by `pnpm-lock.yaml`).
-  `playwright install` is idempotent, so cache hits only skip downloads.
+  Chromium installation and the browser test runners use the same cache
+  directory. The install step still ensures the pinned browser is available.
 
 ## Local-first verification
 
