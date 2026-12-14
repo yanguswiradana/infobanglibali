@@ -1,5 +1,5 @@
 # M07 — Publishing, homepage and navigation
-Status: NOT STARTED. P0. Owner: development team. Dependencies: M04/M05/M06.
+Status: IN PROGRESS on feature/m07-publication-layout (M07 authorized). P0. Owner: development team. Dependencies: M04/M05/M06.
 ## Tasks
 PUB-01 integrate public projection with exact revision and media eligibility; PUB-02 typed fixed-shell section registry; PUB-03 manual/automatic/hybrid curation and navigation; PUB-04 protected preview and independent approval; PUB-05 breaking expiry, audited rollback and cache reconciliation.
 ## Exit and acceptance

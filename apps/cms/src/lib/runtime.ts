@@ -15,6 +15,16 @@ import type { Pool } from "pg";
 export interface CmsRuntime {
   db: CmsDatabase;
   pool: Pool;
+  /**
+   * Least-privilege read pool for the unauthenticated public projection
+   * (F03): `portal_reader` holds USAGE + SELECT on approved `public_read`
+   * relations only, plus EXECUTE on the narrow serve-incident reporter.
+   * Public article/section/feed reads MUST use this pool, never `db`.
+   * The media gateway keeps `db` (cms_runtime) for its single private
+   * `media_variants` readiness lookup — documented exception.
+   */
+  publicDb: CmsDatabase;
+  publicPool: Pool;
   auth: CmsAuth;
   authService: M01AuthService;
   allowedOrigins: readonly string[];
@@ -27,6 +37,7 @@ export function createCmsRuntimeFromEnv(
 ): CmsRuntime {
   const isProduction = env.NODE_ENV === "production";
   const connectionString = env.CMS_RUNTIME_DATABASE_URL?.trim();
+  const publicConnectionString = env.PORTAL_READER_DATABASE_URL?.trim();
   const secret = (env.CMS_AUTH_SECRET ?? env.BETTER_AUTH_SECRET)?.trim();
   const rawBaseUrl = env.CMS_BASE_URL?.trim();
 
@@ -65,6 +76,18 @@ export function createCmsRuntimeFromEnv(
     .filter(Boolean);
 
   const { db, pool } = createServerDatabasePool(connectionString);
+  // Public projection reads run as portal_reader (F03). Required: the
+  // public routes must never widen to the cms_runtime write identity.
+  // Checked here — after all pre-existing config validations — so existing
+  // error precedence is unchanged.
+  if (!publicConnectionString) {
+    throw new AuthHttpError(
+      503,
+      "PUBLIC_READ_NOT_CONFIGURED",
+      "Portal-reader database URL is not configured.",
+    );
+  }
+  const publicPair = createServerDatabasePool(publicConnectionString);
   const auth = createCmsAuth({
     db,
     secret,
@@ -88,6 +111,8 @@ export function createCmsRuntimeFromEnv(
   return {
     db,
     pool,
+    publicDb: publicPair.db,
+    publicPool: publicPair.pool,
     auth,
     authService,
     allowedOrigins: validated.normalizedTrustedOrigins,

@@ -15,17 +15,27 @@ describe("CMS navigation under D024", () => {
   });
 
   it("keeps future mutations unavailable", () => {
-    // M03 activates the Berita studio; remaining mutations stay unavailable.
+    // M03 activates the Berita studio; M07 activates the publication layout
+    // surfaces (bagian/kurasi/pratinjau). Remaining mutations stay unavailable.
+    const expected: Record<"owner" | "admin" | "staff", string[]> = {
+      owner: ["bagian", "kurasi", "pratinjau", "audit", "notifikasi"],
+      admin: [
+        "berita",
+        "penugasan",
+        "bagian",
+        "kurasi",
+        "pratinjau",
+        "audit",
+        "notifikasi",
+      ],
+      staff: ["berita", "penugasan", "pratinjau", "audit", "notifikasi"],
+    };
     for (const role of ["owner", "admin", "staff"] as const) {
       expect(
         destinations(role)
           .filter((item) => item.available)
           .map((item) => item.id),
-      ).toEqual(
-        role === "owner"
-          ? ["audit", "notifikasi"]
-          : ["berita", "penugasan", "audit", "notifikasi"],
-      );
+      ).toEqual(expected[role]);
     }
     expect(destinations("owner").map((item) => item.id)).not.toContain(
       "berita",

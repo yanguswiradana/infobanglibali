@@ -1184,6 +1184,7 @@ describe("M01 security audit verification & regression suite", () => {
     const prodRuntime = createCmsRuntimeFromEnv({
       NODE_ENV: "production",
       CMS_RUNTIME_DATABASE_URL: cmsUrl,
+      PORTAL_READER_DATABASE_URL: process.env.PORTAL_READER_DATABASE_URL,
       CMS_AUTH_SECRET: strongSecret,
       CMS_BASE_URL: "https://cms.infobanglibali.com",
       CMS_TRUSTED_ORIGINS: "https://cms.infobanglibali.com",
@@ -1191,6 +1192,7 @@ describe("M01 security audit verification & regression suite", () => {
     expect(prodRuntime.trustProxyHeaders).toBe(false);
     expect(prodRuntime.baseURL).toBe("https://cms.infobanglibali.com");
     void prodRuntime.pool.end();
+    void prodRuntime.publicPool.end();
   });
 
   it("Section 4: prevents delegated Admin from wiping Owner/cross-desk grants, scopes Staff/Admin audit reads, rejects legacy roles, and exercises HTTP route handlers", async () => {

@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   createWorkflowPublicationService,
+  createWorkflowPublicPublicationService,
   type AuthenticatedContext,
   type PublishIdentity,
 } from "@ibb/auth";
@@ -40,4 +41,8 @@ export function createPublicationService(
     },
     now: () => ctx.now,
   });
+}
+
+export function createPublicPublicationService(runtime: CmsRuntime) {
+  return createWorkflowPublicPublicationService({ db: runtime.db });
 }

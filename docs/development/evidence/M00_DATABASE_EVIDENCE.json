@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-12-13T04:08:14.386Z",
+  "verifiedAt": "2026-12-13T14:59:48.077Z",
   "credentials": "redacted; values are not written",
   "serverVersion": "18.7",
   "roles": [
@@ -725,6 +725,24 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "curation_queues",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "curation_queues",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "curation_queues",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "editorial_profiles",
       "privilege_type": "INSERT"
     },
@@ -827,6 +845,24 @@
     {
       "grantee": "cms_runtime",
       "table_schema": "private_core",
+      "table_name": "navigation_entries",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "navigation_entries",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "navigation_entries",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
       "table_name": "outbox",
       "privilege_type": "INSERT"
     },
@@ -835,6 +871,42 @@
       "table_schema": "private_core",
       "table_name": "outbox",
       "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "preview_grants",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "preview_grants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "preview_grants",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "publication_breaking",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "publication_breaking",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "private_core",
+      "table_name": "publication_breaking",
+      "privilege_type": "UPDATE"
     },
     {
       "grantee": "cms_runtime",
@@ -1225,6 +1297,78 @@
       "table_schema": "public_read",
       "table_name": "approved_items",
       "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "homepage_sections",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "homepage_sections",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "homepage_sections",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "homepage_sections",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "published_articles",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "published_articles",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "published_articles",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "published_articles",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "published_media",
+      "privilege_type": "DELETE"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "published_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "published_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "cms_runtime",
+      "table_schema": "public_read",
+      "table_name": "published_media",
+      "privilege_type": "UPDATE"
     },
     {
       "grantee": "integrity_reader",
@@ -1242,6 +1386,24 @@
       "grantee": "portal_reader",
       "table_schema": "public_read",
       "table_name": "approved_items",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "portal_reader",
+      "table_schema": "public_read",
+      "table_name": "homepage_sections",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "portal_reader",
+      "table_schema": "public_read",
+      "table_name": "published_articles",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "portal_reader",
+      "table_schema": "public_read",
+      "table_name": "published_media",
       "privilege_type": "SELECT"
     },
     {
@@ -1373,6 +1535,12 @@
     {
       "grantee": "worker_publisher",
       "table_schema": "private_core",
+      "table_name": "curation_queues",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
       "table_name": "editorial_profiles",
       "privilege_type": "SELECT"
     },
@@ -1415,6 +1583,12 @@
     {
       "grantee": "worker_publisher",
       "table_schema": "private_core",
+      "table_name": "navigation_entries",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
       "table_name": "outbox",
       "privilege_type": "INSERT"
     },
@@ -1422,6 +1596,18 @@
       "grantee": "worker_publisher",
       "table_schema": "private_core",
       "table_name": "outbox",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "preview_grants",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "private_core",
+      "table_name": "publication_breaking",
       "privilege_type": "SELECT"
     },
     {
@@ -1561,6 +1747,60 @@
       "table_schema": "private_core",
       "table_name": "withdrawals",
       "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "homepage_sections",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "homepage_sections",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "homepage_sections",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "published_articles",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "published_articles",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "published_articles",
+      "privilege_type": "UPDATE"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "published_media",
+      "privilege_type": "INSERT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "published_media",
+      "privilege_type": "SELECT"
+    },
+    {
+      "grantee": "worker_publisher",
+      "table_schema": "public_read",
+      "table_name": "published_media",
+      "privilege_type": "UPDATE"
     }
   ],
   "deniedOperationSqlstates": [
@@ -3168,6 +3408,69 @@
       "identity": "integrity_reader",
       "operation": "unapproved projection command",
       "statement": "SELECT public_read.apply_fixture_projection(1, 'unauthorized')",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "private article revisions access",
+      "statement": "SELECT * FROM private_core.article_revisions",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "ops queue access",
+      "statement": "SELECT * FROM ops.publisher_jobs",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "portal_reader",
+      "operation": "public projection write",
+      "statement": "INSERT INTO public_read.published_articles (article_id, revision_id, revision_no, sealed_digest, payload) VALUES (gen_random_uuid(), gen_random_uuid(), 1, 'unauthorized', '{}'::jsonb)",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "public media delete",
+      "statement": "DELETE FROM public_read.published_media",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "curation write",
+      "statement": "INSERT INTO private_core.curation_queues (desk_scope_key, mode) VALUES ('desk:bangli', 'manual')",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "worker_publisher",
+      "operation": "preview grant delete",
+      "statement": "DELETE FROM private_core.preview_grants",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "media asset delete",
+      "statement": "DELETE FROM private_core.media_assets",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "media variant insert",
+      "statement": "INSERT INTO private_core.media_variants (id, asset_id) VALUES (gen_random_uuid(), gen_random_uuid())",
+      "sqlstate": "42501",
+      "result": "denied"
+    },
+    {
+      "identity": "cms_runtime",
+      "operation": "navigation delete",
+      "statement": "DELETE FROM private_core.navigation_entries",
       "sqlstate": "42501",
       "result": "denied"
     }
