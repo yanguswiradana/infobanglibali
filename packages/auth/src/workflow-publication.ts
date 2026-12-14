@@ -29,12 +29,14 @@ import {
   canonicalNavigationSnapshotJson,
   canonicalPublicPayloadJson,
   isAllowedArticleUrl,
+  parseCanonicalPublicPayload,
   type ArticleType,
   type CanonicalBlock,
   type CanonicalDoc,
   type PublicPayloadAuthor,
   type PublicPayloadTaxonomy,
 } from "@ibb/domain";
+import { reportBoundedServeIncident } from "./serve-incidents.js";
 import {
   canonicalDocSchema,
   hasInvisibleOrBidi,
@@ -950,6 +952,57 @@ export function createWorkflowPublicPublicationService(
           // Freeze check last (schedule-claim-before-freeze ordering).
           await assertFreezeClear(tx, [article.deskScopeKey]);
 
+          // 00-06: Before overwriting an existing projection row, verify its
+          // stored canonical integrity. If tampered/inconsistent, record a
+          // durable redacted receipt outside `tx` and fail closed without
+          // silent overwrite.
+          const [existingProjection] = await tx
+            .select({
+              articleId: publishedArticles.articleId,
+              revisionId: publishedArticles.revisionId,
+              sealedDigest: publishedArticles.sealedDigest,
+              payloadDigest: publishedArticles.payloadDigest,
+              payloadCanonical: publishedArticles.payloadCanonical,
+            })
+            .from(publishedArticles)
+            .where(eq(publishedArticles.articleId, articleId))
+            .limit(1);
+
+          if (existingProjection) {
+            const actualExistingDigest =
+              typeof existingProjection.payloadCanonical === "string"
+                ? sha256Hex(existingProjection.payloadCanonical)
+                : null;
+            let parsedExisting = null;
+            if (typeof existingProjection.payloadCanonical === "string") {
+              try {
+                parsedExisting = parseCanonicalPublicPayload(
+                  JSON.parse(existingProjection.payloadCanonical),
+                );
+              } catch {
+                parsedExisting = null;
+              }
+            }
+            const bindingOk =
+              actualExistingDigest !== null &&
+              actualExistingDigest === existingProjection.payloadDigest &&
+              parsedExisting !== null &&
+              parsedExisting.article === existingProjection.articleId &&
+              parsedExisting.revision === existingProjection.revisionId &&
+              parsedExisting.sealedDigest === existingProjection.sealedDigest;
+
+            if (!bindingOk) {
+              await reportBoundedServeIncident({
+                executor: deps.db,
+                articleId,
+                code: "PUBLISH_PRIOR_PROJECTION_TAMPER",
+                expectedDigest: existingProjection.payloadDigest,
+                actualDigest: actualExistingDigest,
+                detail: "prior projection tamper detected on explicit republish",
+              });
+            }
+          }
+
           // Atomic projection write: row + media set replaced together.
           // The canonical bytes are stored verbatim: jsonb key order is not
           // preserved, so the digest is bound to payload_canonical, never to
@@ -998,6 +1051,15 @@ export function createWorkflowPublicPublicationService(
               altText: entry.alt,
             });
           }
+
+          await tx
+            .update(articles)
+            .set({
+              publicationState: "published",
+              publishedRevisionId: sealed.revisionId,
+              updatedAt: now,
+            })
+            .where(eq(articles.id, articleId));
 
           await tx.insert(outbox).values({
             aggregateType: "article",
@@ -1151,6 +1213,10 @@ export function createWorkflowPublicPublicationService(
           .update(publishedArticles)
           .set({ withdrawnAt: now })
           .where(eq(publishedArticles.articleId, articleId));
+        await tx
+          .update(articles)
+          .set({ publicationState: "withdrawn", updatedAt: now })
+          .where(eq(articles.id, articleId));
         // Withdrawing revokes every live preview grant on every revision of
         // this article: withdrawn content must never be reachable by link.
         await tx
@@ -1196,3 +1262,250 @@ export function createWorkflowPublicPublicationService(
 export type WorkflowPublicPublicationService = ReturnType<
   typeof createWorkflowPublicPublicationService
 >;
+
+/**
+ * Shared transactional public-projection sync (`00-08` / `00-12`).
+ *
+ * Used by scheduled v3 publication (`workflow-schedules.ts`) and audited
+ * rollback (`publication-breaking.ts`) so manual, scheduled, and rollback
+ * paths converge on the exact same v3 eligibility, classification, media/
+ * taxonomy gates, policy rescan, prior-projection integrity check, and atomic
+ * `public_read.published_articles` + `published_media` projection write.
+ */
+export async function syncPublicProjectionInTransaction(
+  db: CmsDatabase,
+  tx: Tx,
+  input: {
+    articleId: string;
+    revisionId: string;
+    articleType: string;
+    now: Date;
+    section?: string | null;
+    eventType?: "article.public.published" | "article.public.rolled_back";
+  },
+): Promise<{
+  revisionId: string;
+  revisionNo: number;
+  sealedDigest: string;
+  payloadDigest: string;
+}> {
+  const sealed = await requireV3ForPublication(tx, input.revisionId);
+  const [revision] = await tx
+    .select()
+    .from(articleRevisions)
+    .where(eq(articleRevisions.id, input.revisionId))
+    .limit(1);
+  if (!revision || revision.articleId !== input.articleId) {
+    throw new AuthHttpError(
+      409,
+      "REVISION_MISMATCH",
+      "The revision does not belong to this article.",
+    );
+  }
+  await assertApprovalsComplete(tx, {
+    articleId: input.articleId,
+    revisionId: sealed.revisionId,
+  });
+
+  const embargoAt =
+    revision.embargoAt instanceof Date
+      ? revision.embargoAt
+      : revision.embargoAt
+        ? new Date(revision.embargoAt)
+        : null;
+  if (embargoAt && embargoAt.getTime() > input.now.getTime()) {
+    throw new AuthHttpError(
+      409,
+      "EMBARGO_ACTIVE",
+      "The revision embargo has not passed.",
+    );
+  }
+
+  const isNews = input.articleType === "news";
+  await assertClassificationComplete(tx, sealed.revisionId, {
+    requirePrimaryRegion: isNews,
+  });
+
+  const mediaGate = createDefaultMediaGate(tx);
+  const taxonomyGate = createDefaultTaxonomyGate(tx, primaryRegionRule);
+  const gateInput = {
+    articleId: input.articleId,
+    revisionId: sealed.revisionId,
+    sealedDigest: sealed.digest,
+    revision,
+    manifest: sealed.manifest,
+  };
+  const media = await mediaGate.check(gateInput);
+  if (!media.ok) {
+    throw new AuthHttpError(
+      409,
+      "MEDIA_BLOCKED",
+      "Media gate blocked public projection sync.",
+    );
+  }
+  const taxonomy = await taxonomyGate.check(gateInput);
+  if (!taxonomy.ok) {
+    throw new AuthHttpError(
+      409,
+      "TAXONOMY_BLOCKED",
+      "Taxonomy gate blocked public projection sync.",
+    );
+  }
+
+  const liveTerms = await loadLiveTaxonomy(sealed.revisionId, tx);
+  const liveMedia = await loadLiveMedia(tx, sealed.revisionId);
+  const policyBlockers = rescanPublicationPolicy({
+    content: revision.content,
+    texts: [
+      revision.title,
+      revision.summary,
+      revision.seoTitle,
+      revision.seoDescription,
+      ...liveTerms.map((entry) => entry.name),
+      ...liveMedia.flatMap((entry) => [entry.license, entry.credit, entry.alt]),
+    ],
+    riskFlags: Array.isArray(revision.riskFlags)
+      ? revision.riskFlags.filter(
+          (flag): flag is string => typeof flag === "string",
+        )
+      : [],
+  });
+  if (policyBlockers.length > 0) {
+    throw new AuthHttpError(
+      409,
+      "POLICY_RESCAN_BLOCKED",
+      "Policy rescan blocked public projection sync.",
+    );
+  }
+
+  const live = await buildLivePublicPayload(tx, {
+    revisionId: sealed.revisionId,
+    section: input.section ?? null,
+  });
+
+  const [existingProjection] = await tx
+    .select({
+      articleId: publishedArticles.articleId,
+      revisionId: publishedArticles.revisionId,
+      sealedDigest: publishedArticles.sealedDigest,
+      payloadDigest: publishedArticles.payloadDigest,
+      payloadCanonical: publishedArticles.payloadCanonical,
+    })
+    .from(publishedArticles)
+    .where(eq(publishedArticles.articleId, input.articleId))
+    .limit(1);
+
+  if (existingProjection) {
+    const actualExistingDigest =
+      typeof existingProjection.payloadCanonical === "string"
+        ? sha256Hex(existingProjection.payloadCanonical)
+        : null;
+    let parsedExisting = null;
+    if (typeof existingProjection.payloadCanonical === "string") {
+      try {
+        parsedExisting = parseCanonicalPublicPayload(
+          JSON.parse(existingProjection.payloadCanonical),
+        );
+      } catch {
+        parsedExisting = null;
+      }
+    }
+    const bindingOk =
+      actualExistingDigest !== null &&
+      actualExistingDigest === existingProjection.payloadDigest &&
+      parsedExisting !== null &&
+      parsedExisting.article === existingProjection.articleId &&
+      parsedExisting.revision === existingProjection.revisionId &&
+      parsedExisting.sealedDigest === existingProjection.sealedDigest;
+
+    if (!bindingOk) {
+      await reportBoundedServeIncident({
+        executor: db,
+        articleId: input.articleId,
+        code: "PUBLISH_PRIOR_PROJECTION_TAMPER",
+        expectedDigest: existingProjection.payloadDigest,
+        actualDigest: actualExistingDigest,
+        detail: "sync prior projection integrity mismatch",
+      });
+      throw new AuthHttpError(
+        409,
+        "PROJECTION_INTEGRITY_FAILED",
+        "Existing public projection is inconsistent; silent overwrite blocked.",
+      );
+    }
+  }
+
+  await tx
+    .insert(publishedArticles)
+    .values({
+      articleId: input.articleId,
+      revisionId: sealed.revisionId,
+      revisionNo: revision.revisionNo,
+      sealedDigest: sealed.digest,
+      payloadDigest: live.payloadDigest,
+      payloadPolicyVersion: M07_POLICY_VERSION,
+      payloadCanonical: live.payloadJson,
+      payload: JSON.parse(live.payloadJson),
+      publishedAt: input.now,
+      withdrawnAt: null,
+    })
+    .onConflictDoUpdate({
+      target: publishedArticles.articleId,
+      set: {
+        revisionId: sealed.revisionId,
+        revisionNo: revision.revisionNo,
+        sealedDigest: sealed.digest,
+        payloadDigest: live.payloadDigest,
+        payloadPolicyVersion: M07_POLICY_VERSION,
+        payloadCanonical: live.payloadJson,
+        payload: JSON.parse(live.payloadJson),
+        publishedAt: input.now,
+        withdrawnAt: null,
+      },
+    });
+
+  await tx
+    .delete(publishedMedia)
+    .where(eq(publishedMedia.articleId, input.articleId));
+  for (const entry of liveMedia) {
+    await tx.insert(publishedMedia).values({
+      articleId: input.articleId,
+      assetId: entry.assetId,
+      variantId: entry.variantId,
+      assetVersion: entry.assetVersion,
+      variantChecksum: entry.variantChecksum,
+      license: entry.license,
+      credit: entry.credit,
+      altText: entry.alt,
+    });
+  }
+
+  await tx
+    .update(articles)
+    .set({
+      publicationState: "published",
+      publishedRevisionId: sealed.revisionId,
+      updatedAt: input.now,
+    })
+    .where(eq(articles.id, input.articleId));
+
+  await tx.insert(outbox).values({
+    aggregateType: "article",
+    aggregateId: input.articleId,
+    eventType: input.eventType ?? "article.public.published",
+    idempotencyKey: `m07:sync:${input.articleId}:${sealed.revisionId}:${input.now.getTime()}`,
+    payload: {
+      articleId: input.articleId,
+      revisionId: sealed.revisionId,
+      sealedDigest: sealed.digest,
+      payloadDigest: live.payloadDigest,
+    },
+  });
+
+  return {
+    revisionId: sealed.revisionId,
+    revisionNo: revision.revisionNo,
+    sealedDigest: sealed.digest,
+    payloadDigest: live.payloadDigest,
+  };
+}

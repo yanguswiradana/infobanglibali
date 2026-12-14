@@ -28,6 +28,11 @@ import {
   applyM07ProjectionMigration,
   applyM07ServeIntegrityMigration,
 } from "./m07-migrations.js";
+import {
+  applyB400BreakingExpiryMigration,
+  applyB400IncidentComparatorMigration,
+  applyB400LayoutApprovalMigration,
+} from "./b4-00-migrations.js";
 
 export interface MigrationChainOptions {
   workspaceRoot?: string;
@@ -80,4 +85,7 @@ export async function applyMigrationsToLatest(
   await applyM07PayloadIntegrityMigration(migratorPool, workspaceRoot);
   await applyM07PreviewBreakingMigration(migratorPool, workspaceRoot);
   await applyM07ServeIntegrityMigration(migratorPool, workspaceRoot);
+  await applyB400LayoutApprovalMigration(migratorPool, workspaceRoot);
+  await applyB400IncidentComparatorMigration(migratorPool, workspaceRoot);
+  await applyB400BreakingExpiryMigration(migratorPool, workspaceRoot);
 }

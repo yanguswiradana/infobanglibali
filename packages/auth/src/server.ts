@@ -20,3 +20,6 @@ export * from "./curation.js";
 export * from "./preview-grants.js";
 export * from "./publication-breaking.js";
 export * from "./public-delivery.js";
+export * from "./serve-incidents.js";
+export * from "./render-comparator.js";
+export * from "./layout-approval.js";

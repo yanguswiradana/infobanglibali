@@ -33,6 +33,7 @@ export * from "./m05-media-migration.js";
 export * from "./m06-migrations.js";
 export * from "./m06-seal-migration.js";
 export * from "./m07-migrations.js";
+export * from "./b4-00-migrations.js";
 export * from "./migration-chain.js";
 
 export const cmsSchema = {
