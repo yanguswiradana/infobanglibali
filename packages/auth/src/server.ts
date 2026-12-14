@@ -23,3 +23,5 @@ export * from "./public-delivery.js";
 export * from "./serve-incidents.js";
 export * from "./render-comparator.js";
 export * from "./layout-approval.js";
+export * from "./m08-legal-intake.js";
+export * from "./m09-search-seo.js";

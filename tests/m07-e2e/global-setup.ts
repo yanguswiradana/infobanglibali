@@ -59,6 +59,9 @@ const REQUIRED_MIGRATIONS = [
   "020-b4-00-layout-approval.sql",
   "021-b4-00-incident-and-comparator.sql",
   "022-b4-00-breaking-expiry.sql",
+  "023-m08-legal-and-intake.sql",
+  "024-m08-author-profiles-and-corrections.sql",
+  "025-m09-search-fts-trgm.sql",
 ];
 
 const buckets = {

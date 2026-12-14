@@ -1,0 +1,42 @@
+import { getPublishedLegalPage } from "@ibb/auth";
+import { NextResponse } from "next/server";
+import { withCmsRoute } from "@/lib/http";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ slug: string }> },
+) {
+  return withCmsRoute(request, async ({ runtime, requestId }) => {
+    const { slug } = await context.params;
+    const page = await getPublishedLegalPage(runtime.publicDb, slug.trim());
+    if (!page) {
+      return NextResponse.json(
+        {
+          error: { code: "NOT_FOUND", message: "Legal page not found." },
+          meta: { requestId },
+        },
+        {
+          status: 404,
+          headers: {
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Request-Id": requestId,
+          },
+        },
+      );
+    }
+    return NextResponse.json(
+      { data: { page }, meta: { requestId } },
+      {
+        status: 200,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "X-Request-Id": requestId,
+        },
+      },
+    );
+  });
+}

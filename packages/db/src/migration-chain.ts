@@ -33,6 +33,11 @@ import {
   applyB400IncidentComparatorMigration,
   applyB400LayoutApprovalMigration,
 } from "./b4-00-migrations.js";
+import {
+  applyM08AuthorAndCorrectionsMigration,
+  applyM08LegalAndIntakeMigration,
+  applyM09SearchMigration,
+} from "./b4-m08m09-migrations.js";
 
 export interface MigrationChainOptions {
   workspaceRoot?: string;
@@ -88,4 +93,7 @@ export async function applyMigrationsToLatest(
   await applyB400LayoutApprovalMigration(migratorPool, workspaceRoot);
   await applyB400IncidentComparatorMigration(migratorPool, workspaceRoot);
   await applyB400BreakingExpiryMigration(migratorPool, workspaceRoot);
+  await applyM08LegalAndIntakeMigration(migratorPool, workspaceRoot);
+  await applyM08AuthorAndCorrectionsMigration(migratorPool, workspaceRoot);
+  await applyM09SearchMigration(migratorPool, workspaceRoot);
 }
