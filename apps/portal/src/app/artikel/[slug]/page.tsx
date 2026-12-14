@@ -87,7 +87,9 @@ export default async function ArticlePage(context: {
     <article style={{ maxWidth: "68ch" }}>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replaceAll("<", "\\u003c"),
+        }}
       />
       <nav
         aria-label="Breadcrumb"
