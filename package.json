@@ -39,7 +39,7 @@
     "build": "pnpm --recursive --if-present build",
     "audit": "pnpm audit --audit-level high",
     "verify:fast": "node --version && pnpm --version && pnpm format:check && pnpm lint && pnpm --filter \"./packages/*\" build && pnpm --recursive --if-present typecheck && pnpm test && vitest run tests/m07-public-payload.test.ts tests/m07-ui-sections.test.ts",
-    "verify:local": "node --version && pnpm --version && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:m04 && pnpm test:m05 && pnpm test:m06 && pnpm test:m07 && pnpm test:database && NEXT_TELEMETRY_DISABLED=1 pnpm --filter @ibb/portal... build && NEXT_TELEMETRY_DISABLED=1 pnpm --filter @ibb/cms... build && pnpm --filter @ibb/worker... build && pnpm test:e2e:m07 && pnpm audit --audit-level high"
+    "verify:local": "node --version && pnpm --version && pnpm local:setup && pnpm local:up && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:m04 && pnpm test:m05 && pnpm test:m06 && pnpm test:m07 && pnpm test:database && NEXT_TELEMETRY_DISABLED=1 pnpm --filter @ibb/portal... build && NEXT_TELEMETRY_DISABLED=1 pnpm --filter @ibb/cms... build && pnpm --filter @ibb/worker... build && pnpm test:e2e:m07 && pnpm audit --audit-level high"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

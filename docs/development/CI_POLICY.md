@@ -35,9 +35,9 @@ ready_for_review, labeled]` + `paths-ignore: [docs/**, **/*.md]`.
 - Routine: `pnpm verify:fast` (format, lint, build packages, typecheck,
   boundaries, fast unit suites). Run before every push.
 - Integration/closeout: `pnpm verify:local` — mirrors the hosted Batch-07
-  gate order (format → lint → typecheck → test → m04 → m05 → m06 → m07 →
-  database → portal/cms/worker builds → E2E m07 → audit). Gitleaks and
-  Semgrep remain hosted steps (pinned Docker images); run their local
+  gate order (versions → `local:setup` + `local:up` → format → lint →
+  typecheck → test → m04 → m05 → m06 → m07 → database → portal/cms/worker
+  builds → E2E m07 → audit). Gitleaks and Semgrep remain hosted steps (pinned Docker images); run their local
   docker equivalents when changing scan surface.
 - Local green is evidence, never a substitute for the hosted exact-SHA
   acceptance run. Always record SHA + counts.
