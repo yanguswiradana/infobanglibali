@@ -365,25 +365,102 @@ dialog li a {
   font-weight: 600;
   font-size: 0.9rem;
 }
+.login-shell {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem;
+  background: linear-gradient(160deg, #f6f5f1 0%, #edf4e3 100%);
+}
 .login {
-  max-width: 28rem;
-  margin: 4rem auto;
-  padding: 2rem;
+  width: min(29rem, 100%);
+  margin: 0;
+  padding: 2.25rem;
   background: #ffffff;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 14px 36px rgba(28, 48, 43, 0.08);
-  text-align: center;
-}
-.login img {
-  margin: 0 auto 1rem;
+  border-top: 4px solid var(--forest);
   border-radius: 10px;
-}
-.login form {
-  display: grid;
-  gap: 0.75rem;
+  box-shadow: 0 18px 46px rgba(28, 48, 43, 0.09);
   text-align: left;
-  margin-top: 1.25rem;
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.login-brand img {
+  margin: 0;
+  border-radius: 8px;
+}
+.login-kicker {
+  display: block;
+  font-family: Montserrat, sans-serif;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #476020;
+  margin-bottom: 0.2rem;
+}
+.login-brand h1 {
+  margin: 0;
+  font-size: 1.45rem;
+  color: var(--ink);
+}
+.login-subtitle {
+  margin: 0 0 1.35rem;
+  font-size: 0.875rem;
+  color: #52636b;
+}
+.login-form {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+}
+.login-field {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+.login-field input {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid #c5cec8;
+  border-radius: 6px;
+  padding: 0.6rem 0.85rem;
+  background: #fbfcf8;
+}
+.login-field input:focus-visible {
+  background: #ffffff;
+  border-color: var(--forest);
+}
+.login-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+.login-status {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: 6px;
+  background: #f3e6db;
+  border: 1px solid #d6d1bd;
+  color: #24363d;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.login-submit,
+.login-switch {
+  width: 100%;
+  min-height: 46px;
+  font-weight: 700;
+  border-radius: 6px;
+}
+.login-switch {
+  margin-top: 0.75rem;
 }
 .actions {
   list-style: none;
