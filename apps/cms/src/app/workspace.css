@@ -53,6 +53,17 @@ button {
   background: var(--forest);
   color: white;
   cursor: pointer;
+  transition:
+    background 0.18s ease,
+    transform 0.18s ease;
+}
+button:hover:not(:disabled) {
+  background: var(--ink);
+  transform: translateY(-1px);
+}
+button.secondary:hover:not(:disabled) {
+  background: #f3e6db;
+  color: var(--forest);
 }
 button:disabled {
   opacity: 0.65;

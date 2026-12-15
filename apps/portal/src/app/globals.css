@@ -348,7 +348,7 @@ h3 {
 
 .nav-inner a:hover,
 .nav-inner a:focus-visible {
-  color: var(--forest);
+  color: #45671e;
   text-decoration: none;
 }
 
@@ -695,10 +695,38 @@ h3 {
   transition: color 0.18s ease;
 }
 
+.story-card h3 a::after,
+.side-story h3 a::after {
+  content: "";
+  display: block;
+  width: 0;
+  height: 2px;
+  margin-top: 4px;
+  background: linear-gradient(90deg, currentColor, transparent);
+  transition: width 0.18s ease;
+}
+
 .story-card h3 a:hover,
 .story-card h3 a:focus-visible,
 .side-story h3 a:hover,
 .side-story h3 a:focus-visible {
+  color: var(--forest);
+  text-decoration: none;
+}
+
+.story-card h3 a:hover::after,
+.story-card h3 a:focus-visible::after,
+.side-story h3 a:hover::after,
+.side-story h3 a:focus-visible::after {
+  width: 100%;
+}
+
+.lead-copy h2 a {
+  transition: color 0.18s ease;
+}
+
+.lead-copy h2 a:hover,
+.lead-copy h2 a:focus-visible {
   color: var(--forest);
   text-decoration: none;
 }
