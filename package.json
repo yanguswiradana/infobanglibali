@@ -14,6 +14,8 @@
     "local:down": "node scripts/local-compose.mjs down --remove-orphans --volumes",
     "local:health": "node scripts/local-health.mjs",
     "local:smoke": "node scripts/with-local-env.mjs smoke node scripts/local-smoke.mjs",
+    "clean:cache": "node scripts/clean-cache.mjs",
+    "clean:cache:all": "node scripts/clean-cache.mjs --all",
     "format": "prettier --write .github/workflows/*.yml apps packages scripts tests package.json pnpm-workspace.yaml compose.yaml tsconfig.base.json vitest.config.ts eslint.config.mjs",
     "format:check": "prettier --check .github/workflows/*.yml apps packages scripts tests package.json pnpm-workspace.yaml compose.yaml tsconfig.base.json vitest.config.ts eslint.config.mjs",
     "lint": "eslint .",
