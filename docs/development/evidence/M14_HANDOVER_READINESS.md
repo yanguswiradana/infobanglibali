@@ -13,4 +13,4 @@
   - Operational runbook documented in [OPERATIONAL_RUNBOOK.md](file:///C:/Workspaces/project/infobanglibali-batch4/docs/operations/OPERATIONAL_RUNBOOK.md).
   - Named production on-call roster and client training session remain **PENDING OWNER ASSIGNMENT**.
 - **`REL-04` Explicit Launch Authorization**:
-  - **BLOCKED**: Requires (1) hosted GitHub Actions CI green on consolidated PR, (2) staging backup/restore & load sign-off, and (3) explicit written owner launch authorization.
+  - **BLOCKED (Client/Production Gate)**: Hosted GitHub Actions CI passed 7/7 on PR #17 (`389d6a1c726b8d85f99b5fb80663b4751d82dbf6`, merged at `708ef19ab211e5dee04865d0691dab054500f0f5`). Remaining gates before production launch: (1) staging backup/restore & load sign-off, (2) client UAT/legal/brand sign-off, and (3) explicit written owner launch authorization.
