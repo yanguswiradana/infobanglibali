@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatTanggalTerbit, loadHomepageFeed } from "../lib/m07-feed";
 
 // The homepage must reflect publication and withdrawal on the next request:
@@ -9,9 +10,25 @@ export default async function PortalFoundationPage() {
   const feed = await loadHomepageFeed();
   return (
     <main>
-      <h1>Info Bangli Bali</h1>
+      <header className="ibb-hero-banner">
+        <span className="ibb-hero-kicker">Portal Berita Kabupaten Bangli</span>
+        <h1>Info Bangli Bali</h1>
+        <p className="ibb-hero-subtitle">
+          Jurnalisme lokal tepercaya untuk Bangli, Kintamani, Susut, Tembuku,
+          dan Bali — terverifikasi editorial.
+        </p>
+        <div className="ibb-hero-actions">
+          <Link href="/cari" className="ibb-btn-primary">
+            Cari Berita
+          </Link>
+          <Link href="/pengaduan" className="ibb-btn-secondary">
+            Pengaduan &amp; Hak Jawab
+          </Link>
+        </div>
+      </header>
+
       {!feed.available ? (
-        <section aria-label="Beranda belum tersedia">
+        <section className="ibb-empty-card" aria-label="Beranda belum tersedia">
           <h2>Beranda segera hadir</h2>
           <p>{feed.reason ?? "Belum ada terbitan yang dapat ditampilkan."}</p>
           <p>
@@ -22,31 +39,43 @@ export default async function PortalFoundationPage() {
           </p>
         </section>
       ) : feed.sections.length === 0 ? (
-        <section aria-label="Beranda kosong">
+        <section className="ibb-empty-card" aria-label="Beranda kosong">
           <h2>Belum ada terbitan</h2>
           <p>Belum ada artikel yang diterbitkan pada bagian mana pun.</p>
         </section>
       ) : (
         feed.sections.map((section) => (
-          <section key={section.key} aria-label={`Bagian ${section.title}`}>
-            <h2>{section.title}</h2>
+          <section
+            key={section.key}
+            className="ibb-section-block"
+            aria-label={`Bagian ${section.title}`}
+          >
+            <div className="ibb-section-head">
+              <h2>{section.title}</h2>
+            </div>
             {section.articles.length === 0 ? (
-              <p>Bagian ini belum memiliki artikel terbit.</p>
+              <p className="ibb-empty-card">
+                Bagian ini belum memiliki artikel terbit.
+              </p>
             ) : (
-              <ul>
+              <ul className="ibb-card-grid">
                 {section.articles.map((article) => (
-                  <li key={article.articleId}>
-                    <h3>{article.title}</h3>
-                    <p>{article.summary || "—"}</p>
-                    <p>
-                      <small>
-                        <time dateTime={article.publishedAt}>
-                          {formatTanggalTerbit(article.publishedAt)}
-                        </time>{" "}
-                        · {article.categorySlug}
-                        {article.regionSlug ? ` · ${article.regionSlug}` : ""}
-                      </small>
-                    </p>
+                  <li key={article.articleId} className="ibb-article-card">
+                    <div>
+                      <h3>
+                        <Link href={article.urlPath}>{article.title}</Link>
+                      </h3>
+                      <p>{article.summary || "—"}</p>
+                    </div>
+                    <div className="ibb-card-meta">
+                      <span className="ibb-pill">{article.categorySlug}</span>
+                      {article.regionSlug ? (
+                        <span className="ibb-pill">{article.regionSlug}</span>
+                      ) : null}
+                      <time dateTime={article.publishedAt}>
+                        {formatTanggalTerbit(article.publishedAt)}
+                      </time>
+                    </div>
                   </li>
                 ))}
               </ul>

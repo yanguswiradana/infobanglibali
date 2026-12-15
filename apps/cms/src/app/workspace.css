@@ -336,3 +336,41 @@ dialog li a {
     border-radius: 0;
   }
 }
+.panel {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1.15rem;
+  box-shadow: 0 8px 24px rgba(28, 48, 43, 0.05);
+}
+.panel form {
+  display: grid;
+  gap: 0.65rem;
+  max-width: 34rem;
+  margin-bottom: 1rem;
+}
+.panel label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.login {
+  max-width: 28rem;
+  margin: 4rem auto;
+  padding: 2rem;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(28, 48, 43, 0.08);
+  text-align: center;
+}
+.login img {
+  margin: 0 auto 1rem;
+  border-radius: 10px;
+}
+.login form {
+  display: grid;
+  gap: 0.75rem;
+  text-align: left;
+  margin-top: 1.25rem;
+}
