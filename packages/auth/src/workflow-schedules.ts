@@ -19,6 +19,7 @@ import {
   publishArticleInTransaction,
   type PublicationGate,
 } from "./workflow-publish.js";
+import { syncPublicProjectionInTransaction } from "./workflow-publication.js";
 import { AuthHttpError } from "./security.js";
 import type { AuthenticatedContext } from "./service.js";
 
@@ -921,6 +922,25 @@ async function executeLeasedRow(
         now,
         ...publicationGates,
       });
+
+      // 00-08: Converge scheduled v3 revisions onto public_read.published_articles
+      // inside the same transaction while preserving M04 v1/v2 defer behavior.
+      const revRows = await tx.execute(sql`
+        SELECT integrity_version, article_type
+          FROM private_core.article_revisions
+         WHERE id = ${locked.revision_id}::uuid
+         LIMIT 1
+      `);
+      const revRow = revRows.rows[0] as
+        { integrity_version?: string; article_type?: string } | undefined;
+      if (revRow?.integrity_version === "v3") {
+        await syncPublicProjectionInTransaction(db, tx, {
+          articleId: locked.article_id,
+          revisionId: locked.revision_id,
+          articleType: revRow.article_type ?? "news",
+          now,
+        });
+      }
 
       // Freeze recheck immediately before commit: a freeze that commits while
       // publication writes are staged aborts the whole transaction.

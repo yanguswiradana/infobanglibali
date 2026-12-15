@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   articleRevisions,
   articles,
@@ -14,6 +14,7 @@ import {
 } from "@ibb/db";
 import { AuthHttpError } from "./security.js";
 import type { AuthenticatedContext } from "./service.js";
+import { syncPublicProjectionInTransaction } from "./workflow-publication.js";
 import {
   assertIdempotencyKey,
   assertLiveActor,
@@ -50,6 +51,7 @@ export interface BreakingServiceDeps {
 export interface DeclareBreakingInput {
   supersedesRevisionId: string;
   reason: string;
+  expiresAt?: string | Date | undefined;
 }
 
 export interface DeclareBreakingResult {
@@ -139,6 +141,23 @@ export function createBreakingService(deps: BreakingServiceDeps) {
   ): Promise<DeclareBreakingResult> {
     const reason = assertBreakingReason(input.reason);
     const now = ctx.now ?? nowFn();
+    let expiresAt: Date | null = null;
+    if (input.expiresAt !== undefined) {
+      expiresAt =
+        input.expiresAt instanceof Date
+          ? input.expiresAt
+          : new Date(input.expiresAt);
+      if (
+        Number.isNaN(expiresAt.getTime()) ||
+        expiresAt.getTime() <= now.getTime()
+      ) {
+        throw new AuthHttpError(
+          422,
+          "INVALID_EXPIRY",
+          "Breaking expiry must be a valid future timestamp.",
+        );
+      }
+    }
 
     return deps.db.transaction(async (tx) => {
       const article = await lockArticle(tx, articleId);
@@ -179,6 +198,7 @@ export function createBreakingService(deps: BreakingServiceDeps) {
           articleId,
           supersedesRevisionId: revision.id,
           reason,
+          expiresAt,
         })
         .returning({ id: publicationBreaking.id });
       if (!row) {
@@ -280,6 +300,7 @@ export function createBreakingService(deps: BreakingServiceDeps) {
       const [journal] = await tx
         .select({
           id: publicationBreaking.id,
+          supersedesRevisionId: publicationBreaking.supersedesRevisionId,
           purgedAt: publicationBreaking.purgedAt,
           receipt: publicationBreaking.receipt,
         })
@@ -300,36 +321,67 @@ export function createBreakingService(deps: BreakingServiceDeps) {
         );
       }
 
-      const deletedMedia = await tx
-        .delete(publishedMedia)
-        .where(eq(publishedMedia.articleId, articleId))
-        .returning({ assetId: publishedMedia.assetId });
-
-      const [projection] = await tx
-        .update(publishedArticles)
-        .set({ withdrawnAt: now })
+      // 00-09: Revision-scoped purge — if a newer replacement revision is
+      // already live in `published_articles`, a stale purge must NOT withdraw
+      // the replacement or delete its shared media.
+      const [liveProjection] = await tx
+        .select({
+          revisionId: publishedArticles.revisionId,
+          withdrawnAt: publishedArticles.withdrawnAt,
+        })
+        .from(publishedArticles)
         .where(eq(publishedArticles.articleId, articleId))
-        .returning({ withdrawnAt: publishedArticles.withdrawnAt });
+        .limit(1);
 
-      // Purged articles must never be reachable by preview link either.
+      const isStaleTarget =
+        liveProjection !== undefined &&
+        liveProjection.revisionId !== journal.supersedesRevisionId;
+
+      let deletedMediaCount = 0;
+      let withdrawnAtResult: Date | null = liveProjection?.withdrawnAt ?? null;
+      if (!isStaleTarget) {
+        const deletedMedia = await tx
+          .delete(publishedMedia)
+          .where(eq(publishedMedia.articleId, articleId))
+          .returning({ assetId: publishedMedia.assetId });
+        deletedMediaCount = deletedMedia.length;
+
+        const [projection] = await tx
+          .update(publishedArticles)
+          .set({ withdrawnAt: now })
+          .where(
+            and(
+              eq(publishedArticles.articleId, articleId),
+              eq(publishedArticles.revisionId, journal.supersedesRevisionId),
+            ),
+          )
+          .returning({ withdrawnAt: publishedArticles.withdrawnAt });
+        withdrawnAtResult = projection?.withdrawnAt ?? now;
+      }
+
+      // Revoke preview grants scoped to the superseded revision (or all when
+      // not stale).
       await tx
         .update(previewGrants)
         .set({ revokedAt: now })
         .where(
           and(
             isNull(previewGrants.revokedAt),
-            inArray(
-              previewGrants.revisionId,
-              tx
-                .select({ id: articleRevisions.id })
-                .from(articleRevisions)
-                .where(eq(articleRevisions.articleId, articleId)),
-            ),
+            isStaleTarget
+              ? eq(previewGrants.revisionId, journal.supersedesRevisionId)
+              : inArray(
+                  previewGrants.revisionId,
+                  tx
+                    .select({ id: articleRevisions.id })
+                    .from(articleRevisions)
+                    .where(eq(articleRevisions.articleId, articleId)),
+                ),
           ),
         );
 
       const receipt = {
-        purgedMedia: deletedMedia.length,
+        purgedMedia: deletedMediaCount,
+        staleSkipped: isStaleTarget,
         at: now.toISOString(),
       };
       await tx
@@ -343,7 +395,11 @@ export function createBreakingService(deps: BreakingServiceDeps) {
           aggregateType: "article",
           aggregateId: articleId,
           eventType: PURGE_EVENT_TYPE,
-          payload: { articleId, breakingId: journal.id },
+          payload: {
+            articleId,
+            breakingId: journal.id,
+            staleSkipped: isStaleTarget,
+          },
           idempotencyKey,
         })
         .onConflictDoNothing();
@@ -359,16 +415,148 @@ export function createBreakingService(deps: BreakingServiceDeps) {
         traceId: ctx.requestId,
         redactedDiff: {
           breakingId: journal.id,
-          purgedMedia: deletedMedia.length,
+          purgedMedia: deletedMediaCount,
+          staleSkipped: isStaleTarget,
         },
       });
 
       return {
         articleId,
         breakingId: journal.id,
-        purgedMedia: deletedMedia.length,
-        withdrawnAt: (projection?.withdrawnAt ?? now).toISOString(),
+        purgedMedia: deletedMediaCount,
+        withdrawnAt: (withdrawnAtResult ?? now).toISOString(),
         replay: false,
+      };
+    });
+  }
+
+  async function isBreakingActive(
+    articleId: string,
+    at?: Date,
+  ): Promise<boolean> {
+    const checkAt = at ?? nowFn();
+    const [latest] = await deps.db
+      .select({
+        expiresAt: publicationBreaking.expiresAt,
+        purgedAt: publicationBreaking.purgedAt,
+        rolledBackAt: publicationBreaking.rolledBackAt,
+      })
+      .from(publicationBreaking)
+      .where(eq(publicationBreaking.articleId, articleId))
+      .orderBy(desc(publicationBreaking.createdAt))
+      .limit(1);
+    if (!latest) return false;
+    if (latest.purgedAt !== null || latest.rolledBackAt !== null) return false;
+    if (
+      latest.expiresAt !== null &&
+      checkAt.getTime() >= latest.expiresAt.getTime()
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  async function rollbackToRevision(
+    ctx: AuthenticatedContext,
+    articleId: string,
+    input: {
+      breakingId: string;
+      targetRevisionId: string;
+      section?: string | null;
+    },
+  ): Promise<{
+    articleId: string;
+    breakingId: string;
+    restoredRevisionId: string;
+    payloadDigest: string;
+  }> {
+    const now = ctx.now ?? nowFn();
+    return deps.db.transaction(async (tx) => {
+      const [articleRow] = await tx
+        .select({
+          id: articles.id,
+          ownerUserId: articles.ownerUserId,
+          deskScopeKey: articles.deskScopeKey,
+        })
+        .from(articles)
+        .where(eq(articles.id, articleId))
+        .for("update")
+        .limit(1);
+      if (!articleRow) {
+        throw new AuthHttpError(404, "NOT_FOUND", "Article is not available.");
+      }
+      await assertLiveActor(
+        tx,
+        identityFromContext(ctx),
+        articleRow,
+        "article.publish",
+        now,
+      );
+
+      const [targetRev] = await tx
+        .select({ articleType: articleRevisions.articleType })
+        .from(articleRevisions)
+        .where(eq(articleRevisions.id, input.targetRevisionId))
+        .limit(1);
+
+      const [journal] = await tx
+        .select({ id: publicationBreaking.id })
+        .from(publicationBreaking)
+        .where(
+          and(
+            eq(publicationBreaking.id, input.breakingId),
+            eq(publicationBreaking.articleId, articleId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      if (!journal) {
+        throw new AuthHttpError(
+          404,
+          "NOT_FOUND",
+          "The breaking journal entry is not available.",
+        );
+      }
+
+      const synced = await syncPublicProjectionInTransaction(deps.db, tx, {
+        articleId,
+        revisionId: input.targetRevisionId,
+        articleType: targetRev?.articleType ?? "news",
+        now,
+        section: input.section ?? null,
+        eventType: "article.public.rolled_back",
+      });
+
+      await tx
+        .update(publicationBreaking)
+        .set({
+          rolledBackAt: now,
+          rolledBackBy: ctx.actor.id,
+          rollbackToRevisionId: input.targetRevisionId,
+        })
+        .where(eq(publicationBreaking.id, journal.id));
+
+      await recordAuthAuditEvent(tx, {
+        actorUserId: ctx.actor.id,
+        actorActiveGrantId: ctx.activeGrant.id,
+        actorActiveRole: ctx.activeGrant.role,
+        action: "article.breaking.rollback",
+        targetType: "article",
+        targetId: articleId,
+        outcome: "allowed",
+        traceId: ctx.requestId,
+        redactedDiff: {
+          breakingId: journal.id,
+          restoredRevisionId: input.targetRevisionId,
+          payloadDigest: synced.payloadDigest,
+        },
+      });
+
+      return {
+        articleId,
+        breakingId: journal.id,
+        restoredRevisionId: synced.revisionId,
+        payloadDigest: synced.payloadDigest,
       };
     });
   }
@@ -378,6 +566,8 @@ export function createBreakingService(deps: BreakingServiceDeps) {
     executePurge,
     /** Idempotent purge retry: same key + article replays, never duplicates. */
     retryPurge: executePurge,
+    isBreakingActive,
+    rollbackToRevision,
   };
 }
 

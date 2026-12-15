@@ -60,10 +60,26 @@ export async function GET(
     ) {
       return notFound(requestId);
     }
+    const url = new URL(request.url);
+    const limitParam = url.searchParams.get("limit");
+    const cursorPublishedAt = url.searchParams.get("cursorPublishedAt");
+    const cursorArticleId = url.searchParams.get("cursorArticleId");
+    const parsedLimit =
+      limitParam !== null ? Number.parseInt(limitParam, 10) : undefined;
+    const cursor =
+      cursorPublishedAt && cursorArticleId
+        ? { publishedAt: cursorPublishedAt, articleId: cursorArticleId }
+        : null;
     const feed = await resolveSectionFeed(
       runtime.publicDb,
       runtime.db,
       candidate,
+      {
+        cursor,
+        ...(parsedLimit !== undefined && Number.isFinite(parsedLimit)
+          ? { limit: parsedLimit }
+          : {}),
+      },
     );
     if (!feed) return notFound(requestId);
     return feedJson({ data: { feed }, meta: { requestId } }, 200, requestId);

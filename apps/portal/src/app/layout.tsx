@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "./globals.css";
+import { PortalShell } from "@/components/PortalShell";
 
 export const metadata: Metadata = {
-  title: "Info Bangli Bali — Foundation",
-  description: "M00 local foundation shell.",
+  title: {
+    default: "Info Bangli Bali — Berita & Informasi Daerah Bangli",
+    template: "%s | Info Bangli Bali",
+  },
+  description:
+    "Portal berita dan informasi resmi Kabupaten Bangli: Bangli, Kintamani, Susut, dan Tembuku.",
 };
 
 export default function RootLayout({
@@ -11,7 +17,9 @@ export default function RootLayout({
 }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="id">
-      <body>{children}</body>
+      <body>
+        <PortalShell>{children}</PortalShell>
+      </body>
     </html>
   );
 }

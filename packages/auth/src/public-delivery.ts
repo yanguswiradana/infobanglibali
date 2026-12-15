@@ -12,6 +12,7 @@ import {
   type PublicPayloadSeo,
   type PublicPayloadTaxonomy,
 } from "@ibb/domain";
+import { reportBoundedServeIncident } from "./serve-incidents.js";
 
 /**
  * M07 Lane F — public delivery reads (contract §5, §6, §9).
@@ -137,16 +138,13 @@ async function reportServeIncident(
   expectedDigest: string | null,
   actualDigest: string | null,
 ): Promise<void> {
-  try {
-    await executor.execute(sql`
-      SELECT public_read.report_serve_incident(
-        ${articleId}::uuid, ${code}, ${expectedDigest}, ${actualDigest}
-      )
-    `);
-  } catch {
-    // Fail closed stands on its own; monitoring gaps are owned by jobs, not
-    // by the request path.
-  }
+  await reportBoundedServeIncident({
+    executor,
+    articleId,
+    code,
+    expectedDigest,
+    actualDigest,
+  });
 }
 
 /**
@@ -235,6 +233,12 @@ export async function resolvePublishedArticle(
   if (!row || row.withdrawn_at !== null) return null;
   const payload = await verifyStoredRow(executor, row, "SERVE");
   if (!payload) return null;
+  if (
+    payload.embargoAt !== null &&
+    new Date(payload.embargoAt).getTime() > Date.now()
+  ) {
+    return null;
+  }
 
   return {
     articleId: row.article_id,
@@ -419,11 +423,22 @@ function readFeedStringArray(value: unknown): string[] {
  * serves taxonomy matches only, hybrid serves picks first then fills from
  * matches. No queue row for the desk scope means hybrid.
  */
+export interface FeedCursor {
+  publishedAt: string;
+  articleId: string;
+}
+
+export interface SectionFeedOptions {
+  cursor?: FeedCursor | null;
+  limit?: number;
+}
+
 export async function resolveSectionFeed(
   publicExecutor: SqlExecutor,
   privateExecutor: SqlExecutor,
   sectionKey: string,
-): Promise<SectionFeedDto | null> {
+  options: SectionFeedOptions = {},
+): Promise<(SectionFeedDto & { nextCursor?: FeedCursor | null }) | null> {
   const section = await resolvePublishedSection(publicExecutor, sectionKey);
   if (!section) return null;
 
@@ -458,17 +473,31 @@ export async function resolveSectionFeed(
     UUID_PATTERN.test(entry),
   );
   const limitRaw =
-    typeof querySpec.limit === "number" ? querySpec.limit : Number.NaN;
+    typeof options.limit === "number"
+      ? options.limit
+      : typeof querySpec.limit === "number"
+        ? querySpec.limit
+        : Number.NaN;
   const limit = Number.isFinite(limitRaw)
     ? Math.min(50, Math.max(1, Math.floor(limitRaw)))
     : 20;
 
-  const articleIds: string[] = [];
-  if (mode !== "automatic") {
+  const articles: FeedArticleDto[] = [];
+  const seenIds = new Set<string>();
+  const cursor = options.cursor ?? null;
+
+  if (mode !== "automatic" && cursor === null) {
     for (const pick of picks.slice(0, 50)) {
-      if (!articleIds.includes(pick)) articleIds.push(pick);
+      if (seenIds.has(pick)) continue;
+      const dto = await resolveFeedArticle(publicExecutor, sectionKey, pick);
+      if (dto) {
+        seenIds.add(pick);
+        articles.push(dto);
+      }
     }
   }
+
+  let nextCursor: FeedCursor | null = null;
   if (mode !== "manual") {
     const categorySlug =
       typeof querySpec.categorySlug === "string"
@@ -477,34 +506,47 @@ export async function resolveSectionFeed(
     const regionSlug =
       typeof querySpec.regionSlug === "string" ? querySpec.regionSlug : null;
     const tagSlugs = readFeedStringArray(querySpec.tagSlugs);
-    const matched = await queryFeedMatches(publicExecutor, {
-      sectionKey,
-      categorySlug,
-      regionSlug,
-      tagSlugs,
-      limit: Math.max(limit, 50),
-    });
-    for (const candidate of matched) {
-      if (articleIds.length >= Math.max(limit, picks.length)) break;
-      if (!articleIds.includes(candidate)) articleIds.push(candidate);
+    const targetCount = Math.max(limit, articles.length);
+    const needed = Math.max(0, targetCount - articles.length);
+    if (needed > 0) {
+      const autoResult = await queryVerifiedFeedMatches(publicExecutor, {
+        sectionKey,
+        categorySlug,
+        regionSlug,
+        tagSlugs,
+        limit: needed,
+        excludeIds: seenIds,
+        cursor,
+      });
+      for (const dto of autoResult.items) {
+        if (!seenIds.has(dto.articleId)) {
+          seenIds.add(dto.articleId);
+          articles.push(dto);
+        }
+      }
+      nextCursor = autoResult.nextCursor;
     }
   }
 
-  const articles: FeedArticleDto[] = [];
-  for (const articleId of articleIds) {
-    const dto = await resolveFeedArticle(publicExecutor, sectionKey, articleId);
-    if (dto) articles.push(dto);
-  }
   return {
     sectionKey: section.sectionKey,
     title: section.title,
     version: section.version,
     mode,
     articles,
+    nextCursor,
   };
 }
 
-async function queryFeedMatches(
+/**
+ * Bounded keyset-paginated scan (`00-07`):
+ * - Orders deterministically by `published_at DESC, article_id DESC`.
+ * - Verifies every candidate via `verifyStoredRow` (`payload_canonical`)
+ *   and checks membership/taxonomy/embargo from the verified canonical
+ *   payload, NEVER trusting convenience `payload` JSONB.
+ * - Invalid/tampered rows are skipped without displacing valid results.
+ */
+async function queryVerifiedFeedMatches(
   executor: SqlExecutor,
   input: {
     sectionKey: string;
@@ -512,43 +554,93 @@ async function queryFeedMatches(
     regionSlug: string | null;
     tagSlugs: string[];
     limit: number;
+    excludeIds: Set<string>;
+    cursor: FeedCursor | null;
   },
-): Promise<string[]> {
-  const conditions: ReturnType<typeof sql>[] = [
-    sql`withdrawn_at IS NULL`,
-    sql`payload->>'section' = ${input.sectionKey}`,
-  ];
-  if (input.categorySlug !== null) {
-    conditions.push(
-      sql`payload->'taxonomy'->'categories' @> ${JSON.stringify([{ slug: input.categorySlug }])}::jsonb`,
-    );
+): Promise<{ items: FeedArticleDto[]; nextCursor: FeedCursor | null }> {
+  const collected: FeedArticleDto[] = [];
+  let scanCursor = input.cursor;
+  const batchSize = Math.min(200, Math.max(50, input.limit * 4));
+  let hasMore = false;
+
+  for (let page = 0; page < 20 && collected.length < input.limit; page++) {
+    const cursorClause =
+      scanCursor &&
+      UUID_PATTERN.test(scanCursor.articleId) &&
+      !Number.isNaN(Date.parse(scanCursor.publishedAt))
+        ? sql`AND (published_at, article_id) < (${scanCursor.publishedAt}::timestamptz, ${scanCursor.articleId}::uuid)`
+        : sql``;
+
+    const result = await executor.execute(sql`
+      SELECT article_id, revision_id, sealed_digest,
+             payload_digest, payload_canonical, published_at, withdrawn_at
+        FROM public_read.published_articles
+       WHERE withdrawn_at IS NULL
+       ${cursorClause}
+       ORDER BY published_at DESC, article_id DESC
+       LIMIT ${batchSize}
+    `);
+
+    const rows = result.rows as unknown as PublishedArticleRow[];
+    if (rows.length === 0) break;
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      scanCursor = {
+        publishedAt: iso(row.published_at),
+        articleId: row.article_id,
+      };
+      if (input.excludeIds.has(row.article_id)) continue;
+
+      const dto = await verifyAndBuildFeedDto(executor, input.sectionKey, row);
+      if (!dto) continue;
+      if (
+        input.categorySlug !== null &&
+        dto.categorySlug !== input.categorySlug
+      ) {
+        continue;
+      }
+      if (input.regionSlug !== null && dto.regionSlug !== input.regionSlug) {
+        continue;
+      }
+      if (
+        input.tagSlugs.length > 0 &&
+        !input.tagSlugs.every((t) => dto.tagSlugs.includes(t))
+      ) {
+        continue;
+      }
+
+      collected.push(dto);
+      if (collected.length >= input.limit) {
+        hasMore = i < rows.length - 1 || rows.length === batchSize;
+        break;
+      }
+    }
+
+    if (collected.length >= input.limit) {
+      break;
+    }
+
+    if (rows.length < batchSize) {
+      hasMore = false;
+      break;
+    }
   }
-  if (input.regionSlug !== null) {
-    conditions.push(
-      sql`payload->'taxonomy'->'regions' @> ${JSON.stringify([{ slug: input.regionSlug }])}::jsonb`,
-    );
-  }
-  for (const tag of input.tagSlugs) {
-    conditions.push(
-      sql`payload->'taxonomy'->'tags' @> ${JSON.stringify([{ slug: tag }])}::jsonb`,
-    );
-  }
-  const where = sql.join(conditions, sql` AND `);
-  const result = await executor.execute(sql`
-    SELECT article_id FROM public_read.published_articles
-     WHERE ${where}
-     ORDER BY published_at DESC
-     LIMIT ${input.limit}
-  `);
-  return (result.rows as unknown as Array<{ article_id: string }>).map(
-    (row) => row.article_id,
-  );
+
+  const last = collected[collected.length - 1];
+  return {
+    items: collected,
+    nextCursor:
+      hasMore && last
+        ? { publishedAt: last.publishedAt, articleId: last.articleId }
+        : null,
+  };
 }
 
 /**
  * Single-article feed eligibility: stored-digest verification, schema parse,
- * and bound-section match. Stored tamper is reported; everything else is
- * silently skipped so the feed never distinguishes reasons.
+ * embargo check, and bound-section match. Stored tamper is reported;
+ * everything else is silently skipped so the feed never distinguishes reasons.
  */
 async function resolveFeedArticle(
   executor: SqlExecutor,
@@ -563,10 +655,22 @@ async function resolveFeedArticle(
   `);
   const row = (result.rows as unknown as PublishedArticleRow[])[0];
   if (!row || row.withdrawn_at !== null) return null;
-  // Bound-section match first: an article pinned to another section must
-  // never leak into this feed even if a pick or query names it.
+  return verifyAndBuildFeedDto(executor, sectionKey, row);
+}
+
+async function verifyAndBuildFeedDto(
+  executor: SqlExecutor,
+  sectionKey: string,
+  row: PublishedArticleRow,
+): Promise<FeedArticleDto | null> {
   const payload = await verifyStoredRow(executor, row, "FEED");
   if (!payload || payload.section !== sectionKey) return null;
+  if (
+    payload.embargoAt !== null &&
+    new Date(payload.embargoAt).getTime() > Date.now()
+  ) {
+    return null;
+  }
   const primaryCategory =
     payload.taxonomy.categories.find((entry) => entry.primary) ??
     payload.taxonomy.categories[0];

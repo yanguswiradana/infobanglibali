@@ -28,6 +28,21 @@ import {
   applyM07ProjectionMigration,
   applyM07ServeIntegrityMigration,
 } from "./m07-migrations.js";
+import {
+  applyB400BreakingExpiryMigration,
+  applyB400IncidentComparatorMigration,
+  applyB400LayoutApprovalMigration,
+} from "./b4-00-migrations.js";
+import {
+  applyM08AuthorAndCorrectionsMigration,
+  applyM08LegalAndIntakeMigration,
+  applyM09SearchMigration,
+} from "./b4-m08m09-migrations.js";
+import {
+  applyM10AdvertisingMigration,
+  applyM11OpsAnalyticsMigration,
+  applyM12IntegrityMonitoringMigration,
+} from "./b5-m10m12-migrations.js";
 
 export interface MigrationChainOptions {
   workspaceRoot?: string;
@@ -80,4 +95,13 @@ export async function applyMigrationsToLatest(
   await applyM07PayloadIntegrityMigration(migratorPool, workspaceRoot);
   await applyM07PreviewBreakingMigration(migratorPool, workspaceRoot);
   await applyM07ServeIntegrityMigration(migratorPool, workspaceRoot);
+  await applyB400LayoutApprovalMigration(migratorPool, workspaceRoot);
+  await applyB400IncidentComparatorMigration(migratorPool, workspaceRoot);
+  await applyB400BreakingExpiryMigration(migratorPool, workspaceRoot);
+  await applyM08LegalAndIntakeMigration(migratorPool, workspaceRoot);
+  await applyM08AuthorAndCorrectionsMigration(migratorPool, workspaceRoot);
+  await applyM09SearchMigration(migratorPool, workspaceRoot);
+  await applyM10AdvertisingMigration(migratorPool, workspaceRoot);
+  await applyM11OpsAnalyticsMigration(migratorPool, workspaceRoot);
+  await applyM12IntegrityMonitoringMigration(migratorPool, workspaceRoot);
 }
