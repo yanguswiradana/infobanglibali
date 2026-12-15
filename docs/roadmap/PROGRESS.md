@@ -29,4 +29,7 @@
 - [x] Independent final acceptance review and owner-authorized merge of PR #9. See [M01 closeout](../decisions/M01_CLOSEOUT.md).
 M00 PR #6 merged and verified. M01 provides local production-code authentication and RBAC. The FE demo is isolated and synthetic. Product browser E2E, provider production contracts, production performance testing, deployed-service DAST and full product ASVS verification remain deferred to the milestones that add those surfaces. No production deployment, paid service activation or real client data is involved. No verified visual benchmark for Kabar Bali Terkini; prior retrieval returned 403. Targets are unvalidated. See client open items.
 
-- [ ] M02 implementation and independent acceptance; see [authorization](../decisions/M02_AUTHORIZATION.md).
+- [x] M02 implementation and independent acceptance; see [authorization](../decisions/M02_AUTHORIZATION.md).
+- [x] M02–M07 merged to `main` (through PR #15 at `597b5c4fdc29345be21785657807f1bdb57f3188`).
+- [x] M08–M14 consolidated implementation (`389d6a1c726b8d85f99b5fb80663b4751d82dbf6`), local full regressions + Playwright E2E + Semgrep + Postgres backup/restore drill, and 7/7 hosted GitHub Actions workflows passed; owner-merged via PR #17 at `708ef19ab211e5dee04865d0691dab054500f0f5`. See [M08–M14 closeout](../decisions/M08_M14_CLOSEOUT.md).
+- [ ] `REL-01` & `REL-04`: Client UAT, legal/brand sign-off, production hosting inputs, and explicit launch authorization.
