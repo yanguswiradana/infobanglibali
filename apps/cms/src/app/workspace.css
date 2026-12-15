@@ -374,3 +374,26 @@ dialog li a {
   text-align: left;
   margin-top: 1.25rem;
 }
+.actions {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+  gap: 0.75rem;
+}
+.actions li a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0.75rem 1rem;
+  background: #fbfcf8;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.actions li a:hover {
+  border-color: var(--forest);
+  background: #f3e6db;
+}

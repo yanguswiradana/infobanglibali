@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { destinations } from "@/lib/navigation";
 import { workspaceSession } from "@/lib/workspace";
 
@@ -8,6 +9,11 @@ export default async function Dashboard() {
     admin: "Ruang redaksi",
     staff: "Ruang kerja pribadi",
   }[activeGrant.role];
+  const canAccessOperasional =
+    activeGrant.role === "owner" ||
+    activeGrant.role === "admin" ||
+    (activeGrant.role === "staff" && activeGrant.scopeType === "commercial");
+
   return (
     <>
       <h1>{title}</h1>
@@ -19,9 +25,16 @@ export default async function Dashboard() {
             .filter((item) => item.available)
             .map((item) => (
               <li key={item.id}>
-                <a href={"/" + item.id}>{item.label}</a>
+                <Link href={`/${item.id}`}>{item.label}</Link>
               </li>
             ))}
+          {canAccessOperasional ? (
+            <li>
+              <Link href="/operasional">
+                Operasional, Iklan &amp; Integritas
+              </Link>
+            </li>
+          ) : null}
         </ul>
       </section>
     </>
