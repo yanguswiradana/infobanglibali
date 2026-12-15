@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -18,10 +19,6 @@ const LEGAL_LINKS = [
   { href: "/legal/redaksi", label: "Redaksi" },
   { href: "/legal/pedoman-media-siber", label: "Pedoman Media Siber" },
   { href: "/legal/privasi", label: "Privasi" },
-  { href: "/legal/syarat-ketentuan", label: "Syarat & Ketentuan" },
-  { href: "/legal/hak-cipta", label: "Hak Cipta" },
-  { href: "/legal/iklan", label: "Iklan" },
-  { href: "/legal/kontak", label: "Kontak" },
   { href: "/pengaduan", label: "Pengaduan & Hak Jawab" },
 ];
 
@@ -59,20 +56,49 @@ export function PortalShell({ children }: { children: ReactNode }) {
       <a className="ibb-skip-link" href="#main-content">
         Langsung ke konten utama
       </a>
+
+      <div className="ibb-utility-bar">
+        <div className="ibb-utility-inner">
+          <span>Portal Berita Daerah · Kabupaten Bangli, Bali</span>
+          <Link href="/pengaduan">Pengaduan &amp; Hak Jawab</Link>
+        </div>
+      </div>
+
       <header className="ibb-header">
         <div className="ibb-header-inner">
           <Link className="ibb-brand" href="/">
-            <span className="ibb-brand-mark" aria-hidden="true" />
-            <span>Info Bangli Bali</span>
+            <Image
+              src="/logo-demo.png"
+              alt="Logo Info Bangli Bali"
+              width={52}
+              height={52}
+              priority
+            />
+            <span className="ibb-brand-text">
+              <strong>INFO BANGLI</strong>
+              <small>BALI</small>
+            </span>
           </Link>
 
-          <nav className="ibb-nav-desktop" aria-label="Navigasi utama">
-            {NAV_LINKS.map((item) => (
-              <Link key={item.href} href={item.href}>
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <div className="ibb-masthead-right">
+            <p className="ibb-masthead-tagline">
+              Cerita dekat, dilihat lebih jelas.
+            </p>
+            <form
+              action="/cari"
+              method="GET"
+              className="ibb-masthead-search"
+              role="search"
+            >
+              <input
+                type="search"
+                name="q"
+                placeholder="Cari berita..."
+                aria-label="Cari berita"
+              />
+              <button type="submit">Cari</button>
+            </form>
+          </div>
 
           <button
             ref={triggerRef}
@@ -85,60 +111,105 @@ export function PortalShell({ children }: { children: ReactNode }) {
             Menu
           </button>
         </div>
+
+        <nav className="ibb-nav-bar" aria-label="Navigasi utama">
+          <div className="ibb-nav-desktop">
+            {NAV_LINKS.map((item) => (
+              <Link key={item.href} href={item.href}>
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
       </header>
 
       {drawerOpen && (
         <div
           className="ibb-drawer-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu navigasi"
-          id="mobile-nav-drawer"
+          role="presentation"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeDrawer();
           }}
         >
-          <nav className="ibb-drawer-panel" aria-label="Navigasi seluler">
+          <div
+            id="mobile-nav-drawer"
+            className="ibb-drawer-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigasi mobile"
+          >
             <button
               ref={closeRef}
               type="button"
               className="ibb-menu-btn"
               onClick={closeDrawer}
             >
-              Tutup Menu
+              Tutup
             </button>
             {NAV_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setDrawerOpen(false)}
-              >
+              <Link key={item.href} href={item.href} onClick={closeDrawer}>
                 {item.label}
               </Link>
             ))}
-          </nav>
+            <hr />
+            {LEGAL_LINKS.map((item) => (
+              <Link key={item.href} href={item.href} onClick={closeDrawer}>
+                {item.label}
+              </Link>
+            ))}
+          </div>
         </div>
       )}
 
-      <main id="main-content" className="ibb-main">
+      <div id="main-content" className="ibb-main">
         {children}
-      </main>
+      </div>
 
       <footer className="ibb-footer">
         <div className="ibb-footer-inner">
-          <span>
-            Info Bangli Bali — Portal Berita & Informasi Daerah Bangli
-          </span>
-          <nav
-            aria-label="Tautan legal dan transparansi"
-            style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}
-          >
-            {LEGAL_LINKS.map((item) => (
-              <Link key={item.href} href={item.href}>
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <div className="ibb-footer-col">
+            <h3>Info Bangli Bali</h3>
+            <p>
+              Jurnalisme lokal terverifikasi untuk masyarakat Bangli, Kintamani,
+              Susut, dan Tembuku.
+            </p>
+          </div>
+          <div className="ibb-footer-col">
+            <h3>Jelajahi</h3>
+            <ul>
+              <li>
+                <Link href="/">Beranda</Link>
+              </li>
+              <li>
+                <Link href="/daerah/bangli">Bangli</Link>
+              </li>
+              <li>
+                <Link href="/daerah/kintamani">Kintamani</Link>
+              </li>
+              <li>
+                <Link href="/daerah/susut">Susut</Link>
+              </li>
+              <li>
+                <Link href="/daerah/tembuku">Tembuku</Link>
+              </li>
+              <li>
+                <Link href="/cari">Indeks &amp; Pencarian</Link>
+              </li>
+            </ul>
+          </div>
+          <div className="ibb-footer-col">
+            <h3>Informasi &amp; Redaksi</h3>
+            <ul>
+              {LEGAL_LINKS.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href}>{item.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <div className="ibb-footer-bottom">
+          <span>© 2026 Info Bangli Bali · Hak cipta dilindungi</span>
         </div>
       </footer>
     </>
