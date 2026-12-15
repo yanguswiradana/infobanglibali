@@ -231,6 +231,13 @@ async function ensureRegion(ctx, slug, name, adminCode) {
 
 try {
   for (const [slug, title, blocks] of legalPages) {
+    await cmsDb.execute(
+      sql`INSERT INTO private_core.emergency_controls (scope_key, frozen) VALUES ('org', false) ON CONFLICT (scope_key) DO UPDATE SET frozen = false, updated_at = now()`,
+    );
+    await cmsDb.execute(
+      sql`UPDATE private_core.emergency_controls SET frozen = false, updated_at = now() WHERE frozen = true`,
+    );
+
     await cmsPool.query(
       `INSERT INTO public_read.published_legal_pages
          (slug, page_id, version, title, body_blocks, effective_at)
@@ -242,6 +249,26 @@ try {
       [slug, randomUUID(), title, JSON.stringify(blocks)],
     );
   }
+
+  await cmsDb.execute(
+    sql`INSERT INTO private_core.emergency_controls (scope_key, frozen) VALUES ('org', false) ON CONFLICT (scope_key) DO UPDATE SET frozen = false, updated_at = now()`,
+  );
+  await cmsDb.execute(
+    sql`UPDATE private_core.emergency_controls SET frozen = false, updated_at = now() WHERE frozen = true`,
+  );
+
+  await cmsPool.query(
+    `INSERT INTO public_read.homepage_sections
+       (section_key, title, query_spec, manual_picks, version)
+     VALUES ($1, $2, $3::jsonb, $4::jsonb, 1)
+     ON CONFLICT (section_key) DO NOTHING`,
+    [
+      "berita-utama",
+      "Untuk dibaca pelan",
+      JSON.stringify({ limit: 6 }),
+      JSON.stringify([]),
+    ],
+  );
 
   const authorCtx = await makeAdminCtx("author");
   const approverCtx = await makeAdminCtx("approver");
@@ -402,6 +429,13 @@ try {
     );
     publishedIds.push(created.id);
   }
+
+  await cmsDb.execute(
+    sql`INSERT INTO private_core.emergency_controls (scope_key, frozen) VALUES ('org', false) ON CONFLICT (scope_key) DO UPDATE SET frozen = false, updated_at = now()`,
+  );
+  await cmsDb.execute(
+    sql`UPDATE private_core.emergency_controls SET frozen = false, updated_at = now() WHERE frozen = true`,
+  );
 
   await cmsPool.query(
     `INSERT INTO public_read.homepage_sections

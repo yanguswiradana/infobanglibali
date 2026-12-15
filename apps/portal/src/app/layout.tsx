@@ -10,6 +10,10 @@ export const metadata: Metadata = {
   },
   description:
     "Portal berita dan informasi resmi Kabupaten Bangli: Bangli, Kintamani, Susut, dan Tembuku.",
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/logo-demo.png",
+  },
 };
 
 export default function RootLayout({
