@@ -152,7 +152,21 @@ export function PortalShell({ children }: { children: ReactNode }) {
                   )
                 }
               >
-                Direktori Berita <span aria-hidden="true">⌄</span>
+                Direktori Berita{" "}
+                <svg
+                  className="nav-chevron"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </button>
               <div
                 id="directory-panel"
@@ -201,7 +215,21 @@ export function PortalShell({ children }: { children: ReactNode }) {
                   )
                 }
               >
-                Artikel <span aria-hidden="true">⌄</span>
+                Artikel{" "}
+                <svg
+                  className="nav-chevron"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </button>
               <div
                 id="articles-panel"

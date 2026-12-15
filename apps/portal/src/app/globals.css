@@ -387,13 +387,13 @@ h3 {
   transform: none;
 }
 
-.nav-trigger span {
+.nav-trigger .nav-chevron {
   color: #61714e;
-  font-size: 1rem;
+  flex: none;
   transition: transform 0.18s ease;
 }
 
-.nav-trigger[aria-expanded="true"] span {
+.nav-trigger[aria-expanded="true"] .nav-chevron {
   transform: rotate(180deg);
 }
 
