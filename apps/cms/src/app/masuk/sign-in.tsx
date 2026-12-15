@@ -103,50 +103,68 @@ export function SignIn({ initialMessage }: { initialMessage: string }) {
           </ul>
         </section>
       )}
-      <form method="post" key={stage} onSubmit={submit}>
+      <form className="login-form" method="post" key={stage} onSubmit={submit}>
         {stage === "login" && (
-          <label>
-            Email
-            <input name="email" type="email" autoComplete="username" required />
+          <label className="login-field">
+            <span>Email</span>
+            <input
+              name="email"
+              type="email"
+              autoComplete="username"
+              placeholder="nama@infobanglibali.id"
+              required
+            />
           </label>
         )}
         {stage === "invite" && (
-          <label>
-            Kode undangan
+          <label className="login-field">
+            <span>Kode undangan</span>
             <input
               name="token"
               autoComplete="off"
               spellCheck={false}
+              placeholder="Tempel kode undangan"
               required
             />
           </label>
         )}
         {(stage === "login" || stage === "invite") && (
-          <label>
-            Kata sandi
+          <label className="login-field">
+            <span>Kata sandi</span>
             <input
               name="password"
               type="password"
               autoComplete={
                 stage === "login" ? "current-password" : "new-password"
               }
+              placeholder="••••••••••••"
               required
             />
           </label>
         )}
         {(stage === "challenge" || stage === "enroll") && (
-          <label>
-            Kode verifikasi
-            <input name="code" autoComplete="one-time-code" required />
+          <label className="login-field">
+            <span>Kode verifikasi</span>
+            <input
+              name="code"
+              autoComplete="one-time-code"
+              placeholder="6 digit kode autentikasi"
+              required
+            />
           </label>
         )}
         {stage === "challenge" && (
-          <label className="row">
-            <input type="checkbox" name="backup" /> Gunakan kode cadangan
+          <label className="row login-checkbox">
+            <input type="checkbox" name="backup" />{" "}
+            <span>Gunakan kode cadangan</span>
           </label>
         )}
-        {message && <p role="status">{message}</p>}
-        <button disabled={busy}>
+        {message && (
+          <p className="login-status" role="status">
+            {message}
+          </p>
+        )}
+        <button className="login-submit" disabled={busy}>
           {busy
             ? "Memproses…"
             : stage === "login"
@@ -158,7 +176,8 @@ export function SignIn({ initialMessage }: { initialMessage: string }) {
       </form>
       {(stage === "login" || stage === "invite") && (
         <button
-          className="secondary"
+          type="button"
+          className="secondary login-switch"
           disabled={busy}
           onClick={() => {
             setMessage("");

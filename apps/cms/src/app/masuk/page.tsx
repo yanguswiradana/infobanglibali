@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { probeLoginSession, resolveLoginTarget } from "@/lib/login";
@@ -25,15 +26,27 @@ export default async function Login({
             ? "Layanan CMS sementara tidak tersedia."
             : "";
   return (
-    <main className="login">
-      <img
-        src="/logo-demo.png"
-        width={112}
-        height={112}
-        alt="Info Bangli Bali"
-      />
-      <h1>Masuk ke ruang redaksi</h1>
-      <SignIn initialMessage={message} />
-    </main>
+    <div className="login-shell">
+      <main className="login">
+        <div className="login-brand">
+          <Image
+            src="/logo-demo.png"
+            width={64}
+            height={64}
+            alt="Info Bangli Bali"
+            priority
+          />
+          <div>
+            <span className="login-kicker">RUANG REDAKSI · CMS</span>
+            <h1>Masuk ke ruang redaksi</h1>
+          </div>
+        </div>
+        <p className="login-subtitle">
+          Gunakan akun redaksi Info Bangli Bali yang terdaftar untuk mengelola
+          berita, tata letak, dan operasional.
+        </p>
+        <SignIn initialMessage={message} />
+      </main>
+    </div>
   );
 }
